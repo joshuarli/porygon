@@ -7,7 +7,7 @@ The sample is a bounded, nonrepresentative prefix and is not qualified for train
 Inspect the decompressed concatenated JSON objects without loading the model:
 
 ```sh
-lz4 -dc /Users/josh/repos/porygon/.local-results/metamon/gen9ou-sample.lz4 | python3 tools/metamon_sample.py
+lz4 -dc sample.lz4 | python3 tools/metamon_sample.py
 python3 -m unittest discover -s tools -p 'test_metamon_sample.py'
 ```
 

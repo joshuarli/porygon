@@ -10,6 +10,8 @@ class SampleAuditTest(unittest.TestCase):
         self.assertEqual(result['records'], 2)
         self.assertEqual(result['labels'], {'-1': 1})
         self.assertEqual(result['forced_switch'], 1)
+        self.assertEqual(result['minus_one_nonterminal'], 1)
+        self.assertEqual(result['minus_one_forced'], 1)
 
     def test_rejects_unpaired_records(self):
         with self.assertRaises(ValueError):
