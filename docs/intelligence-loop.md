@@ -9,19 +9,22 @@ All strength results through 60e5aae are invalid, including held-out
 intervals and knowledge and search comparisons. The second result was
 credited to the opposite agent without moving the agents. Damage estimates
 also mis-scaled resistance and weakness, and search accessed hidden state.
-The old KB aggregates are unverified associations pending event attribution.
+The old KB aggregates cannot distinguish move selections from executions.
 
 For each seed, keep teams and RNG streams in their seats and swap agents.
 Score wins as one and draws as half. Abort on any incomplete pair. Average
-the two scores per seed and apply the two-sided Hoeffding bound to independent
-seed pairs, with radius sqrt(log(40)/(2 × pairs)). This conservative 95%
-interval allows arbitrary dependence within a pair. Freeze the seed range
-before evaluation and keep training teams and opponents separate.
+the two scores per seed. The team generator reverses a matchup at
+seed XOR 0x5eed. Group those pairs together whenever both appear. With n
+pairs and r rows having a reversed partner, the two-sided 95% Hoeffding
+radius is sqrt(log(40) × (n + r) / (2 × n²)). Double it for differences
+between policies on the same schedule. This assumes independent groups
+and allows arbitrary dependence within groups. Freeze seed ranges before
+evaluation and keep training teams and opponents separate.
 
 ## Reproducible controls
 
-At 1183660 build with `cargo build --locked --release -p porygon` and run
-`target/release/porygon eval A B 50000 200 .` on macOS arm64. One worker,
+At d118dc1 build with `cargo build --locked --release -p porygon` and run
+`target/release/porygon eval A B 50000 200 DIR` on macOS arm64. One worker,
 sets teams, 2,048 requests maximum, replay every game, zero draws. These
 are diagnostic seeds reused from prior work. They cannot serve as fresh
 validation after tuning.
@@ -29,8 +32,8 @@ validation after tuning.
 | A | B | Wins–losses | A score | Paired 95% |
 |---|---|---:|---:|---:|
 | random | random | 200–200 | .500 | .404–.596 |
-| heuristic | random | 386–14 | .965 | .869–1 |
-| search:4,2 | heuristic | 176–224 | .440 | .344–.536 |
+| heuristic | random | 389–11 | .9725 | .8765–1 |
+| search:4,2 | heuristic | 169–231 | .4225 | .3265–.5185 |
 
 The heuristic clears the random control. Search shows no improvement.
 The first attempted search run fell back everywhere because Showdown
@@ -47,9 +50,75 @@ Compare stdout with `crates/porygon/src/calc-gen9.txt`. The chart covers
 immunities, weakness, resistance, burn, crits and levels 50 and 100.
 Special powers, weather, items and abilities remain outside this estimator.
 
+## Learning from public observations
+
+At 892239c build the release binary and examples with
+`cargo build --release --locked -p porygon --bins --examples`.
+Use fresh directories and run from the repository root.
+
+```sh
+export PATH="$PWD/target/release:$PATH"
+porygon eval heuristic random 50000 200 control
+porygon batch 8000000 25000 8 random training
+porygon kb training sets calibrated
+target/release/examples/profile
+porygon eval knowledge:calibrated heuristic 9000000 10000 direct
+porygon eval knowledge:calibrated search:4,2 12000000 10000 candidate
+porygon eval heuristic search:4,2 12000000 10000 baseline
+target/release/examples/compare candidate/*.tsv baseline/*.tsv
+```
+
+The random control reproduced 389–11. Random self-play produced 1,458,142
+action examples. The profile tool checks unordered species rosters across
+splits. None of the 32,768 distinct training rosters appeared in either
+evaluation. Each evaluation used 20,000 team slots and the two ranges
+shared no roster. All three runs used the same synthetic team generator.
+
+| Frozen policy | Opponent | Wins–losses | Score | Paired 95% |
+|---|---|---:|---:|---:|
+| calibrated | heuristic | 10409–9591 | .52045 | .5069–.5340 |
+| calibrated | search:4,2 | 12077–7923 | .60385 | .5896–.6181 |
+| heuristic | search:4,2 | 11593–8407 | .57965 | .5654–.5939 |
+
+The head-to-head gain holds for this distribution. Against search the
+paired difference was +2.42 percentage points (95% −0.436 to +5.276).
+Transfer is inconclusive. These intervals are per comparison. The runs
+did not equalize CPU time or isolate the two learned terms. Search shares
+the heuristic fallback. No independent full-match result is available.
+
+The first logistic model at d118dc1 scored 1945–2055 against the heuristic
+after 1,000 random games from 10000 (2,000 pairs from 4000000). Training
+on the 100,000 heuristic games below gave a difference of −1.025 points
+against search relative to the heuristic (2,000 pairs from 6000000,
+95% −7.099 to +5.049). More data alone showed no clear benefit.
+
+The v2 model subtracts the position-only prediction before adjusting
+move scores. A second term estimates direct damage error by move, shrunk
+toward zero by 32 observations. It requires a matching execution by actor
+and move against the original public target row. The event ledger tracks
+selections, executions, indirect damage and faints separately. In training
+9,627 hits lacked attribution and received no direct credit. Delayed and
+ambiguous effects still need targeted validation.
+
+The binary stream begins with `porygon-examples-2 SCHEMA` and a newline.
+Each 58-byte record stores a 32-byte match ID, u32 request, byte side and
+slot, byte outcome (0/1/2 for loss/draw/win), twelve feature bytes scaled
+by 255 in Features order, four sampled duel estimates mapping [−1,1] to
+[0,254], u16 move ID and a direct damage fraction scaled by 254. The
+estimates and damage use 255 for missing values. Integers are little-endian.
+Training uses full precision during replay. Sampled alternatives are
+estimates, separate from observed outcomes.
+
+On the same busy host as below, the single-worker profile for 1,024 games
+from 90000 included 46,739 decisions. Team generation took 77.74 ms,
+submission 62.60 ms, observation and shown actions 20.12 ms, verification
+replay 169.02 ms and block storage including cloning 82.02 ms. Replay
+repeats work from other stages. These timers cannot be added to infer
+throughput.
+
 ## Experimental storage
 
-At 094feb9 use the same release build, Apple M5 Max, rustc 1.100.1,
+At d118dc1 use the same release build, Apple M5 Max, rustc 1.100.1,
 eight workers and a fresh DIR per row. Run
 `/usr/bin/time -lp target/release/porygon batch FIRST COUNT 8 heuristic DIR`
 then `/usr/bin/time -lp target/release/porygon verify DIR`. The host was
@@ -57,17 +126,19 @@ busy. These are individual observations with no timing gate or scaling claim.
 
 | First | Count | Wall s | User + sys s | Peak RSS bytes | File bytes | Samples replayed | Verify s |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 1000000 | 100000 | 5.41 | 21.39 | 15319040 | 23379847 | 782 | 1.18 |
-| 2000000 | 1000000 | 56.28 | 226.61 | 16891904 | 233854325 | 7813 | 14.83 |
+| 1000000 | 100000 | 6.53 | 27.13 | 15925248 | 25582535 | 782 | 3.22 |
+| 2000000 | 1000000 | 59.59 | 253.14 | 17022976 | 256233497 | 7813 | 33.08 |
 
 Both runs completed and replayed every match during generation. Verification
 checked every record and replayed the first per block. The merge index uses
-memory proportional to unique matches (131317760 bytes peak verification
+memory proportional to unique matches (138919936 bytes peak verification
 RSS for one million). The generator holds at most 128 records per worker
 plus encoding buffers. A block contains a versioned experimental magic,
 a size-prefixed LZ4 stream of length-prefixed v1 shards, and a fingerprint.
 Restart with the same range to reuse complete blocks. Merge by reading
-blocks in one directory. Conflicting fingerprints fail. FNV fingerprints
+blocks in one directory. The first pass validates blocks and orders them by
+starting seed. The second emits each match once. This fixes order-dependent
+training drift when file names change. Conflicting fingerprints fail. FNV fingerprints
 detect accidental corruption only. Never mix these data with qualified play.
 
 ## Independent baselines and data
@@ -81,11 +152,26 @@ transitions and many special mechanics. Unsupported positions use the
 heuristic. Pikapro alone adjudicates real games.
 
 [Foul Play](https://github.com/pmariglia/foul-play/tree/8f541f80f91f960603673796559f796b10ccf0fb)
-is the external Python benchmark candidate. Keep its GPL-3.0 implementation
-in a separate checkout and process. Use a loopback Showdown server,
-fixed legal teams, swapped seats and bounded decision times. It uses
-poke-engine itself, so it provides an independent agent implementation
-with related search assumptions. No live match has been qualified.
+runs in its own Python environment. The separate GPL-3.0 checkout supplies
+the standard mode, team converter, sampler and MCTS search. No upstream
+code, weights or usage datasets are bundled. The opening harness uses
+one process worker, one search thread, 50 ms per sampled battle and
+Python random seed 1. Wall-clock MCTS outcomes can vary. This is an
+independent opening benchmark only. A live, projection-tested match
+adapter and paired tournament are still required.
+
+Reproduce with CPython 3.12 and the checkout above at FOUL. From the repo
+root, with `porygon` on PATH, run in a disposable directory for the data.
+
+```sh
+uv venv --python 3.12 .work/tmp/fp-env
+PY=.work/tmp/fp-env/bin/python
+uv pip install --python "$PY" requests==2.33.0 websockets==14.1 python-dateutil==2.8.0 poke-engine==0.0.48 --config-settings-package 'poke-engine:build-args=--features poke-engine/terastallization --no-default-features'
+porygon gen-teams 71000 2 .work/tmp/openers
+porygon gen-teams 72000 1024 .work/tmp/prior
+PYTHONPATH="$FOUL" "$PY" tools/foul_play_opening.py .work/tmp/openers/team-71000.txt .work/tmp/prior phione klefki dudunsparcethreesegment ursaluna drednaw mimikyu
+PYTHONPATH="$FOUL" "$PY" tools/foul_play_opening.py .work/tmp/openers/team-71001.txt .work/tmp/prior dedenne clodsire honchkrow kleavor fezandipiti camerupt
+```
 
 [Metamon](https://github.com/UT-Austin-RPL/metamon/tree/0a00a759c9a4382a2877088d828302ec294a05a5)
 publishes Gen 9 OU evaluations. The [model repository](https://huggingface.co/jakegrigsby/metamon/tree/ac8e88e7da8dc2a2b85176d88f81fd8854b1445b)

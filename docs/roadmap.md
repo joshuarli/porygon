@@ -1,6 +1,36 @@
 # Campaign: competitive Pokémon intelligence
 
-Status: active independent design / heavy WIP; Tier 3. All milestones remain open; the first native probe now executes. Mission: assemble the best available components around one standardized contract, generate millions of reproducible AI battles, and turn experience into a substantially stronger generalized decision engine. Long-term ambition: Stockfish-class competitive strength, not merely a ladder bot.
+The Tier 3 campaign remains open. The native runner has completed one
+million **experimental** battles. Zero qualify as production experience.
+All strength receipts through 60e5aae are invalid. See the
+[evaluation record](intelligence-loop.md), [platform checks](platforms.md)
+and [differential matrix](qualification.md).
+
+At 892239c the calibrated model cleared the frozen heuristic head-to-head
+on held-out synthetic rosters. Its advantage against search remains
+uncertain. Keep the checkpoint frozen for an independent comparison and
+measure CPU cost and each learned term separately.
+
+## Next acceptance gates
+
+1. Preserve the observation-only seam. Expand adversarial tests to hidden
+   traps, disabled moves and opponent substitutions during interrupted turns.
+   Compare all candidate values and RNG consumption across both seats.
+2. Replace repeated-attack continuations with sampled joint actions that
+   support switches, failed moves and chance branches. Require a coverage
+   count for search versus heuristic fallback. Differential-check each
+   supported transition and retain the first minimized disagreement.
+3. Extend the isolated Foul Play opening benchmark through a full match.
+   Compare requests and public revelations with the Showdown player
+   channels, enforce decision limits, then run side-swapped fixed teams.
+4. Keep training and evaluation separate by unordered roster, seed domain
+   and opponent family. Freeze models before new tests. Require a positive
+   lower paired bound against the no-model policy at equal budget, then
+   repeat against an unused opponent. Track ambiguous event attribution
+   separately and validate multi-hit, delayed damage and Illusion cases.
+5. Run the target differential suite on both native musl hosts. Exercise
+   every targeted interaction, report missing triggers and retain failures.
+   Keep experimental blocks separate until qualification is complete.
 
 ## North star and constraints
 
@@ -15,9 +45,10 @@ experimental (zero qualified battles). The bounded paired runner now swaps the
 two rosters at each seed, verifies same-donor replay, and checks that its receipt
 is invariant to worker count. The pinned official Showdown oracle is admitted
 via `probes/pikapro/scripts/provision-oracle.sh` and all four exported replay
-scenarios match on mechanics, requests and all four projections. Next:
-differential-fuzz beyond the four authored fixtures and investigate the first
-divergence. Do not start bulk self-play before differential qualification.
+scenarios match on mechanics, requests and all four projections.
+The macOS differential sweep now covers all 67 target families the donor
+accepts for Gen 9 OU. Targeted fixtures can contain illegal sets and
+must stay out of training.
 
 - [ ] Pin upstream commits, licenses, build instructions, supported format/mechanic matrix and known defects. Record code/data/weight license and provenance separately; only incorporate compatible material.
 - [ ] Evaluate [pikapro-engine](https://github.com/spedr/pikapro-engine) as leading modern candidate, [pkmn/engine](https://github.com/pkmn/engine) as compact/performance reference, [poke-engine](https://github.com/pmariglia/poke-engine) and [foul-play](https://github.com/pmariglia/foul-play) for search, [vgc-engine](https://github.com/colefoster/vgc-engine) and [battler](https://github.com/jackson-nestelroad/battler) for alternative mechanics/branching. Verify availability and actual capabilities; no donor chosen on README claims.
@@ -62,4 +93,7 @@ divergence. Do not start bulk self-play before differential qualification.
 
 ## Operating posture
 
-Tier 3 independent work may be intensive. Routine fleet compliance, upgrades and maintenance remain eligible; no automatic promotion or strategic coordinator allocation. No paid compute, mass external traffic or broad fleet dependency changes without authorization. Keep this roadmap current, record unsuccessful experiments, and prioritize thin vertical slices. Next: M0 donor qualification and minimal oracle/native adapter, then M1 before large-scale synthetic generation.
+Tier 3 independent work may be intensive. Keep the campaign independent.
+No paid compute, mass external traffic or broad fleet dependency changes
+without authorization. Keep this roadmap current, record unsuccessful
+experiments and prioritize thin vertical slices.

@@ -1,14 +1,14 @@
 # Platform qualification
 
-At 094feb9, rustc 1.100.1 on macOS arm64 built both Linux musl
+At 892239c, rustc 1.100.1 on macOS arm64 built both Linux musl
 targets. The same 512 heuristic matches (sets seeds 80000–80511) produced
 identical SHA-256 hashes for all four compressed blocks on three platforms.
 
 | Target | Build | Tests | Execution |
 |---|---|---|---|
-| `aarch64-apple-darwin` | release | 12 passed | M5 Max, 4 workers |
-| `x86_64-unknown-linux-musl` | static PIE | 12 passed | Threadripper Alpine 3.25.0, 2 workers |
-| `aarch64-unknown-linux-musl` | static | 12 passed | native arm64 ctrs Alpine 3.22.8, 2 workers |
+| `aarch64-apple-darwin` | release | 16 passed | M5 Max, 4 workers |
+| `x86_64-unknown-linux-musl` | static PIE | 16 passed | Threadripper Alpine 3.25.0, 2 workers |
+| `aarch64-unknown-linux-musl` | static | 16 passed | native arm64 ctrs Alpine 3.22.8, 2 workers |
 
 Use `cargo build --release --locked --offline -p porygon --target TARGET`
 and the corresponding `cargo test --release --no-run` with identical options.
