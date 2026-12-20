@@ -1,0 +1,22 @@
+[package]
+name = "porygon-pikapro-probe"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+pikapro = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+pikapro-protocol = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+pikapro-validate = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+
+[profile.release]
+lto = "thin"
+
+[features]
+oracle = ["dep:pikapro-conformance"]
+
+[dependencies.pikapro-conformance]
+git = "https://github.com/spedr/pikapro-engine.git"
+rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27"
+optional = true

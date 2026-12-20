@@ -8,4 +8,4 @@ Porygon standardizes battle, team, ruleset, agent and trajectory interfaces, int
 
 Start with [the roadmap](docs/roadmap.md) and [battle contract](docs/battle-contract.md). See [AGENTS.md](AGENTS.md) for development constraints.
 
-Status: design and donor qualification pending; no simulator or strength claims yet. Unofficial research project; not affiliated with Pokémon or Nintendo.
+Status: the [Gen 9 OU native donor probe](docs/m0-native-probe.md) runs real headless battles and replays them offline. Independent qualification, production integration and strength evidence remain open. Unofficial research project; not affiliated with Pokémon or Nintendo.
