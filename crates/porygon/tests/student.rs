@@ -3,6 +3,15 @@ use pikapro_view::{OwnOverlay, PlayerView, PublicTracker};
 use porygon::{Teams, agent::Agent, student::{Example, Student}};
 
 #[test]
+fn frozen_checkpoints_are_decodable_and_distinct() {
+    let parent = Student::decode(include_str!("fixtures/imitation.txt")).unwrap();
+    let student = Student::decode(include_str!("fixtures/student32.txt")).unwrap();
+    let mixed = Student::decode(include_str!("fixtures/mixed32.txt")).unwrap();
+    assert_ne!(parent.head(), student.head());
+    assert_ne!(mixed.head(), student.head());
+}
+
+#[test]
 fn imitate_a_visible_action_and_ignore_hidden_reserves() {
     let source = Teams::gen9ou_sets().unwrap();
     for side in SideId::BOTH {
