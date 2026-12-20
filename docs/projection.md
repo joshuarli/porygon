@@ -140,7 +140,9 @@ hidden refusals, legal transitions, termination and verification.
 
 The projection test changes private opposing sets and future chance
 seeds on both seats, then compares serialized search states, offered
-actions and agent RNG consumption. It cannot establish bit-identical
+actions and agent RNG consumption at preview, opening and after a
+double switch. It checks the active identities from both perspectives.
+It cannot establish bit-identical
 final choices with the donor's unseeded internal MCTS. The replay
 contract is deterministic for captured actions. V4 is the versioned
 experimental benchmark. Passing a score test against it does not

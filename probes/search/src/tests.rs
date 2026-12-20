@@ -20,7 +20,8 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
             let mut tracker = PublicTracker::for_format(battle.format());
             let mut rng = BattleRng::new(Seed::fast(91));
             let mut states = Vec::new();
-            for preview in [true, false] {
+            for step in 0..3 {
+                let preview = step == 0;
                 for event in battle.drain_events() { tracker.apply(&event); }
                 let own = OwnOverlay::from_request(&battle.request_data(side));
                 let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
@@ -28,6 +29,13 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
                 let state = agent.sample(&v, &shown, &mut rng).expect("supported observation");
                 assert_eq!(state.team_preview, preview);
                 assert_eq!(state.side_one.get_active_immutable().hp, own.mons[0].hp as i16);
+                if !preview {
+                    let name = |species| norm(Format::gen9_ou().dex.species(species).name);
+                    assert_eq!(own.mons[0].id, step - 1);
+                    assert_eq!(state.side_one.get_active_immutable().id.to_string(), name(own.mons[0].species));
+                    let (_, foe) = v.foe_side().active(0).unwrap();
+                    assert_eq!(state.side_two.get_active_immutable().id.to_string(), name(foe.species));
+                }
                 let (actions, _) = state.root_get_all_options();
                 let mapped: Vec<_> = actions.into_iter().filter_map(|a| map(a, &shown)).collect();
                 assert!(mapped.iter().all(|choice| shown.is_legal(choice)));
@@ -37,6 +45,11 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
                 } else {
                     assert!(mapped.contains(&Choice::single(SlotAction::Switch(1))));
                     for &action in shown.slot(0) { assert!(mapped.contains(&Choice::single(action))); }
+                    if step == 1 {
+                        for s in SideId::BOTH {
+                            battle.submit(s, Choice::single(SlotAction::Switch(1))).unwrap();
+                        }
+                    }
                 }
                 states.push((state.serialize(), mapped));
             }
