@@ -56,12 +56,29 @@ rate × 20 + damage × 10 added to the expected-damage score) does
 not move the agent. The damage score already encodes type
 effectiveness, so the aggregate mostly re-weights what the
 heuristic knows, and the bonus is small next to the damage term.
-Knowledge-assisted play is statistically indistinguishable from
-the heuristic at n=200. The loop is wired end to end — corpus →
-table → agent → paired eval — but the current knowledge signal
-adds nothing. The next lever is a counterfactual signal (same
-state, alternate action, forked rollout) rather than a bigger
-association table, and a heuristic that actually switches.
+
+## Held-out evaluation (powered, 2026-12-20)
+
+Training corpus: seeds 10000–10999 (1,000 heuristic-vs-heuristic
+matches, 54,637 observations). Evaluation seeds 50000+ were never
+used for training. Both seats played, so side advantage cancels.
+Wilson 95% intervals; every interval includes 0.50.
+
+| Matchup (held-out, n=400) | Result | Win rate | 95% CI |
+|---|---:|---:|---|
+| search:4,2 vs heuristic | 189–211 | 0.4725 | [0.4241, 0.5215] |
+| knowledge vs heuristic | 197–203 | 0.4925 | [0.4438, 0.5413] |
+| heuristic vs random | 200–200 | 0.5000 | [0.4512, 0.5488] |
+
+Nothing here beats anything else measurably. The earlier small
+samples (heuristic 104–96 vs random, n=200) were noise; at n=400
+the heuristic ties random exactly. The loop is wired end to end —
+corpus → table → agent → paired eval — but no current signal
+improves decisions. The next lever is a search that looks further
+than one ply with a better continuation (search vs search), plus
+a heuristic that actually switches instead of always attacking.
+Until a matchup separates from 0.50 outside its interval, the
+corpus is infrastructure, not evidence of learning.
 
 ## What is still missing
 
