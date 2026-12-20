@@ -27,7 +27,7 @@ fn batch(source: &Teams, next: &mut u64, size: usize, start: u64) -> Result<Vec<
     Ok(games)
 }
 
-fn fitness(candidate: &Policy, opponent: &dyn Agent, games: &[Match]) -> Result<usize, String> {
+fn fitness(candidate: &dyn Agent, opponent: &dyn Agent, games: &[Match]) -> Result<usize, String> {
     let mut points = 0;
     for (seed, teams) in games {
         for side in SideId::BOTH {
@@ -44,6 +44,67 @@ fn fitness(candidate: &Policy, opponent: &dyn Agent, games: &[Match]) -> Result<
         }
     }
     Ok(points)
+}
+
+fn generation<const N: usize, A: Agent>(
+    center: [f64; N], scale: f64, rng: &mut BattleRng, games: &[Match],
+    opponent: &dyn Agent, build: impl Fn([f64; N]) -> Result<A, String> + Sync,
+) -> Result<([f64; N], usize), String> {
+    let mut population = Vec::new();
+    for _ in 0..MEMBERS/2 {
+        let noise: [f64; N] = std::array::from_fn(|_| {
+            (f64::from(rng.random(2001)) - 1000.) * scale / 1000.
+        });
+        for sign in [-1., 1.] {
+            population.push(std::array::from_fn(|i| center[i] + sign * noise[i]));
+        }
+    }
+    let mut ranked = std::thread::scope(|scope| {
+        let build = &build;
+        let jobs: Vec<_> = population.chunks(3).map(|group| scope.spawn(move || {
+            group.iter().map(|&w| fitness(&build(w)?, opponent, games).map(|s| (s, w)))
+                .collect::<Result<Vec<_>, String>>()
+        })).collect();
+        let mut results = Vec::new();
+        for job in jobs { results.extend(job.join().map_err(|_| "worker panic")??); }
+        Ok::<_, String>(results)
+    })?;
+    ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
+    Ok((std::array::from_fn(|i| ranked[..6].iter().map(|r| r.1[i]).sum::<f64>() / 6.), ranked[0].0))
+}
+
+fn tune(path: &str, epochs: usize) -> Result<(), String> {
+    use porygon::{student::Student, contract::Fnv1a};
+    if !(1..=64).contains(&epochs) { return Err("expected 1..64 epochs".into()); }
+    let initial = Student::decode(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)?;
+    let source = Teams::gen9ou_sets()?;
+    let historical = Policy::new(epoch64()?);
+    let mut rng = BattleRng::new(Seed::fast(82411));
+    let start = 134_348_800;
+    let mut next = start;
+    let mut center = initial.head();
+    let mut provenance = Fnv1a::new();
+    provenance.write(include_bytes!("evolve.rs"));
+    provenance.write(initial.name().as_bytes());
+    provenance.write(historical.name().as_bytes());
+    for epoch in 1..=epochs {
+        let games = batch(&source, &mut next, PAIRS, start)?;
+        for (seed, _) in &games {
+            provenance.write(&porygon::Manifest::gen9ou("pikapro-teams:sets", "tune").hash());
+            provenance.write(&seed.to_be_bytes());
+        }
+        let build = |weights| Student::decode(&initial.tuned(weights, provenance.digest())?);
+        let current = build(center)?;
+        let opponent: &dyn Agent = match epoch % 3 {
+            1 => &Heuristic, 2 => &historical, _ => &current,
+        };
+        let (updated, best) = generation(center, 0.32 / (1. + epoch as f64 / 32.),
+            &mut rng, &games, opponent, build)?;
+        center = updated;
+        eprintln!("epoch {epoch} next {next} best {best}/{}", PAIRS*4);
+    }
+    print!("{}", initial.tuned(center, provenance.digest())?);
+    Ok(())
 }
 
 fn emit(weights: Weights) {
@@ -70,12 +131,16 @@ fn main() -> Result<(), String> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     if args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
         println!("evolve                         Train the original 64 epochs
+evolve tune MODEL EPOCHS       Optimize the student head for 1..64 epochs and print the model
 evolve replica INDEX DIRECTORY Resume or start independent stream 1, 2 or 3
 evolve league INDEX DIRECTORY  Continue epoch 64 against historical and current opponents
 evolve moves|tera|switches|all Emit epoch 64 without the named coefficients
 Example: evolve replica 1 replica-1 > models
 Each successful run prints all completed model lines, including resumed epochs.");
         return Ok(());
+    }
+    if let [mode, path, count] = args.as_slice() && mode == "tune" {
+        return tune(path, count.parse().map_err(|_| "invalid epoch count")?);
     }
     let track = if args.first().is_some_and(|s| s == "league") { Track::League } else { Track::Replica };
     if !args.is_empty() && args[0] != "replica" && track != Track::League {
@@ -154,28 +219,9 @@ fn train(replica: Option<(u64, std::path::PathBuf)>, epochs: usize, pairs: usize
             _ => &champion,
         };
         let scale = 0.25 / (1. + epoch as f64 / 32.);
-        let mut population = Vec::new();
-        for _ in 0..MEMBERS/2 {
-            let noise: Weights = std::array::from_fn(|_| {
-                (f64::from(rng.random(2001)) - 1000.) * scale / 1000.
-            });
-            for sign in [-1., 1.] {
-                population.push(std::array::from_fn(|i| center[i] + sign * noise[i]));
-            }
-        }
-        let mut ranked = std::thread::scope(|scope| {
-            let games = &games;
-            let jobs: Vec<_> = population.chunks(3).map(|group| scope.spawn(move || {
-                group.iter().map(|&w| fitness(&Policy::new(w), opponent, games).map(|s| (s, w)))
-                    .collect::<Result<Vec<_>, _>>()
-            })).collect();
-            let mut results = Vec::new();
-            for job in jobs { results.extend(job.join().map_err(|_| "worker panic")??); }
-            Ok::<_, String>(results)
-        })?;
-        ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
-        center = std::array::from_fn(|i| ranked[..6].iter().map(|r| r.1[i]).sum::<f64>() / 6.);
-        eprintln!("epoch {epoch} next {next} best {}/{}", ranked[0].0, pairs * 4);
+        let (updated, best) = generation(center, scale, &mut rng, &games, opponent, |w| Ok(Policy::new(w)))?;
+        center = updated;
+        eprintln!("epoch {epoch} next {next} best {best}/{}", pairs * 4);
         emit(center);
         if let Some((index, directory)) = &replica {
             use std::io::Write;

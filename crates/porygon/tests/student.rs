@@ -28,6 +28,13 @@ fn imitate_a_visible_action_and_ignore_hidden_reserves() {
             assert!(Student::decode(&format!("{text}0")).is_err());
             let mut rng = BattleRng::new(Seed::fast(7));
             let prediction = model.decide(&view, &legal, &mut rng).unwrap();
+            let tuned = Student::decode(&model.tuned(model.head(), [1;32]).unwrap()).unwrap();
+            assert_ne!(model.name(), tuned.name());
+            assert_eq!(tuned.head(), model.head());
+            assert_eq!(tuned.decide(&view, &legal, &mut rng.clone()), Some(prediction));
+            let mut invalid = tuned.head();
+            invalid[0] = f64::NAN;
+            assert!(model.tuned(invalid, [1;32]).is_err());
             assert_eq!(prediction, choice);
             decisions.push((text, prediction, rng.next_u32()));
         }

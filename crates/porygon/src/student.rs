@@ -7,6 +7,7 @@ use crate::{agent::Agent, agents::{Features, Heuristic, active_stat, selected_mo
 
 const D: usize = 36;
 const H: usize = 16;
+pub type Head = [f64; H + D];
 type Row = [f64; D];
 
 fn encode(v: &PlayerView<'_>, a: SlotAction) -> Option<Row> {
@@ -165,8 +166,26 @@ impl Student {
             let loss: f64 = samples.iter().map(|s| net.train_step(s, rate)).sum();
             eprintln!("epoch={} nll={:.5}", epoch+1, loss/samples.len() as f64);
         }
-        let mut payload = format!("student-v1 {} {}\n", hex(&corpus), if nonlinear { "mlp" } else { "linear" });
-        for w in net.hidden.iter().flatten().chain(&net.out).chain(&net.skip) {
+        net.serialize(corpus, if nonlinear { "mlp" } else { "linear" })
+    }
+
+    pub fn head(&self) -> Head {
+        let mut weights = [0.; H + D];
+        weights[..H].copy_from_slice(&self.out);
+        weights[H..].copy_from_slice(&self.skip);
+        weights
+    }
+
+    pub fn tuned(&self, weights: Head, provenance: [u8;32]) -> Result<String, String> {
+        let mut net = self.clone();
+        net.out.copy_from_slice(&weights[..H]);
+        net.skip.copy_from_slice(&weights[H..]);
+        net.serialize(provenance, "tuned")
+    }
+
+    fn serialize(&self, corpus: [u8;32], kind: &str) -> Result<String, String> {
+        let mut payload = format!("student-v1 {} {kind}\n", hex(&corpus));
+        for w in self.hidden.iter().flatten().chain(&self.out).chain(&self.skip) {
             payload.push_str(&format!("{w}\n"));
         }
         let text = format!("{}\n{payload}", Self::identity(&payload));
@@ -186,7 +205,7 @@ impl Student {
         if Self::identity(payload) != id { return Err("student checksum".into()); }
         let mut lines = payload.lines();
         let header = lines.next().ok_or("missing header")?.split_whitespace().collect::<Vec<_>>();
-        if !matches!(header.as_slice(), ["student-v1", hash, "linear" | "mlp"] if hash.len()==64 && hash.bytes().all(|b| b.is_ascii_hexdigit())) {
+        if !matches!(header.as_slice(), ["student-v1", hash, "linear" | "mlp" | "tuned"] if hash.len()==64 && hash.bytes().all(|b| b.is_ascii_hexdigit())) {
             return Err("invalid student header".into());
         }
         let mut net = Self { hidden: [[0.;D];H], out:[0.;H], skip:[0.;D], id:id.into() };
