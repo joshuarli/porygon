@@ -35,18 +35,81 @@ fn evidence(xs: &[f64], sign: f64) -> f64 {
     max + (logs.iter().map(|v| (v-max).exp()).sum::<f64>() / 99.).ln()
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+type ResultBox<T> = Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Verdict { Advance, Reject, Inconclusive }
+
+fn publish(path: &Path, contents: &[u8]) -> ResultBox<()> {
+    if !path.try_exists()? {
+        let tmp = path.with_extension(format!("{}-{}.tmp", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()));
+        fs::write(&tmp, contents)?;
+        let result = fs::hard_link(&tmp, path);
+        fs::remove_file(tmp)?;
+        if let Err(e) = result && e.kind() != std::io::ErrorKind::AlreadyExists { return Err(e.into()); }
+    }
+    if fs::read(path)? != contents { return Err(format!("frozen input changed at {}", path.display()).into()); }
+    Ok(())
+}
+
+fn round(candidate: &str, control: &str, first: u64, block: &str, count: &str, root: &Path) -> ResultBox<()> {
+    if first % 32768 != 0 { return Err("round start must be a multiple of 32768".into()); }
+    fs::create_dir_all(root)?;
+    let freeze = |policy: &str, name: &str| -> ResultBox<String> {
+        if let Some(path) = policy.strip_prefix("linear:") {
+            let snapshot = root.join(name);
+            publish(&snapshot, &fs::read(path)?)?;
+            return Ok(format!("linear:{}", snapshot.to_str().ok_or("invalid path")?));
+        }
+        if policy.contains(':') { return Err("round supports named and linear policies only".into()); }
+        Ok(policy.to_owned())
+    };
+    let a = freeze(candidate, "candidate")?;
+    let b = freeze(control, "control")?;
+    let mut promote = true;
+    let mut record = String::from("development-v1\n");
+    for (i, opponent) in ["simple", "search", "heuristic"].iter().enumerate() {
+        let seed = first.checked_add(i as u64 * 32768).ok_or("round overflow")?;
+        let path = root.join(opponent);
+        let argv = [a.clone(), b.clone(), opponent.to_string(), "1".into(), "250".into(),
+            seed.to_string(), block.to_string(), count.to_string(), path.to_str().ok_or("invalid path")?.into()];
+        println!("opponent={opponent}");
+        let verdict = screen(&argv)?;
+        promote &= verdict == Verdict::Advance;
+        record.push_str(&format!("{opponent} {verdict:?} {}", fs::read_to_string(path.join("config"))?));
+    }
+    let winner = if promote { &a } else { &b };
+    record.push_str(&format!("incumbent {winner}\n"));
+    publish(&root.join("development"), record.as_bytes())?;
+    println!("development incumbent {winner}");
+    Ok(())
+}
+
+fn main() -> ResultBox<()> {
     let args: Vec<String> = env::args_os().skip(1).map(|s|
         s.into_string().map_err(|_| "arguments must be UTF-8")).collect::<Result<_,_>>()?;
     if args.is_empty() || args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
         println!("lab CANDIDATE CONTROL OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS_PER_BLOCK BLOCKS OUT
+lab round CANDIDATE CONTROL FIRST PAIRS_PER_BLOCK BLOCKS OUT
 Run alternating paired arena blocks. Use the same arguments to resume.
+A round uses simple, search and heuristic on disjoint 32768-seed domains.
+Example: lab round heuristic random 72089600 32 4 calibration
 Example: lab guided-rescue guided simple 1 250 58982400 32 4 development
 Use arena --help for policy and budget choices. Each screen stops at evidence 40
-in either direction or after the final block. Screening never promotes a champion.");
+in either direction or after the final block. A round advances the candidate in
+its local population only when all three tests pass. External qualification is separate.");
         return Ok(());
     }
-    let [a,b,opponent,budget,cap,start,block,blocks,root] = args.as_slice() else {
+    if let [mode, a, b, first, block, count, root] = args.as_slice() && mode == "round" {
+        return round(a, b, first.parse()?, block, count, Path::new(root));
+    }
+    screen(&args)?;
+    Ok(())
+}
+
+fn screen(args: &[String]) -> ResultBox<Verdict> {
+    let [a,b,opponent,budget,cap,start,block,blocks,root] = args else {
         return Err("lab POLICY POLICY OPPONENT SAMPLE_MS CAP_MS START BLOCK_SIZE BLOCKS OUT".into());
     };
     let first = start.parse::<u64>()?;
@@ -80,14 +143,7 @@ in either direction or after the final block. Screening never promotes a champio
     let manifest = root.join("config");
     let nonce = format!("{}-{}", std::process::id(),
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos());
-    if !manifest.try_exists()? {
-        let tmp = root.join(format!(".config-{nonce}"));
-        fs::write(&tmp, &config)?;
-        let publish = fs::hard_link(&tmp, &manifest);
-        fs::remove_file(tmp)?;
-        if let Err(e) = publish && e.kind() != std::io::ErrorKind::AlreadyExists { return Err(e.into()); }
-    }
-    if fs::read_to_string(manifest)? != config { return Err("frozen inputs changed".into()); }
+    publish(&manifest, config.as_bytes())?;
     let mut all = Vec::new();
     let mut sums = [0., 0.];
     let threshold = 40_f64.ln();
@@ -120,12 +176,13 @@ in either direction or after the final block. Screening never promotes a champio
         println!("pairs={n} score_a={:.6} score_b={:.6} delta={:.6} log_e_positive={pos:.6} log_e_negative={neg:.6}",
             sums[0]/n, sums[1]/n, (sums[0]-sums[1])/n);
         if pos >= threshold || neg >= threshold {
-            println!("{}", if pos >= threshold { "advance to replication" } else { "reject" });
-            return Ok(());
+            let decision = if pos >= threshold { Verdict::Advance } else { Verdict::Reject };
+            println!("{decision:?}");
+            return Ok(decision);
         }
     }
     println!("inconclusive");
-    Ok(())
+    Ok(Verdict::Inconclusive)
 }
 
 #[test]
