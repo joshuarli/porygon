@@ -5,7 +5,7 @@ use porygon::{agent::Agent, agents::Heuristic};
 use super::belief::Particle;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Method<'a> { Guided, Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
+pub enum Method<'a> { Guided, Rescue, Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Role { Order, Prior, Rollout, Opponent, Fallback, Combined }
@@ -168,14 +168,13 @@ impl Node {
     }
 }
 
-pub fn select(particles: &[Particle], me: SideId, shown: &LegalActions, baseline: Choice,
+pub fn select(particles: &[Particle], view: &PlayerView<'_>, shown: &LegalActions, baseline: Choice,
               method: Method<'_>, rng: &mut BattleRng, simulations: &mut usize) -> Option<Choice> {
+    let me = view.me;
     let mut actions = shown.joint();
     if particles.is_empty() || actions.len() < 2 { return None; }
     let preferred = if matches!(method, Method::Epoch(Role::Order | Role::Prior)) {
-        let p = &particles[0];
-        let own = OwnOverlay::from_request(&p.battle.request_data(me));
-        EPOCH.decide(&PlayerView::new(me, &p.public, &own), shown, &mut rng.clone())
+        EPOCH.decide(view, shown, &mut rng.clone())
     } else { None };
     if method == Method::Epoch(Role::Order) && let Some(c) = preferred {
         actions.sort_by_key(|a| *a != c);
@@ -197,7 +196,7 @@ pub fn select(particles: &[Particle], me: SideId, shown: &LegalActions, baseline
                     total[i] += f64::from(*visits) / budget as f64;
                 }
             }
-            Method::Mixed | Method::Guided | Method::Learned(_) | Method::Epoch(_) => {
+            Method::Mixed | Method::Guided | Method::Rescue | Method::Learned(_) | Method::Epoch(_) => {
                 let mut matrix = vec![vec![0.0; replies.len()]; actions.len()];
                 for j in 0..replies.len() {
                     let reply = if method == Method::Mixed { replies[j] } else {

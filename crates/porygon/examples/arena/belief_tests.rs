@@ -15,6 +15,9 @@ fn opening(me: SideId, change: bool, prior: &Prior, method: Method) -> (Choice, 
         hidden.item = None;
         hidden.nature = Nature::Bold;
         hidden.moves.swap(0, 2);
+        let lead = &mut teams[me.foe().index()].sets[0];
+        lead.nature = Nature::Brave;
+        lead.moves.swap(1, 2);
     }
     let mut strategy = Strategy::new(teams[me.index()].clone(), prior, method);
     let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(19))).unwrap();
@@ -34,20 +37,35 @@ fn opening(me: SideId, change: bool, prior: &Prior, method: Method) -> (Choice, 
     battle.submit(me, lead).unwrap();
     battle.submit(me.foe(), Choice::team(&[0,1,2,3,4,5])).unwrap();
     let choice = decide(&mut battle);
-    assert_eq!(strategy.counts.searched, 1);
     assert_eq!(strategy.counts.strategic, 1);
     assert_eq!(strategy.counts.forced, 0);
     assert_eq!(strategy.counts.hidden_restriction_present, 0);
     assert_eq!(strategy.counts.search_failure, 0);
     assert_eq!(strategy.counts.particles_survived + strategy.counts.particles_lost, 0);
-    assert!(strategy.counts.simulations > 0);
+    if prior.0.is_empty() {
+        assert_eq!(strategy.counts.prior_draw_failure, 4);
+        assert_eq!(strategy.counts.no_particle, 1);
+        assert_eq!(strategy.counts.fallback, 1);
+        assert_eq!(strategy.counts.simulations, 0);
+    } else {
+        assert_eq!(strategy.counts.searched, 1);
+        assert!(strategy.counts.simulations > 0);
+    }
     (choice, rng.next_u32(), strategy.counts.simulations)
 }
 
 #[test]
 fn hidden_bench_does_not_change_choices_or_consumption() {
     let prior = Prior::generate(&Teams::gen9ou_sets().unwrap()).unwrap();
-    for method in [Method::Guided, Method::Mixed, Method::Uct] {
+    use super::super::tree::Role;
+    let empty = Prior(HashMap::new());
+    for side in SideId::BOTH {
+        let fallback = Method::Epoch(Role::Fallback);
+        assert_eq!(opening(side, false, &empty, fallback), opening(side, true, &empty, fallback));
+    }
+    for method in [Method::Guided, Method::Mixed, Method::Uct, Method::Rescue,
+                   Method::Epoch(Role::Order), Method::Epoch(Role::Prior), Method::Epoch(Role::Rollout),
+                   Method::Epoch(Role::Opponent), Method::Epoch(Role::Combined)] {
         for side in SideId::BOTH {
             assert_eq!(opening(side, false, &prior, method), opening(side, true, &prior, method));
         }

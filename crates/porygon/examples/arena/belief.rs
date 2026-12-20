@@ -108,7 +108,8 @@ impl Particle {
         true
     }
 
-    fn condition(&self, last: &Frame, next: &Frame, rng: &mut BattleRng) -> Option<Self> {
+    fn condition(&self, last: &Frame, next: &Frame, rng: &mut BattleRng, attempts: usize,
+                 counts: &mut Counts) -> Option<Self> {
         let me = next.overlay.side;
         let foe = me.foe();
         let reply = self.battle.request(foe);
@@ -139,11 +140,18 @@ impl Particle {
                 break;
             }
         }
-        for _ in 0..48 {
+        if reply != Request::Wait && proposal.is_none() { counts.unknown_reply += 1; }
+        for _ in 0..attempts {
+            counts.proposals += 1;
             let answer = (reply != Request::Wait).then(|| proposal.unwrap_or_else(||
                 self.battle.legal_actions(foe).sample(rng)));
             let mut child = self.fork(rng);
-            if child.advance(me, last.played, answer) && child.accept(next) { return Some(child); }
+            if !child.advance(me, last.played, answer) {
+                counts.invalid_joint += 1;
+                continue;
+            }
+            if child.accept(next) { return Some(child); }
+            counts.observation_mismatch += 1;
         }
         None
     }
@@ -164,6 +172,12 @@ pub struct Counts {
     pub search_failure: usize,
     pub particles_survived: usize,
     pub particles_lost: usize,
+    pub rescued: usize,
+    pub proposals: usize,
+    pub invalid_joint: usize,
+    pub unknown_reply: usize,
+    pub observation_mismatch: usize,
+    pub no_particle: usize,
 }
 
 pub struct Strategy<'a> {
@@ -194,7 +208,18 @@ impl<'a> Strategy<'a> {
         let frame = Frame { lines, overlay: *view.own, played: None };
         if let Some(last) = self.frames.last() {
             let before = self.particles.len();
-            self.particles = self.particles.iter().filter_map(|p| p.condition(last, &frame, rng)).collect();
+            let mut survivors: Vec<_> = self.particles.iter().filter_map(|p|
+                p.condition(last, &frame, rng, 48, &mut self.counts)).collect();
+            if self.method == Method::Rescue && survivors.is_empty() {
+                for particle in &self.particles {
+                    if let Some(child) = particle.condition(last, &frame, rng, 336, &mut self.counts) {
+                        survivors.push(child);
+                        self.counts.rescued += 1;
+                        break;
+                    }
+                }
+            }
+            self.particles = survivors;
             self.counts.particles_survived += self.particles.len();
             self.counts.particles_lost += before - self.particles.len();
         }
@@ -216,14 +241,16 @@ impl<'a> Strategy<'a> {
                     self.counts.initial_failure += 1;
                     continue;
                 };
-                if let Some(p) = self.frames.windows(2).try_fold(initial, |p, f| p.condition(&f[0], &f[1], rng)) {
+                if let Some(p) = self.frames.windows(2).try_fold(initial, |p, f|
+                    p.condition(&f[0], &f[1], rng, 48, &mut self.counts)) {
                     self.particles.push(p);
                 } else {
                     self.counts.replay_failure += 1;
                 }
             }
             self.counts.retained += self.particles.len();
-            if let Some(c) = select(&self.particles, view.me, shown, baseline, self.method, rng,
+            if actions.len() >= 2 && self.particles.is_empty() { self.counts.no_particle += 1; }
+            if let Some(c) = select(&self.particles, view, shown, baseline, self.method, rng,
                                     &mut self.counts.simulations) {
                 self.counts.searched += 1;
                 choice = c;
