@@ -1,0 +1,17 @@
+[workspace]
+
+[package]
+name = "porygon-search"
+edition = "2024"
+version = "0.1.0"
+publish = false
+license = "MIT"
+
+[dependencies]
+porygon = { path = "../../crates/porygon" }
+poke-engine = { git = "https://github.com/pmariglia/poke-engine", rev = "bcf13823abc162a608e187b26bbf683f759f385e", features = ["terastallization"] }
+pikapro = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+pikapro-protocol = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+pikapro-validate = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+pikapro-view = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+pikapro-rl = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }

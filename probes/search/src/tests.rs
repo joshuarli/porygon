@@ -1,0 +1,47 @@
+use super::*;
+use pikapro::{Battle, BattleOptions, Seed, SideId};
+use pikapro_view::{OwnOverlay, PublicTracker};
+
+#[test]
+fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
+    let agent = Projection::new().unwrap();
+    let teams = Teams::gen9ou_sets().unwrap();
+    for side in SideId::BOTH {
+        let observe = |change| {
+            let mut party = [teams.generate(100).unwrap(), teams.generate(101).unwrap()];
+            if change {
+                for mon in &mut party[side.foe().index()].sets {
+                    mon.moves.swap(0,1);
+                    mon.item = None;
+                }
+            }
+            let mut battle = Battle::new(Format::gen9_ou(), party,
+                BattleOptions::new(Seed::fast(if change { 42 } else { 43 }))).unwrap();
+            let mut tracker = PublicTracker::for_format(battle.format());
+            let mut rng = BattleRng::new(Seed::fast(91));
+            let mut states = Vec::new();
+            for preview in [true, false] {
+                for event in battle.drain_events() { tracker.apply(&event); }
+                let own = OwnOverlay::from_request(&battle.request_data(side));
+                let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
+                let v = PlayerView::new(side, &tracker, &own);
+                let state = agent.sample(&v, &shown, &mut rng).expect("supported observation");
+                assert_eq!(state.team_preview, preview);
+                assert_eq!(state.side_one.get_active_immutable().hp, own.mons[0].hp as i16);
+                let (actions, _) = state.root_get_all_options();
+                let mapped: Vec<_> = actions.into_iter().filter_map(|a| map(a, &shown)).collect();
+                assert!(mapped.iter().all(|choice| shown.is_legal(choice)));
+                if preview {
+                    assert_eq!(mapped.len(), 6);
+                    for s in SideId::BOTH { battle.submit(s, Choice::team(&[0,1,2,3,4,5])).unwrap(); }
+                } else {
+                    assert!(mapped.contains(&Choice::single(SlotAction::Switch(1))));
+                    for &action in shown.slot(0) { assert!(mapped.contains(&Choice::single(action))); }
+                }
+                states.push((state.serialize(), mapped));
+            }
+            (states, rng.next_u32())
+        };
+        assert_eq!(observe(false), observe(true));
+    }
+}

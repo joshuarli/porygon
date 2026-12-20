@@ -255,7 +255,11 @@ fn publish_model(inputs: &[String], destination: &Path) -> Result<()> {
     result
 }
 
-fn main() -> Result<()> {
+pub fn main() -> Result<()> {
+    run(None)
+}
+
+pub fn run(extra: Option<Box<dyn Agent>>) -> Result<()> {
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
     let identify = args.first().is_some_and(|s| s == "identify");
     if identify { args.remove(0); }
@@ -303,6 +307,7 @@ fn main() -> Result<()> {
     let epoch = matches!(method, Some(Method::Epoch(_)))
         .then(|| format!("{policy}-{}", tree::EPOCH.name()));
     let baseline: Box<dyn Agent> = match policy.as_str() {
+        "projection" => extra.ok_or("projection requires the standalone search probe")?,
         _ if method.is_some() => Box::new(Heuristic),
         name if name.starts_with("lead:") => Box::new(lead::Lead::decode(&std::fs::read_to_string(&name[5..])?)?),
         name if name.starts_with("exchange:") => Box::new(porygon::exchange::Exchange::decode(&std::fs::read_to_string(&name[9..])?)?),

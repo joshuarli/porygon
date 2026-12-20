@@ -1,0 +1,280 @@
+//! Offline search on public evidence. Pikapro alone adjudicates matches.
+#[path = "../../../crates/porygon/examples/arena.rs"]
+mod arena;
+#[cfg(test)]
+mod tests;
+
+use pikapro::{BattleRng, Choice, Format, Investment, LegalActions, PokemonSet, Request, SlotAction,
+    data::{AbilityId, ItemId, MoveId, SpeciesId, Stat, Type, TypeSet}, state::SideCondition as C};
+use pikapro_view::{ItemState, MonView, OwnMoves, PlayerView, PublicSide, PublicVolatiles as V, StatusKind};
+use poke_engine::{choices::{Choices, MOVES}, engine::state::{MoveChoice as Action, PokemonVolatileStatus as Vol},
+    mcts::perform_mcts, state::{LastUsedMove, Pokemon, PokemonIndex as Index, PokemonMoveIndex as Slot,
+        PokemonStatus as Status, PokemonType as Element, Side, State}};
+use porygon::{Teams, agent::Agent, contract::Fnv1a, exchange::Exchange, shard::hex};
+use std::{collections::HashMap, time::Duration};
+
+const SLOTS: [Slot;4] = [Slot::M0, Slot::M1, Slot::M2, Slot::M3];
+const PARTY: [Index;6] = [Index::P0,Index::P1,Index::P2,Index::P3,Index::P4,Index::P5];
+
+fn norm(name: &str) -> String {
+    name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase()
+}
+
+fn element(ty: Type) -> Option<Element> {
+    let e = format!("{ty:?}").parse().ok()?;
+    (e != Element::TYPELESS).then_some(e)
+}
+
+fn types(pair: TypeSet) -> Option<(Element, Element)> {
+    Some((element(pair.primary)?, match pair.secondary {
+        Some(t) => element(t)?, None => Element::TYPELESS,
+    }))
+}
+
+fn status(kind: StatusKind) -> Status {
+    match kind {
+        StatusKind::None => Status::NONE, StatusKind::Burn => Status::BURN,
+        StatusKind::Paralysis => Status::PARALYZE, StatusKind::Freeze => Status::FREEZE,
+        StatusKind::Sleep => Status::SLEEP, StatusKind::Poison => Status::POISON,
+        StatusKind::Toxic => Status::TOXIC,
+    }
+}
+
+fn build(species: SpeciesId, ability: AbilityId, item: Option<ItemId>, moves: &[MoveId],
+         tera: Type, used: Option<Type>) -> Option<Pokemon> {
+    let dex = Format::gen9_ou().dex;
+    let data = dex.species(species);
+    let mut p = Pokemon::default();
+    p.id = norm(data.name).parse().ok()?;
+    p.ability = norm(dex.ability(ability).name).parse().ok()?;
+    if p.id == poke_engine::pokemon::PokemonName::NONE ||
+        p.ability == poke_engine::engine::abilities::Abilities::NONE { return None; }
+    p.base_ability = p.ability;
+    if let Some(item) = item {
+        p.item = norm(dex.item(item).name).parse().ok()?;
+        if p.item == poke_engine::engine::items::Items::UNKNOWNITEM {
+            eprintln!("unmodeled item {}", dex.item(item).name);
+        }
+    }
+    p.types = types(data.types)?;
+    p.base_types = p.types;
+    p.tera_type = element(used.unwrap_or(tera))?;
+    p.terastallized = used.is_some();
+    p.weight_kg = f32::from(data.weight_hg)/10.;
+    for (slot, &id) in SLOTS.iter().zip(moves) {
+        let data = dex.move_(id);
+        let key = norm(data.name).parse().ok()?;
+        if key == Choices::NONE { return None; }
+        let m = &mut p.moves[slot];
+        m.id = key;
+        m.choice = MOVES.get(&key)?.clone();
+        m.pp = data.pp as i8;
+    }
+    Some(p)
+}
+
+fn enemy(mon: &MonView, set: &PokemonSet) -> Option<Pokemon> {
+    let dex = Format::gen9_ou().dex;
+    let data = dex.species(mon.species);
+    let item = match mon.item {
+        ItemState::Unknown => set.item,
+        ItemState::Known(i) => Some(i),
+        ItemState::NoItem | ItemState::Gone { .. } => None,
+    };
+    let mut p = build(mon.species, mon.ability.known().unwrap_or(set.ability), item,
+        &set.moves, set.tera_type.unwrap_or(data.types.primary), mon.tera_type)?;
+    let Investment::Evs { evs, ivs } = set.investment else { return None };
+    let stat = |s| pikapro::stats::calc_stat(s, data.base_stats[s], ivs[s], evs[s], mon.level, set.nature) as i16;
+    p.level = mon.level as i8;
+    p.maxhp = stat(Stat::Hp);
+    p.hp = if mon.is_fainted() { 0 } else if mon.hp.is_known() {
+        (i32::from(mon.hp.hp)*i32::from(p.maxhp)/i32::from(mon.hp.max)).max(1) as i16
+    } else { p.maxhp };
+    p.attack = stat(Stat::Atk);
+    p.defense = stat(Stat::Def);
+    p.special_attack = stat(Stat::SpA);
+    p.special_defense = stat(Stat::SpD);
+    p.speed = stat(Stat::Spe);
+    p.status = status(mon.status);
+    p.sleep_turns = if mon.status == StatusKind::Sleep { mon.status_turns.min(3) as i8 } else { 0 };
+    Some(p)
+}
+
+fn conditions(side: &mut Side, public: &PublicSide) {
+    let c = &mut side.side_conditions;
+    let duration = |kind, turns: u8| {
+        let shown = public.condition(kind);
+        if shown.layers == 0 { 0 } else { turns.saturating_sub(shown.turns).max(1) as i8 }
+    };
+    c.stealth_rock = public.condition(C::StealthRock).layers as i8;
+    c.sticky_web = public.condition(C::StickyWeb).layers as i8;
+    c.toxic_spikes = public.condition(C::ToxicSpikes).layers as i8;
+    c.spikes = public.condition(C::Spikes).layers as i8;
+    c.reflect = duration(C::Reflect, 5);
+    c.light_screen = duration(C::LightScreen, 5);
+    c.aurora_veil = duration(C::AuroraVeil, 5);
+    c.tailwind = duration(C::Tailwind, 4);
+    let active = &public.slots[0];
+    [side.attack_boost, side.defense_boost, side.special_attack_boost, side.special_defense_boost,
+        side.speed_boost, side.accuracy_boost, side.evasion_boost] = active.boosts;
+    if let Some(id) = active.last_move {
+        let name = norm(Format::gen9_ou().dex.move_(id).name);
+        if let Some(&slot) = SLOTS.iter().find(|&i| side.get_active_immutable().moves[i].id.to_string() == name) {
+            side.last_used_move = LastUsedMove::Move(slot);
+        }
+    }
+    for (bit, effect) in [(V::SUBSTITUTE, Vol::SUBSTITUTE), (V::LEECH_SEED, Vol::LEECHSEED),
+        (V::CONFUSION, Vol::CONFUSION), (V::TAUNT, Vol::TAUNT)] {
+        if active.volatiles.0 & bit != 0 { side.volatile_statuses.insert(effect); }
+    }
+    if active.volatiles.0 & V::SUBSTITUTE != 0 { side.substitute_health = side.get_active_immutable().maxhp/4; }
+}
+
+struct Projection {
+    prior: HashMap<SpeciesId, Vec<PokemonSet>>,
+    fallback: Exchange,
+    name: String,
+}
+
+impl Projection {
+    fn new() -> Result<Self, String> {
+        let mut prior: HashMap<_, Vec<_>> = HashMap::new();
+        let source = Teams::gen9ou_sets()?;
+        for seed in 72000..76096 {
+            for set in source.generate(seed)?.sets {
+                prior.entry(set.species).or_default().push(set);
+            }
+        }
+        let fallback = Exchange::decode(include_str!("../../../crates/porygon/tests/fixtures/exchange48.txt"))?;
+        let mut id = Fnv1a::new();
+        id.write(include_bytes!("main.rs"));
+        id.write(include_bytes!("../Cargo.lock"));
+        id.write(include_bytes!("../Cargo.toml"));
+        id.write(fallback.name().as_bytes());
+        Ok(Self { prior, fallback, name: format!("projection-{}", hex(&id.digest())) })
+    }
+
+    fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<State> {
+        if view.own.mons.len() != 6 || view.foe_side().mons.len() != 6 { return None; }
+        let mut state = State::default();
+        state.team_preview = matches!(legal.request(), Request::TeamPreview { .. });
+        let own = &mut state.side_one;
+        for (i, m) in view.own.mons.iter().enumerate() {
+            let mut p = build(m.species, m.ability, m.item, &m.moves, m.tera_type, m.terastallized)?;
+            p.level = m.level as i8;
+            p.hp = m.hp as i16;
+            p.maxhp = m.max_hp as i16;
+            p.status = status(m.status);
+            [p.attack,p.defense,p.special_attack,p.special_defense,p.speed] = m.stats.map(|x| x as i16);
+            if i == 0 && let Some(a) = view.own.active[0] && let OwnMoves::Moves(moves) = a.moves {
+                if moves.len() != m.moves.len() { return None; }
+                for (j, request) in moves.iter().enumerate() {
+                    if request.id != m.moves[j] { return None; }
+                    p.moves[&SLOTS[j]].pp = request.pp as i8;
+                    p.moves[&SLOTS[j]].disabled = request.disabled;
+                }
+            }
+            own.pokemon.pkmn[i] = p;
+        }
+        own.force_switch = matches!(legal.request(), Request::ForceSwitch { .. }) && own.get_active_immutable().hp > 0;
+        let foe = &mut state.side_two;
+        for (i, m) in view.foe_side().mons.iter().enumerate() {
+            let sets = self.prior.get(&m.details_species)?;
+            let compatible: Vec<_> = sets.iter().filter(|s| {
+                m.level == s.level && m.moves.iter().all(|x| s.moves.contains(&x.id)) &&
+                m.own_item.of(m.item).is_none_or(|item| Some(item) == s.item) &&
+                m.base_ability.known().is_none_or(|a| a == s.ability) &&
+                m.tera_type.is_none_or(|t| Some(t) == s.tera_type)
+            }).collect();
+            if compatible.is_empty() { return None; }
+            foe.pokemon.pkmn[i] = enemy(m, *rng.sample(&compatible))?;
+        }
+        if !state.team_preview {
+            foe.active_index = PARTY[view.foe_side().active(0)?.0 as usize];
+            conditions(own, view.my_side());
+            conditions(foe, view.foe_side());
+            let field = &view.public.field;
+            if let Some(weather) = field.weather {
+                state.weather.weather_type = format!("{weather:?}").parse().ok()?;
+                state.weather.turns_remaining = 5u8.saturating_sub(field.weather_turns).max(1) as i8;
+            }
+            if let Some(terrain) = field.terrain {
+                state.terrain.terrain_type = format!("{terrain:?}terrain").parse().ok()?;
+                state.terrain.turns_remaining = 5u8.saturating_sub(field.terrain_turns).max(1) as i8;
+            }
+            if let Some(turns) = field.pseudo_weather(pikapro::event::FieldEffect::TrickRoom) {
+                state.trick_room.active = true;
+                state.trick_room.turns_remaining = 5u8.saturating_sub(turns).max(1) as i8;
+            }
+        }
+        state.set_conditional_mechanics();
+        Some(state)
+    }
+}
+
+fn map(action: Action, legal: &LegalActions) -> Option<Choice> {
+    if matches!(legal.request(), Request::TeamPreview { bring: 6 }) {
+        let Action::Switch(i) = action else { return None };
+        let mut order = [0,1,2,3,4,5];
+        order[..=i as usize].rotate_right(1);
+        return Some(Choice::team(&order));
+    }
+    legal.slot(0).iter().find_map(|&slot| {
+        let same = match (slot, action) {
+            (SlotAction::Switch(i), Action::Switch(j)) => i == j as u8,
+            (SlotAction::Move { index, gimmick, .. }, Action::Move(i)) => index == i as u8 && gimmick.is_none(),
+            (SlotAction::Move { index, gimmick, .. }, Action::MoveTera(i)) => index == i as u8 && gimmick.is_some(),
+            _ => false,
+        };
+        same.then_some(Choice::single(slot))
+    })
+}
+
+impl Projection {
+    fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        if matches!(legal.request(), Request::Move) && !matches!(v.own.active[0]?.moves, OwnMoves::Moves(_)) {
+            return None;
+        }
+        let mut scores: Vec<(Action, f64)> = Vec::new();
+        for _ in 0..3 {
+            let mut state = self.sample(v, legal, rng)?;
+            let (mut ours, theirs) = state.root_get_all_options();
+            ours.retain(|&a| map(a, legal).is_some());
+            if ours.is_empty() || theirs.is_empty() { return None; }
+            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, 3000);
+            for node in result.s1 {
+                let weight = f64::from(node.visits)/f64::from(result.iteration_count.max(1));
+                if let Some(entry) = scores.iter_mut().find(|x| x.0 == node.move_choice) {
+                    entry.1 += weight;
+                } else { scores.push((node.move_choice, weight)); }
+            }
+        }
+        let best = scores.iter().max_by(|a,b| a.1.total_cmp(&b.1))?;
+        map(best.0, legal)
+    }
+}
+
+impl Agent for Projection {
+    fn name(&self) -> &str { &self.name }
+    fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        if !matches!(legal.request(), Request::TeamPreview { .. }) && legal.slot(0).len() == 1 {
+            return Some(Choice::single(legal.slot(0)[0]));
+        }
+        if let Some(c) = self.choose(v, legal, rng) {
+            eprintln!("searched {:?}", legal.request());
+            return Some(c);
+        }
+        eprintln!("fallback {:?}", legal.request());
+        self.fallback.decide(v, legal, rng)
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args().nth(1).as_deref() == Some("--help") {
+        println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT");
+        return Ok(());
+    }
+    if std::env::args().skip(1).take(2).any(|s| s == "projection") {
+        arena::run(Some(Box::new(Projection::new()?)))
+    } else { arena::main() }
+}
