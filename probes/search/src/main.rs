@@ -158,15 +158,12 @@ fn restrict_replies(foe: &mut Side, public: &PublicSide) {
     }
 }
 
-fn process_cpu() -> Option<Duration> {
+fn read_clock(clock: libc::clockid_t) -> Option<Duration> {
     let mut ts = std::mem::MaybeUninit::uninit();
-    // SAFETY: clock_gettime writes one timespec on success. Never read it on error.
-    let time = unsafe {
-        if libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, ts.as_mut_ptr()) != 0 {
-            return None;
-        }
-        ts.assume_init()
-    };
+    // SAFETY: ts owns aligned, writable storage for one libc timespec.
+    if unsafe { libc::clock_gettime(clock, ts.as_mut_ptr()) } != 0 { return None; }
+    // SAFETY: clock_gettime initialized both fields on success.
+    let time = unsafe { ts.assume_init() };
     Some(Duration::new(time.tv_sec.try_into().ok()?, time.tv_nsec.try_into().ok()?))
 }
 
@@ -380,9 +377,9 @@ impl Projection {
 impl Agent for Projection {
     fn name(&self) -> &str { &self.name }
     fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
-        let start = process_cpu()?;
+        let start = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)?;
         let choice = self.select(v, legal, rng);
-        let cost = process_cpu()?.checked_sub(start)?;
+        let cost = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)?.checked_sub(start)?;
         eprintln!("projection_cpu_ns {}", cost.as_nanos());
         choice
     }

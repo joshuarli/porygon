@@ -3,6 +3,13 @@ use pikapro::{Battle, BattleOptions, Seed, SideId};
 use pikapro_view::{OwnOverlay, PublicTracker};
 
 #[test]
+fn process_clock_is_monotone_and_rejects_invalid_ids() {
+    let first = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID).unwrap();
+    assert!(read_clock(libc::CLOCK_PROCESS_CPUTIME_ID).unwrap() >= first);
+    assert!(read_clock(0x7fff_ffff).is_none());
+}
+
+#[test]
 fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
     check_isolation(Policy::Visits);
     check_isolation(Policy::Stratified);
