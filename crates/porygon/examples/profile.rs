@@ -17,6 +17,23 @@ fn main() -> Result<(), String> {
         ids.sort();
         ids
     };
+    let mut prior = HashSet::new();
+    for seed in 72000..76096 {
+        prior.insert(roster(&source.generate(seed)?));
+    }
+    for range in [8000000..8025000, 9000000..9010000, 12000000..12010000,
+                  15000000..15000021, 16000000..16000024, 17000000..17000008] {
+        let mut split = HashSet::new();
+        for seed in range.clone() {
+            for team in teams(seed)? {
+                let id = roster(&team);
+                if prior.contains(&id) { return Err(format!("roster already used at {seed}")); }
+                split.insert(id);
+            }
+        }
+        println!("{} rosters from {}, no overlap with previous splits", split.len(), range.start);
+        prior.extend(split);
+    }
     for (train, test) in [
         (10000..11000, 4000000..4002000),
         (1000000..1100000, 6000000..6002000),

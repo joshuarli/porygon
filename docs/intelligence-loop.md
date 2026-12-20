@@ -157,8 +157,8 @@ the standard mode, team converter, sampler and MCTS search. No upstream
 code, weights or usage datasets are bundled. The opening harness uses
 one process worker, one search thread, 50 ms per sampled battle and
 Python random seed 1. Wall-clock MCTS outcomes can vary. This is an
-independent opening benchmark only. A live, projection-tested match
-adapter and paired tournament are still required.
+opening-only harness. The [full-match arena](arena.md) uses a separate
+player-channel bridge with the same pinned engine.
 
 Reproduce with CPython 3.12 and the checkout above at FOUL. From the repo
 root, with `porygon` on PATH, run in a disposable directory for the data.

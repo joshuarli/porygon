@@ -36,21 +36,29 @@ fn scores(text: &str) -> Result<(&str, Vec<(u64, f64)>), String> {
 
 fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
-    let mut read = || std::fs::read_to_string(args.next().ok_or("expected candidate and baseline receipts")?)
-        .map_err(|e| e.to_string());
-    let a = read()?;
-    let b = read()?;
+    let a = std::fs::read_to_string(args.next().ok_or("expected candidate [baseline]")?)
+        .map_err(|e| e.to_string())?;
     let (opponent, candidate) = scores(&a)?;
-    let (other, baseline) = scores(&b)?;
-    if args.next().is_some() || opponent != other || candidate.is_empty() || candidate.len() != baseline.len() {
-        return Err("expected two equal-length receipts against a common opponent".into());
-    }
+    if candidate.is_empty() { return Err("no pairs".into()); }
     let n = candidate.len() as f64;
     let first = candidate[0].0;
     let repeated = candidate.iter().filter(|(seed, _)| {
         let reverse = seed ^ porygon::teams::OPPONENT_MASK;
         reverse >= first && reverse - first < candidate.len() as u64
     }).count();
+    let radius = (40f64.ln() * (n + repeated as f64) / (2.0 * n * n)).sqrt();
+    let Some(path) = args.next() else {
+        let sum: f64 = candidate.iter().map(|p| p.1).sum();
+        let score = sum / n;
+        println!("{n} pairs, {} points, score {score:.5}, paired Hoeffding 95% [{:.5}, {:.5}]",
+            sum * 2.0, (score - radius).max(0.0), (score + radius).min(1.0));
+        return Ok(());
+    };
+    let b = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let (other, baseline) = scores(&b)?;
+    if args.next().is_some() || opponent != other || candidate.len() != baseline.len() {
+        return Err("expected two equal-length receipts against a common opponent".into());
+    }
     let mut total = 0.0;
     let mut changed = 0;
     for ((seed, a), (other, b)) in candidate.into_iter().zip(baseline) {
@@ -61,7 +69,7 @@ fn main() -> Result<(), String> {
         changed += usize::from(a != b);
     }
     let delta = total / n;
-    let radius = (2.0 * 40f64.ln() * (n + repeated as f64) / (n * n)).sqrt();
+    let radius = 2.0 * radius;
     println!("{n} pairs vs {opponent}, {changed} changed scores, delta {delta:.5}, paired Hoeffding 95% [{:.5}, {:.5}]",
         (delta - radius).max(-1.0), (delta + radius).min(1.0));
     Ok(())
