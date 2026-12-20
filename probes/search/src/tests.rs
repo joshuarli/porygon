@@ -4,7 +4,12 @@ use pikapro_view::{OwnOverlay, PublicTracker};
 
 #[test]
 fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
-    let agent = Projection::new(Policy::Visits).unwrap();
+    check_isolation(Policy::Visits);
+    check_isolation(Policy::Stratified);
+}
+
+fn check_isolation(policy: Policy) {
+    let agent = Projection::new(policy).unwrap();
     let teams = Teams::gen9ou_sets().unwrap();
     for side in SideId::BOTH {
         let observe = |change| {
@@ -26,7 +31,8 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
                 let own = OwnOverlay::from_request(&battle.request_data(side));
                 let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
                 let v = PlayerView::new(side, &tracker, &own);
-                let state = agent.sample(&v, &shown, &mut rng).expect("supported observation");
+                let mut offsets = [0;6];
+                let state = agent.sample(&v, &shown, &mut rng, &mut offsets, 0).expect("supported observation");
                 assert_eq!(state.team_preview, preview);
                 assert_eq!(state.side_one.get_active_immutable().hp, own.mons[0].hp as i16);
                 if !preview {
@@ -56,6 +62,23 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
             (states, rng.next_u32())
         };
         assert_eq!(observe(false), observe(true));
+    }
+}
+
+#[test]
+fn systematic_samples_cover_classes_without_changing_marginals() {
+    let k = Policy::Stratified.budget().0;
+    for n in 1..=64 {
+        for draw in 0..k {
+            let mut counts = vec![0; n];
+            for offset in 0..k*n { counts[systematic(n,k,offset,draw)] += 1; }
+            assert_eq!(counts, vec![k; n]);
+        }
+        for offset in 0..k*n {
+            let mut counts = vec![0; n];
+            for draw in 0..k { counts[systematic(n,k,offset,draw)] += 1; }
+            assert!(counts.iter().all(|&c| c == k/n || c == k.div_ceil(n)));
+        }
     }
 }
 

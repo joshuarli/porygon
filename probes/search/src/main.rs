@@ -177,12 +177,13 @@ enum Policy {
     Deep,
     Race,
     Broad,
+    Stratified,
 }
 
 impl Policy {
     fn budget(self) -> (usize, u32) {
         match self {
-            Self::Visits | Self::Values => (5, 4000),
+            Self::Visits | Self::Values | Self::Stratified => (5, 4000),
             Self::Deep => (2, 10000),
             Self::Race => (7, 2000),
             Self::Broad => (10, 2000),
@@ -191,10 +192,14 @@ impl Policy {
 
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
-            Self::Visits | Self::Deep => f64::from(node.visits) / f64::from(iterations.max(1)),
+            Self::Visits | Self::Deep | Self::Stratified => f64::from(node.visits) / f64::from(iterations.max(1)),
             Self::Values | Self::Race | Self::Broad => f64::from(node.average_score()),
         }
     }
+}
+
+fn systematic(size: usize, count: usize, offset: usize, draw: usize) -> usize {
+    (offset + draw * size) % (count * size) / count
 }
 
 struct Projection {
@@ -213,6 +218,15 @@ impl Projection {
                 prior.entry(set.species).or_default().push(set);
             }
         }
+        if policy == Policy::Stratified {
+            for pool in prior.values_mut() {
+                pool.sort_by_cached_key(|s| {
+                    let mut moves = s.moves;
+                    moves.sort();
+                    (s.item, s.ability, s.tera_type, moves.to_vec())
+                });
+            }
+        }
         let fallback = Exchange::decode(include_str!("../../../crates/porygon/tests/fixtures/exchange48.txt"))?;
         let mut id = Fnv1a::new();
         id.write(include_bytes!("main.rs"));
@@ -222,7 +236,8 @@ impl Projection {
         Ok(Self { policy, prior, fallback, name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
-    fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<State> {
+    fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
+              offsets: &mut [usize; 6], draw: usize) -> Option<State> {
         if view.own.mons.len() != 6 || view.foe_side().mons.len() != 6 { return None; }
         let mut state = State::default();
         state.team_preview = matches!(legal.request(), Request::TeamPreview { .. });
@@ -255,7 +270,14 @@ impl Projection {
                 m.tera_type.is_none_or(|t| Some(t) == s.tera_type)
             }).collect();
             if compatible.is_empty() { return None; }
-            foe.pokemon.pkmn[i] = enemy(m, *rng.sample(&compatible))?;
+            let set = if self.policy == Policy::Stratified {
+                let count = self.policy.budget().0;
+                if draw == 0 {
+                    offsets[i] = rng.random((count * compatible.len()) as u32) as usize;
+                }
+                compatible[systematic(compatible.len(), count, offsets[i], draw)]
+            } else { rng.sample(&compatible) };
+            foe.pokemon.pkmn[i] = enemy(m, set)?;
         }
         if !state.team_preview {
             foe.active_index = PARTY[view.foe_side().active(0)?.0 as usize];
@@ -313,9 +335,10 @@ impl Projection {
         let start = Instant::now();
         let mut samples = 0;
         let (count, iterations) = self.policy.budget();
+        let mut offsets = [0; 6];
         for index in 0..count {
             if samples > 0 && start.elapsed() >= Duration::from_millis(60) { break; }
-            let mut state = self.sample(v, legal, rng)?;
+            let mut state = self.sample(v, legal, rng, &mut offsets, index)?;
             let (mut ours, theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a, legal).is_some());
             let final_round = self.policy == Policy::Race && index >= 4;
@@ -368,7 +391,7 @@ impl Agent for Projection {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
-Set PORYGON_SEARCH to visits (default), values, deep, broad or race.
+Set PORYGON_SEARCH to visits (default), values, deep, broad, race or stratified.
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
@@ -379,6 +402,7 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok("deep") => Policy::Deep,
             Ok("race") => Policy::Race,
             Ok("broad") => Policy::Broad,
+            Ok("stratified") => Policy::Stratified,
             _ => return Err("invalid PORYGON_SEARCH (see --help)".into()),
         };
         arena::run(Some(Box::new(Projection::new(policy)?)))
