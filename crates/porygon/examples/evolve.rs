@@ -10,12 +10,12 @@ const START: u64 = 32_768_000;
 
 type Match = (u64, [Team; 2]);
 
-fn batch(source: &Teams, next: &mut u64, size: usize) -> Result<Vec<Match>, String> {
+fn batch(source: &Teams, next: &mut u64, size: usize, start: u64) -> Result<Vec<Match>, String> {
     let mut games = Vec::new();
     while games.len() < size {
         let seed = *next;
         *next += 1;
-        if seed >= START + 16384 { return Err("training domain exhausted".into()); }
+        if seed >= start + 16384 { return Err("training domain exhausted".into()); }
         let teams = [source.generate(stream_seed(seed, Stream::Teams))?,
             source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?];
         let dex = Format::gen9_ou().dex;
@@ -52,7 +52,7 @@ fn emit(weights: Weights) {
 
 fn main() -> Result<(), String> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if !args.is_empty() {
+    if !args.is_empty() && args[0] != "replica" {
         let remove = match args.as_slice() {
             [group] => match group.as_str() {
                 "moves" => 0..8,
@@ -76,12 +76,50 @@ fn main() -> Result<(), String> {
         emit(weights);
         return Ok(());
     }
+    let replica = if args.is_empty() { None } else {
+        if args.len() != 3 { return Err("expected replica INDEX DIRECTORY".into()); }
+        let index: u64 = args[1].parse().map_err(|_| "bad replica index")?;
+        if !(1..=3).contains(&index) { return Err("replica index must be 1..3".into()); }
+        Some((index, std::path::PathBuf::from(&args[2])))
+    };
+    train(replica, EPOCHS, PAIRS)
+}
+
+fn train(replica: Option<(u64, std::path::PathBuf)>, epochs: usize, pairs: usize) -> Result<(), String> {
+    let start = replica.as_ref().map_or(START, |(index, _)| 42_598_400 + (index - 1) * 32768);
+    let rng_seed = replica.as_ref().map_or(79193, |(index, _)| 79193 + index * 32768);
     let source = Teams::gen9ou_sets()?;
-    let mut rng = BattleRng::new(Seed::fast(79193));
+    let mut rng = BattleRng::new(Seed::fast(rng_seed));
     let mut center: Weights = [0.; DIM];
-    let mut next = START;
-    for epoch in 1..=EPOCHS {
-        let games = batch(&source, &mut next, PAIRS)?;
+    let mut next = start;
+    let mut completed = 0;
+    let provenance = if replica.is_some() { executable_fingerprint()? } else { 0 };
+    if let Some((index, directory)) = &replica {
+        std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
+        for epoch in 1..=epochs {
+            let path = directory.join(format!("epoch-{epoch:02}.txt"));
+            if !path.exists() { break; }
+            let data = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+            let mut fields = data.split_whitespace();
+            let expected = format!("porygon-evolve-v1 {provenance} {index} {epoch} {pairs}");
+            let header = (0..5).map(|_| fields.next().unwrap_or("")).collect::<Vec<_>>().join(" ");
+            if header != expected { return Err("checkpoint provenance mismatch".into()); }
+            next = fields.next().ok_or("missing next seed")?.parse().map_err(|_| "bad next seed")?;
+            if next < start || next > start + 16384 { return Err("checkpoint seed outside domain".into()); }
+            for weight in &mut center {
+                *weight = fields.next().ok_or("missing weight")?.parse().map_err(|_| "bad weight")?;
+                if !weight.is_finite() { return Err("nonfinite checkpoint weight".into()); }
+            }
+            if fields.next().is_some() { return Err("extra checkpoint data".into()); }
+            completed = epoch;
+        }
+        if ((completed + 2)..=EPOCHS).any(|epoch| directory.join(format!("epoch-{epoch:02}.txt")).exists()) {
+            return Err("checkpoint gap".into());
+        }
+    }
+    for _ in 0..completed * (MEMBERS / 2) * DIM { rng.random(2001); }
+    for epoch in completed + 1..=epochs {
+        let games = batch(&source, &mut next, pairs, start)?;
         let champion = Policy::new(center);
         let opponent: &dyn Agent = if epoch % 3 == 1 { &Heuristic } else { &champion };
         let scale = 0.25 / (1. + epoch as f64 / 32.);
@@ -106,8 +144,29 @@ fn main() -> Result<(), String> {
         })?;
         ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
         center = std::array::from_fn(|i| ranked[..6].iter().map(|r| r.1[i]).sum::<f64>() / 6.);
-        eprintln!("epoch {epoch} next {next} best {}/{}", ranked[0].0, PAIRS * 4);
+        eprintln!("epoch {epoch} next {next} best {}/{}", ranked[0].0, pairs * 4);
         emit(center);
+        if let Some((index, directory)) = &replica {
+            use std::io::Write;
+            let path = directory.join(format!("epoch-{epoch:02}.txt"));
+            let (temporary, mut file) = (0..10000).find_map(|attempt| {
+                let temporary = directory.join(format!(".epoch-{epoch:02}-{}-{attempt}.tmp", std::process::id()));
+                match std::fs::OpenOptions::new().write(true).create_new(true).open(&temporary) {
+                    Ok(file) => Some(Ok((temporary, file))),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+                    Err(e) => Some(Err(e.to_string())),
+                }
+            }).ok_or("temporary checkpoint namespace exhausted")??;
+            let result = (|| -> Result<(), String> {
+                writeln!(file, "porygon-evolve-v1 {provenance} {index} {epoch} {pairs} {next} {}", center.map(|x| x.to_string()).join(" ")).map_err(|e| e.to_string())?;
+                file.sync_all().map_err(|e| e.to_string())?;
+                std::fs::hard_link(&temporary, &path).map_err(|e| e.to_string())?;
+                Ok(())
+            })();
+            let cleanup = std::fs::remove_file(temporary).map_err(|e| e.to_string());
+            result?;
+            cleanup?;
+        }
     }
     Ok(())
 }
@@ -115,11 +174,35 @@ fn main() -> Result<(), String> {
 #[test]
 fn zero_weights_preserve_both_seats_and_tapes() {
     let source = Teams::gen9ou_sets().unwrap();
-    let games = batch(&source, &mut START.clone(), 12).unwrap();
+    let games = batch(&source, &mut START.clone(), 12, START).unwrap();
     let zero = Policy::new([0.; DIM]);
     for (seed, teams) in &games {
         let run = |p: &dyn Agent| Runner::new([p, p]).run(teams.clone(), *seed, None).unwrap();
         assert_eq!(run(&zero), run(&Heuristic));
     }
     assert_eq!(fitness(&zero, &Heuristic, &games).unwrap(), 2 * games.len());
+}
+
+fn executable_fingerprint() -> Result<u64, String> {
+    use std::hash::{Hash, Hasher};
+    let bytes = std::fs::read(std::env::current_exe().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut hash);
+    Ok(hash.finish())
+}
+
+#[test]
+fn interrupted_replica_matches_fresh_training() {
+    let root = std::path::PathBuf::from(format!(".work/tmp/evolve-test-{}", std::process::id()));
+    let resumed = root.join("resumed");
+    let fresh = root.join("fresh");
+    train(Some((1, resumed.clone())), 1, 1).unwrap();
+    train(Some((1, resumed.clone())), 2, 1).unwrap();
+    train(Some((1, fresh.clone())), 2, 1).unwrap();
+    for epoch in 1..=2 {
+        let name = format!("epoch-{epoch:02}.txt");
+        assert_eq!(std::fs::read(resumed.join(&name)).unwrap(), std::fs::read(fresh.join(&name)).unwrap());
+    }
+    assert!(train(Some((2, resumed)), 2, 1).is_err());
+    std::fs::remove_dir_all(root).unwrap();
 }
