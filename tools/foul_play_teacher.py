@@ -17,6 +17,7 @@ from foul_play_audit import selected
 from foul_play_match import REVISION, load_prior, preview, revival_target
 from foul_play_v2 import normalize_events
 from foul_play_v3 import cure_by_identity, end_effect, format_action
+from foul_play_v4 import constrain
 from fp.search.main import get_result_from_mcts
 from fp.search.poke_engine_helpers import battle_to_poke_engine_state
 
@@ -33,7 +34,7 @@ def map_action(sample, action):
     return " ".join(fields)
 
 
-def targets(battle, initial):
+def targets(battle, initial, *, v4=False):
     sample = deepcopy(battle)
     if initial:
         sample.team_preview = True
@@ -45,6 +46,8 @@ def targets(battle, initial):
     actions = {}
     for index, (state, chance) in enumerate(sample.mode.prepare_battles(sample, count)):
         result = get_result_from_mcts(battle_to_poke_engine_state(state).to_string(), ms, index, 1)
+        if v4:
+            result = constrain(result, sample.request_json)
         if result.total_visits <= 0:
             raise ValueError("empty search")
         for option in result.side_one:
@@ -69,7 +72,7 @@ def targets(battle, initial):
             for action, (weight, score) in sorted(actions.items())]
 
 
-def replay(stream, pool, limit, output):
+def replay(stream, pool, limit, output, *, v4=False):
     battle = None
     lines = []
     context = None
@@ -104,7 +107,7 @@ def replay(stream, pool, limit, output):
             raise ValueError("missing selection")
         actual = choice.rstrip("\n").split("\t")[1]
         if revival_target(request) is None:
-            policy = targets(battle, initial)
+            policy = targets(battle, initial, v4=v4)
             print(json.dumps({**context, "request": request["rqid"], "actual": actual,
                               "policy": policy}, allow_nan=False), file=output)
             emitted += 1
@@ -121,6 +124,7 @@ def main():
     parser.add_argument("prior", type=Path, help="pinned arena prior directory")
     parser.add_argument("ms", type=int, help="1 to 1000 ms per search sample")
     parser.add_argument("limit", type=int, help="maximum decisions to relabel from channel stdin")
+    parser.add_argument("--v4", action="store_true", help="exclude unoffered Tera options per sample")
     args = parser.parse_args()
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
@@ -133,7 +137,7 @@ def main():
     FoulPlayConfig.parallelism = FoulPlayConfig.search_threads = 1
     FoulPlayConfig.search_time_ms = args.ms
     with patch.object(protocol, "curestatus", cure_by_identity), patch.object(protocol, "end_volatile_status", end_effect):
-        replay(sys.stdin, load_prior(args.prior), args.limit, sys.stdout)
+        replay(sys.stdin, load_prior(args.prior), args.limit, sys.stdout, v4=args.v4)
 
 
 if __name__ == "__main__":

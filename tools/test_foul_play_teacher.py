@@ -19,7 +19,7 @@ class TeacherTest(unittest.TestCase):
              patch.object(teacher, 'targets', return_value=[{'action': 'team 123456', 'probability': 1, 'value': 0.5}]) as search, \
              patch.object(teacher, 'selected') as selected:
             self.assertEqual(teacher.replay(stream, {}, 1, output), 1)
-        search.assert_called_once_with(battle, True)
+        search.assert_called_once_with(battle, True, v4=False)
         selected.assert_called_once_with(battle, request, 'team 213456')
         self.assertEqual(json.loads(output.getvalue())['actual'], 'team 213456')
 

@@ -152,7 +152,7 @@ fn replay_emits_only_requested_side_and_rejects_drift() {
 fn main() -> Result<()> {
     let mut dirs: Vec<_> = env::args_os().skip(1).collect();
     if dirs.iter().any(|s| s == "--help" || s == "-h") {
-        println!("channel ARENA_DIR...\nEmit verified Foul Play v3 player logs and choices to stdout.
+        println!("channel ARENA_DIR...\nEmit verified Foul Play v3/v4 player logs and choices to stdout.
 channel train linear|mlp ARENA_DIR...   Fit a policy to recorded external actions on stdout.
 channel train visits|matched LABELS ARENA_DIR...   Fit to ordered probability rows
 or the same eligible recorded choices. Output is a native model on stdout.
@@ -192,8 +192,8 @@ Example: channel external/0-0 >channel.txt");
         let header: Vec<_> = lines.next().ok_or("missing header")?.split('\t').collect();
         let ["experimental-pairs-1", hash, policy, rival] = header.as_slice() else { return Err("bad header".into()); };
         let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-        if !rival.starts_with("fp-v3-") || *hash != hex(&manifest(format!("{policy}/{rival}")).hash())
-            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3 pairs".into()); }
+        if !(rival.starts_with("fp-v3-") || rival.starts_with("fp-v4-")) || *hash != hex(&manifest(format!("{policy}/{rival}")).hash())
+            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3/v4 pairs".into()); }
         if lines.clone().next().is_none() { return Err("empty receipt".into()); }
         for line in lines {
             let mut fields = line.split('\t');
