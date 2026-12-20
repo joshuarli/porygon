@@ -14,6 +14,11 @@ The sparse network and the additional solver experience did not establish
 a learned gain. Keep the earlier calibration frozen as a separate policy.
 Its damage term alone reproduced most of its observed head-to-head gain.
 
+The [frozen epoch 64 policy](transfer.md) passed its preregistered
+transfer tests against the Pikapro poke-env port and offline Foul Play.
+Use it as the learned reference for this generator. Keep guided search as
+the solver reference. The policy has yet to improve the solver.
+
 ## Next acceptance gates
 
 1. Diagnose search coverage first. At c5cb8e6 guided searched 11,715
@@ -25,14 +30,16 @@ Its damage term alone reproduced most of its observed head-to-head gain.
    substitutions, Illusion, delayed effects and interrupted actions.
 2. Freeze the independent player bridge. Resolve Throat Chop as a
    failed-action reason, party lookup and Illusion warnings. Preserve
-   revival provenance. Add a second independent opponent. Compare fixed
+   revival provenance. Retain the poke-env control. Compare fixed
    work and matched CPU spending on unused rosters and team archetypes.
    Keep historical checkpoints and the incomplete 21000000 run separate.
-3. Target disagreement positions with paired continuations and terminal
-   outcomes. Match training volume and order across ablations. Preserve
-   observed labels separately from rollout estimates. Require a positive
-   paired lower bound across independent opponents before promoting a
-   learned policy. Scale to 10M–100M only when a learning curve justifies it.
+3. Replicate the terminal-outcome learning curve across independent
+   training seeds. Test the frozen policy as the guided fallback with
+   rollout policy held fixed. Compare against unmodified guided on
+   fresh paired teams against both independent opponents. Hold out a
+   second structural archetype and separate the effect of switching.
+   Require positive simultaneous lower bounds before promotion or
+   scaling to 10M–100M battles.
 4. Validate the [Metamon sample](intelligence-loop.md) against the pinned
    tokenizer, action mapping, legal masks and revelation history. Audit
    −1 labels before use. Keep research dependencies and data isolated,

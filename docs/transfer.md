@@ -47,6 +47,42 @@ match noise. They cover this generator and these opponent configurations
 only. Beating guided search, ladder transfer and equal spending are
 separate questions.
 
+## First validation
+
+The epoch 64 policy passed the four predeclared gates on the f47188a
+arena. The table shows gains in percentage points. The lower bounds
+jointly cover all four endpoints with at least 95% confidence under the
+sampling assumptions. The last column gives separate two-sided 95%
+Hoeffding intervals for context.
+
+| Opponent and control | Pairs | Final points | Control points | Gain | Lower | Hoeffding |
+|---|---:|---:|---:|---:|---:|---:|
+| Simple vs heuristic | 4096 | 4500 | 3856 | +7.86 | +5.50 | +3.62 to +12.11 |
+| Simple vs epoch 1 | 4096 | 4500 | 3812 | +8.40 | +6.03 | +4.15 to +12.64 |
+| Simple fast subset vs heuristic | 1104 | 1224 | 1081 | +6.48 | +2.18 | −1.70 to +14.65 |
+| Foul Play vs heuristic | 1024 | 411 | 275 | +6.64 | +3.11 | −1.85 to +15.13 |
+
+The two independent opponent tests used 8192 and 2048 games per
+policy respectively. Simple's early control adds 8192 games. All
+28,672 validation games replayed. The roster audit counted 22,806
+distinct species rosters including the prior and rejected training
+draws. The speed subset includes games with one fast team in either
+seat. It does not establish strength on every archetype.
+
+This demonstrates transfer from paired outcome training on one synthetic
+Gen 9 OU distribution. Foul Play still took about 80% of points. Its
+adapter emitted 915 warning lines including Illusion and damage inference
+warnings. The result applies to this adapter with its limitations.
+The more conservative Hoeffding intervals cross zero on two endpoints.
+The epoch comparison measures two checkpoints of one training trajectory.
+A byte-identical retraining run checks reproducibility only.
+
+In 32,768 additional replayed games on the same Simple schedule, removing
+move weights cost 8.61 points, removing Tera weights cost 6.92 and
+removing switch weights cost 1.04 (95% Hoeffding −3.21 to +5.28).
+These exploratory effects interact. Zeroing every coefficient reproduced
+all 4096 heuristic pair scores with the same feature computation.
+
 ## Reproduction
 
 Use the pinned offline environment and prior from [arena.md](arena.md).
