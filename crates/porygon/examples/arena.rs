@@ -7,7 +7,7 @@ mod tree;
 mod value;
 
 use belief::{Prior, Strategy};
-use tree::Method;
+use tree::{Method, Role};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
@@ -100,6 +100,17 @@ fn linear(text: &str) -> Result<porygon::policy::Policy> {
     Ok(policy)
 }
 
+fn reveal_refusal(battle: &Battle, own: &mut OwnOverlay, choice: pikapro::Choice) -> Result<()> {
+    let pikapro::Choice::Actions(actions) = choice else { return Err("invalid preview".into()); };
+    let refusal = match actions[0] {
+        pikapro::SlotAction::Switch(_) => pikapro_view::Unavailable::Switch,
+        pikapro::SlotAction::Move { index, .. } => pikapro_view::Unavailable::Move { index },
+        pikapro::SlotAction::Pass => return Err("invalid pass".into()),
+    };
+    if !own.reject(battle, 0, refusal) { return Err("no new restriction".into()); }
+    Ok(())
+}
+
 enum Rival {
     FoulPlay(Peer),
     Native(Box<dyn Agent>),
@@ -182,13 +193,7 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
                         .ok_or("no native choice")?;
                     if !offered.is_legal(&choice) { return Err("invalid native choice".into()); }
                     if battle.legal_actions(side).is_legal(&choice) { break choice; }
-                    let pikapro::Choice::Actions(actions) = choice else { return Err("invalid preview".into()); };
-                    let refusal = match actions[0] {
-                        pikapro::SlotAction::Switch(_) => pikapro_view::Unavailable::Switch,
-                        pikapro::SlotAction::Move { index, .. } => pikapro_view::Unavailable::Move { index },
-                        pikapro::SlotAction::Pass => return Err("invalid pass".into()),
-                    };
-                    if !updated.reject(&battle, 0, refusal) { return Err("no new restriction".into()); }
+                    reveal_refusal(&battle, &mut updated, choice)?;
                     eprintln!("retry {seed} {side:?} request {request} {choice:?}");
                 };
                 let cost = start.elapsed();
@@ -207,7 +212,8 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
 const USAGE: &str = "arena fit MODEL DIR...
 arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
-POLICY is random, heuristic, linear:FILE, search, knowledge:FILE, guided, mixed, uct or value:FILE.
+POLICY is random, heuristic, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
+or guided-{order,prior,rollout,opponent,fallback,combined} using frozen epoch 64.
 OPPONENT is simple, heuristic, search or a Foul Play prior directory.
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
@@ -251,10 +257,18 @@ fn main() -> Result<()> {
     let method = match policy.as_str() {
         name if name.starts_with("value:") => learned.as_ref().map(|(net, _)| Method::Learned(net)),
         "guided" => Some(Method::Guided),
+        "guided-order" => Some(Method::Epoch(Role::Order)),
+        "guided-prior" => Some(Method::Epoch(Role::Prior)),
+        "guided-rollout" => Some(Method::Epoch(Role::Rollout)),
+        "guided-opponent" => Some(Method::Epoch(Role::Opponent)),
+        "guided-fallback" => Some(Method::Epoch(Role::Fallback)),
+        "guided-combined" => Some(Method::Epoch(Role::Combined)),
         "mixed" => Some(Method::Mixed),
         "uct" => Some(Method::Uct),
         _ => None,
     };
+    let epoch = matches!(method, Some(Method::Epoch(_)))
+        .then(|| format!("{policy}-{}", tree::EPOCH.name()));
     let baseline: Box<dyn Agent> = match policy.as_str() {
         _ if method.is_some() => Box::new(Heuristic),
         name if name.starts_with("linear:") => Box::new(linear(&std::fs::read_to_string(&name[7..])?)?),
@@ -291,7 +305,7 @@ fn main() -> Result<()> {
     let rival_id = format!("{opponent}-{cap}ns-{}", hex(&code.digest()));
     let a = match &learned {
         Some((_, name)) => name.as_str(),
-        None if method.is_some() => policy.as_str(),
+        None if method.is_some() => epoch.as_deref().unwrap_or(policy.as_str()),
         None => agent.baseline.name(),
     };
     let manifest = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{rival_id}"));

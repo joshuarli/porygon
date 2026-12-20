@@ -5,14 +5,38 @@ use porygon::{agent::Agent, agents::Heuristic};
 use super::belief::Particle;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Method<'a> { Guided, Mixed, Uct, Learned(&'a super::value::Net) }
+pub enum Method<'a> { Guided, Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
 
-fn policy(p: &Particle, side: SideId, rng: &mut BattleRng) -> Option<Choice> {
-    let legal = p.battle.legal_actions(side);
-    if legal.is_waiting() { return None; }
-    let overlay = OwnOverlay::from_request(&p.battle.request_data(side));
-    let view = PlayerView::new(side, &p.public, &overlay);
-    Heuristic.decide(&view, legal, rng)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Role { Order, Prior, Rollout, Opponent, Fallback, Combined }
+
+pub static EPOCH: std::sync::LazyLock<porygon::policy::Policy> = std::sync::LazyLock::new(||
+    super::linear(include_str!("../../tests/fixtures/epoch64.txt")).expect("frozen epoch 64"));
+
+impl Method<'_> {
+    pub fn fallback(self) -> &'static dyn Agent {
+        if matches!(self, Self::Epoch(Role::Fallback | Role::Combined)) { &*EPOCH } else { &Heuristic }
+    }
+
+    fn continuation(self, ours: bool) -> &'static dyn Agent {
+        match (self, ours) {
+            (Self::Epoch(Role::Rollout | Role::Combined), true)
+            | (Self::Epoch(Role::Opponent), false) => &*EPOCH,
+            _ => &Heuristic,
+        }
+    }
+}
+
+fn policy(p: &Particle, side: SideId, rng: &mut BattleRng, agent: &dyn Agent) -> Option<Choice> {
+    if p.battle.request(side) == Request::Wait { return None; }
+    let mut overlay = OwnOverlay::from_request(&p.battle.request_data(side));
+    loop {
+        let shown = pikapro::legal::shown_actions(&p.battle, side, &overlay.revealed());
+        let choice = agent.decide(&PlayerView::new(side, &p.public, &overlay), &shown, rng)?;
+        if !shown.is_legal(&choice) { return None; }
+        if p.battle.legal_actions(side).is_legal(&choice) { return Some(choice); }
+        super::reveal_refusal(&p.battle, &mut overlay, choice).ok()?;
+    }
 }
 
 fn value(p: &Particle, me: SideId) -> f64 {
@@ -45,8 +69,8 @@ fn step(p: &mut Particle, me: SideId, a: Option<Choice>, b: Option<Choice>) -> O
 fn rollout(mut p: Particle, me: SideId, rng: &mut BattleRng, depth: usize, method: Method<'_>) -> Option<f64> {
     for _ in depth..6 {
         if p.battle.is_over() { break; }
-        let a = policy(&p, me, rng);
-        let b = policy(&p, me.foe(), rng);
+        let a = policy(&p, me, rng, method.continuation(true));
+        let b = policy(&p, me.foe(), rng, method.continuation(false));
         step(&mut p, me, a, b)?;
     }
     if !p.battle.is_over() && let Method::Learned(net) = method {
@@ -146,8 +170,16 @@ impl Node {
 
 pub fn select(particles: &[Particle], me: SideId, shown: &LegalActions, baseline: Choice,
               method: Method<'_>, rng: &mut BattleRng, simulations: &mut usize) -> Option<Choice> {
-    let actions = shown.joint();
+    let mut actions = shown.joint();
     if particles.is_empty() || actions.len() < 2 { return None; }
+    let preferred = if matches!(method, Method::Epoch(Role::Order | Role::Prior)) {
+        let p = &particles[0];
+        let own = OwnOverlay::from_request(&p.battle.request_data(me));
+        EPOCH.decide(&PlayerView::new(me, &p.public, &own), shown, &mut rng.clone())
+    } else { None };
+    if method == Method::Epoch(Role::Order) && let Some(c) = preferred {
+        actions.sort_by_key(|a| *a != c);
+    }
     let mut total = vec![0.0; actions.len()];
     for p in particles {
         if actions.iter().any(|c| !p.battle.legal_actions(me).is_legal(c)) { return None; }
@@ -165,10 +197,12 @@ pub fn select(particles: &[Particle], me: SideId, shown: &LegalActions, baseline
                     total[i] += f64::from(*visits) / budget as f64;
                 }
             }
-            Method::Mixed | Method::Guided | Method::Learned(_) => {
+            Method::Mixed | Method::Guided | Method::Learned(_) | Method::Epoch(_) => {
                 let mut matrix = vec![vec![0.0; replies.len()]; actions.len()];
                 for j in 0..replies.len() {
-                    let reply = if method == Method::Mixed { replies[j] } else { policy(p, me.foe(), rng) };
+                    let reply = if method == Method::Mixed { replies[j] } else {
+                        policy(p, me.foe(), rng, method.continuation(false))
+                    };
                     let common = p.fork(rng);
                     for (i, &action) in actions.iter().enumerate() {
                         let mut child = Particle { battle: common.battle.clone(), public: common.public };
@@ -192,7 +226,13 @@ pub fn select(particles: &[Particle], me: SideId, shown: &LegalActions, baseline
         }
         return actions.last().copied();
     }
-    let mut best = actions.iter().position(|c| *c == baseline)?;
+    if method == Method::Epoch(Role::Prior)
+        && let Some(i) = actions.iter().position(|c| Some(*c) == preferred) {
+        total[i] += 0.05 * particles.len() as f64;
+    }
+    let mut best = if method == Method::Epoch(Role::Order) { 0 } else {
+        actions.iter().position(|c| *c == baseline)?
+    };
     for (i, &score) in total.iter().enumerate() {
         if score > total[best] { best = i; }
     }

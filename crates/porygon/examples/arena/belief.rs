@@ -197,6 +197,9 @@ impl<'a> Strategy<'a> {
                 choice = c;
             } else {
                 self.counts.fallback += 1;
+                if matches!(self.method, Method::Epoch(_)) {
+                    choice = self.method.fallback().decide(view, shown, &mut rng.clone())?;
+                }
             }
         }
         self.frames.last_mut()?.played = Some(choice);
