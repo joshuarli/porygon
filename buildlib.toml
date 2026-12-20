@@ -1,0 +1,18 @@
+[project]
+tools = []
+jobs = 2
+
+[profiles.dev]
+checks = ["donor-tests", "donor-audit"]
+
+[checks.donor-tests]
+command = ["cargo", "test", "--locked", "--offline", "-j", "2", "--all-features", "--manifest-path", "probes/pikapro/Cargo.toml"]
+level = "local"
+timeout = 300
+hint = "Put admitted Rust on PATH and seed the pinned Git-only Cargo cache first."
+
+[checks.donor-audit]
+needs = ["donor-tests"]
+command = ["cargo", "run", "--locked", "--offline", "-j", "2", "--manifest-path", "probes/pikapro/Cargo.toml", "--", "audit"]
+level = "local"
+timeout = 120

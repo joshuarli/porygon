@@ -1,0 +1,53 @@
+Garchomp @ Leftovers
+Ability: Rough Skin
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Earthquake
+- Dragon Claw
+- Stealth Rock
+- Swords Dance
+
+Corviknight @ Rocky Helmet
+Ability: Pressure
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Roost
+- Brave Bird
+- U-turn
+- Defog
+
+Rotom-Wash @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Hydro Pump
+- Volt Switch
+- Will-O-Wisp
+- Protect
+
+Clefable @ Life Orb
+Ability: Magic Guard
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+- Moonblast
+- Flamethrower
+- Calm Mind
+- Moonlight
+
+Slowking-Galar @ Heavy-Duty Boots
+Ability: Regenerator
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+- Sludge Bomb
+- Future Sight
+- Chilly Reception
+- Slack Off
+
+Dragapult @ Choice Specs
+Ability: Infiltrator
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Draco Meteor
+- Shadow Ball
+- Flamethrower
+- U-turn

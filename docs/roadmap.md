@@ -1,12 +1,20 @@
 # Campaign: competitive Pokémon intelligence
 
-Status: active independent design / heavy WIP; Tier 3. All milestones initially open. Mission: assemble the best available components around one standardized contract, generate millions of reproducible AI battles, and turn experience into a substantially stronger generalized decision engine. Long-term ambition: Stockfish-class competitive strength, not merely a ladder bot.
+Status: active independent design / heavy WIP; Tier 3. All milestones remain open; the first native probe now executes. Mission: assemble the best available components around one standardized contract, generate millions of reproducible AI battles, and turn experience into a substantially stronger generalized decision engine. Long-term ambition: Stockfish-class competitive strength, not merely a ladder bot.
 
 ## North star and constraints
 
 Full pinned game-data and mechanics coverage across historical and contemporary official and community formats; explicit generation, format, ruleset revision, legality, visibility and battle type. First qualify Gen 9 OU singles (6v6, pinned Showdown rules); Gen 9 Random Battle and Gen 1 OU are next research lanes, then VGC doubles and historical formats. Do not claim all formats from data coverage alone. Support headless offline execution. Rust-first runtime, minimal dependencies, macOS arm64 and Linux musl; adopt fleet XSH/Buildlib where qualified. Forge/compiler and Crabc/runtime experiments are optional, never blockers. No cloud dependency or UI required.
 
 ## M0 — donor bake-off and contracts
+
+The [native Pikapro probe](m0-native-probe.md) exercises two validator-approved
+6v6 rosters, four real headless donor battles and same-donor replay, with
+bounded legal decisions and an opponent-item observation check. It is
+experimental (zero qualified battles). Next: admit the pinned official
+Showdown oracle; run the four exported replay scenarios, validate player
+projections and requests, and investigate the first divergence. Do not
+start bulk self-play before differential qualification.
 
 - [ ] Pin upstream commits, licenses, build instructions, supported format/mechanic matrix and known defects. Record code/data/weight license and provenance separately; only incorporate compatible material.
 - [ ] Evaluate [pikapro-engine](https://github.com/spedr/pikapro-engine) as leading modern candidate, [pkmn/engine](https://github.com/pkmn/engine) as compact/performance reference, [poke-engine](https://github.com/pmariglia/poke-engine) and [foul-play](https://github.com/pmariglia/foul-play) for search, [vgc-engine](https://github.com/colefoster/vgc-engine) and [battler](https://github.com/jackson-nestelroad/battler) for alternative mechanics/branching. Verify availability and actual capabilities; no donor chosen on README claims.

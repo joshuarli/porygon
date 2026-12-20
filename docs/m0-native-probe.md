@@ -1,0 +1,118 @@
+# M0: Gen 9 OU native donor probe
+
+This is an executable bake-off slice, not a supported backend. The CLI uses
+the donor's Gen 9 OU engine and validator, fixed authored six-member rosters,
+and a small deterministic move-biased policy. It does not run on the ladder
+or start a service. A regular run reports only its experimental receipts,
+never a qualified battle count. Cargo compiles the donor source, not a
+downloaded donor binary or an independently implemented Porygon engine.
+
+## Reproduce
+
+Use the fleet-admitted Rust toolchain. The observed x86-64 Linux GNU host
+toolchain was rustc 1.102.0-nightly, commit
+5b7b37aefcb5b2fba3c2392bc9065b9e4602d494, and Cargo commit c07ac2c4d.
+The checked lock resolves only the pinned Pikapro Git repository; the
+comparison feature adds native donor crates from that same revision. There
+are no registry packages or npm/Python dependencies in the Rust probe.
+
+~~~sh
+export CARGO_HOME="$PWD/.probe-cache/cargo"
+export CARGO_TARGET_DIR="$PWD/.probe-cache/target"
+# One deliberate input-acquisition pass for the exact Git source in Cargo.lock:
+cargo fetch --locked --manifest-path probes/pikapro/Cargo.toml
+# All subsequent commands are offline:
+cargo test --locked --offline --all-features --manifest-path probes/pikapro/Cargo.toml
+cargo run --locked --offline --manifest-path probes/pikapro/Cargo.toml -- audit
+~~~
+
+The checkout-local cache is ignored. The Buildlib dev profile wraps the
+native test and audit commands, assuming pre-admitted Cargo and the pinned
+donor cache. To run it with an approved Buildlib XSH runner:
+
+~~~sh
+XSH_MODULE_PATH='' XSH_PREPARED_CACHE=off xsh /path/to/buildlib.xsh check dev --json
+~~~
+
+## Evidence
+
+Five native tests and both Buildlib checks passed. The Buildlib XSH runner
+was the checksum-verified release 7e4ac4b5bb2befca002e2af178f3319c637d27a1
+(runner ZIP SHA-256
+e7ac82d06ef216b5498212bfa74534119ee139e87c37be4ce9de5250abda889b).
+The runner's XSH target is musl, but the child Cargo target and the probe
+binary in this receipt are x86-64 Linux GNU.
+
+| Seed suffix (decimal) | Decisions | Turns | Terminal result |
+| --- | ---: | ---: | --- |
+| 4 | 74 | 30 | P2, all fainted |
+| 9 | 64 | 25 | P2, all fainted |
+| 37 | 57 | 24 | P1, all fainted |
+| 105 | 72 | 30 | P1, all fainted |
+
+Each case is a real donor battle and a separate same-donor replay from the
+recorded canonical choices, with equal terminal result and rendered spectator
+and both player channels. The replay fails on a truncated tape, stale
+request, illegal choice or trailing choice. The legality test rejects
+Garchomp's Spore without weakening the donor validator. The observation test
+changes one unexposed foe item, positively verifies that the changed side's
+own request differs, and checks the other side's own request, public events
+and legal choices are equal both during preview and immediately after it.
+The fork test also checks independent cloned branches from preview. This is
+not broad hidden-information qualification (Illusion and trapping remain
+open), snapshot/restore qualification, support evidence for all moves, or
+a performance benchmark.
+
+## Next gate: independent official replay
+
+Use the official Showdown commit
+[7aa073fb2e466ad984fa24619312f87e42543a46](https://github.com/smogon/pokemon-showdown/tree/7aa073fb2e466ad984fa24619312f87e42543a46)
+(tree 4c5179a0fd7ab997152641023848163a1b4d5f1e), as selected by this Pikapro
+revision's [oracle lock](https://github.com/spedr/pikapro-engine/blob/bd86e0728a719207e564e6a3e05baf08c35d5f27/tools/showdown-oracle/package-lock.json).
+The lock's Git blob is 5981f8897b39fa9a034422e929919f1e1d04348c. Current
+Showdown master was fffbaec21d70695badea6bdf6b6c2d2747c56954 at review;
+it is not the comparator and was not substituted.
+
+Provision the exact simulator-only closure using the approved fleet index
+and owned Node. The Git checkout is TypeScript-only. No approved packument
+for pokemon-showdown or ts-chacha20 was found (404 from the owned index;
+esbuild 0.25.12 and its Linux x64 package did match the oracle lock). The
+locked simulator imports ts-chacha20 1.2.0 even with a Gen 5 replay seed.
+Do not run upstream's automatically installing build or switch to the
+public registry. Have the normal admission process provide the exact
+packages and use a frozen offline-build receipt. The raw oracle trace
+has hidden info: treat it as trusted test output, never agent input.
+
+With that admitted closure and the pinned oracle helper, the probe already
+exports an input and compares the captured output. Run all four seeds:
+
+~~~sh
+cargo run --locked --offline --features oracle --manifest-path probes/pikapro/Cargo.toml -- scenario 4 >scenario.json
+PIKAPRO_ORACLE_REQUESTS=1 node /path/to/pinned/tools/showdown-oracle/oracle.mjs scenario.json >showdown.trace
+cargo run --locked --offline --features oracle --manifest-path probes/pikapro/Cargo.toml -- compare 4 showdown.trace
+~~~
+
+Require the oracle command itself to exit successfully. The scenario asks
+Showdown to validate both teams before play. The Rust comparator reuses
+the donor's normalization, reports the first mechanics divergence,
+compares requests and checks all four projections. A supplied trace has
+caller-provided provenance; matching one is not automatic certification.
+The comparator's self-control and intentionally altered/missing events
+test the comparison code, not the independent oracle. No official trace
+has been executed; no native musl or macOS build was verified.
+
+## Donor and rights screen
+
+| Candidate and source pin | Observed role and gap |
+| --- | --- |
+| [Pikapro bd86e072](https://github.com/spedr/pikapro-engine/tree/bd86e0728a719207e564e6a3e05baf08c35d5f27) | MIT code. Actual Rust engine, typed OU validator and protocol compiled here; compare against reference before choosing it. The donor supplies a generated dex and upstream notices, not independent rights to arbitrary datasets or assets. |
+| [Pokémon Showdown 7aa073fb](https://github.com/smogon/pokemon-showdown/tree/7aa073fb2e466ad984fa24619312f87e42543a46) | MIT simulator code. Exact dev oracle candidate; Node/package admission is pending, not a production runtime. |
+| [poke-engine f7b147f1](https://github.com/pmariglia/poke-engine/tree/f7b147f13637ceecc1b0d1e9172ec232af4d45d0) | MIT Rust; manifest has Gen 9 and optional Tera, intended for search. No OU legality or equivalence receipt. |
+| [pkmn/engine 0d7a6e36](https://github.com/pkmn/engine/tree/0d7a6e3692fdb9a1b94f041069e7bb8c55cdde40) | MIT Zig; its roadmap is still implementing the Gen I/II stage. Use as a historical performance reference, not a Gen 9 backend. |
+| [battler 2126bc4a](https://github.com/jackson-nestelroad/battler/tree/2126bc4a81b633a2362899441f881e9380adcf1e) | Rust with an extensive optional services workspace; no license grant established in this screen. No incorporation or comparison. |
+
+No upstream code, generated dex, models, replay corpus, artwork or weights
+are copied into this repository. The two fixture sets are authored here
+for the probe. Leave donor notices with donor artifacts and resolve all
+applicable notices, data provenance and redistribution rights before
+shipping any compiled bundle. The probe is not published as a binary.
