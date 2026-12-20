@@ -1,0 +1,86 @@
+use super::*;
+use pikapro::{SlotAction, data::Nature};
+use porygon::contract::{Stream, stream_seed};
+
+fn teams() -> [Team; 2] {
+    let source = Teams::gen9ou_sets().unwrap();
+    [18000000, 18000000 ^ porygon::teams::OPPONENT_MASK].map(|s|
+        source.generate(stream_seed(s, Stream::Teams)).unwrap())
+}
+
+fn opening(me: SideId, change: bool, prior: &Prior, method: Method) -> (Choice, u32, usize) {
+    let mut teams = teams();
+    let hidden = &mut teams[me.foe().index()].sets[5];
+    if change {
+        hidden.item = None;
+        hidden.nature = Nature::Bold;
+        hidden.moves.swap(0, 2);
+    }
+    let mut strategy = Strategy::new(teams[me.index()].clone(), prior, method);
+    let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(19))).unwrap();
+    let renderer = Renderer::new(battle.format(), Perspective::Player(me));
+    let mut public = PublicTracker::for_format(battle.format());
+    let mut rng = BattleRng::new(Seed::fast(22));
+    let mut decide = |battle: &mut Battle| {
+        let lines = renderer.log(battle.events());
+        for event in battle.drain_events() { public.apply(&event); }
+        let own = OwnOverlay::from_request(&battle.request_data(me));
+        let shown = pikapro::legal::shown_actions(battle, me, &own.revealed());
+        let action = strategy.step(&PlayerView::new(me, &public, &own), lines, &shown, &mut rng).unwrap();
+        assert!(shown.is_legal(&action));
+        action
+    };
+    let lead = decide(&mut battle);
+    battle.submit(me, lead).unwrap();
+    battle.submit(me.foe(), Choice::team(&[0,1,2,3,4,5])).unwrap();
+    let choice = decide(&mut battle);
+    assert_eq!(strategy.counts.searched, 1);
+    assert!(strategy.counts.simulations > 0);
+    (choice, rng.next_u32(), strategy.counts.simulations)
+}
+
+#[test]
+fn hidden_bench_does_not_change_choices_or_consumption() {
+    let prior = Prior::generate(&Teams::gen9ou_sets().unwrap()).unwrap();
+    for method in [Method::Guided, Method::Mixed, Method::Uct] {
+        for side in SideId::BOTH {
+            assert_eq!(opening(side, false, &prior, method), opening(side, true, &prior, method));
+        }
+    }
+}
+
+#[test]
+fn fork_matches_fresh_pikapro_for_every_root_pair() {
+    let pair = teams();
+    let start = |seed| {
+        let mut battle = Battle::new(Format::gen9_ou(), pair.clone(), BattleOptions::new(seed)).unwrap();
+        for side in SideId::BOTH {
+            battle.submit(side, Choice::team(&[0,1,2,3,4,5])).unwrap();
+        }
+        let mut public = PublicTracker::for_format(battle.format());
+        for e in battle.drain_events() { public.apply(&e); }
+        Particle { battle, public }
+    };
+    let root = start(Seed::fast(7));
+    let original = *root.battle.state();
+    let [ours, theirs] = SideId::BOTH.map(|s| root.battle.legal_actions(s).joint());
+    assert!(ours.iter().any(|c| matches!(c, Choice::Actions(a) if matches!(a[0], SlotAction::Switch(_)))));
+    assert!(ours.iter().any(|c| matches!(c, Choice::Actions(a) if matches!(a[0], SlotAction::Move {gimmick: Some(_), ..}))));
+    for &a in &ours {
+        for &b in &theirs {
+            let mut rng = BattleRng::new(Seed::fast(99));
+            let mut fork = root.fork(&mut rng);
+            let mut direct = start(Seed::fast(7));
+            let mut control = direct.battle.fork(fork.battle.seed());
+            control.submit(SideId::P1, a).unwrap();
+            control.submit(SideId::P2, b).unwrap();
+            assert!(fork.advance(SideId::P2, Some(b), Some(a)));
+            assert_eq!(control.state(), fork.battle.state());
+            assert_eq!(control.events(), fork.battle.events());
+            for e in control.drain_events() { direct.public.apply(&e); }
+            fork.observe();
+            assert_eq!(direct.public, fork.public);
+            assert_eq!(*root.battle.state(), original);
+        }
+    }
+}

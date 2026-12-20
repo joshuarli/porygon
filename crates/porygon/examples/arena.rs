@@ -1,4 +1,11 @@
 //! Offline paired arena. Foul Play receives only its own Showdown channel.
+#[path = "arena/belief.rs"]
+mod belief;
+#[path = "arena/tree.rs"]
+mod tree;
+
+use belief::{Prior, Strategy};
+use tree::Method;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
@@ -65,13 +72,27 @@ impl Peer {
     }
 }
 
-fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &dyn Agent, peer: &mut Peer,
+enum Rival {
+    FoulPlay(Peer),
+    Native(Box<dyn Agent>),
+}
+
+struct Challenger {
+    baseline: Box<dyn Agent>,
+    strategy: Option<(Prior, Method)>,
+}
+
+fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger, peer: &mut Rival,
         manifest: &Manifest, dir: &Path, cap: u64) -> Result<Outcome> {
+    let mut strategy = agent.strategy.as_ref().map(|(prior, method)|
+        Strategy::new(teams[me.index()].clone(), prior, *method));
+    let mut rival_rng = rng_for(seed, if me == SideId::P1 { Stream::AgentP2 } else { Stream::AgentP1 });
     let mut battle = Battle::new(Format::gen9_ou(), teams.clone(),
         BattleOptions::new(Seed::fast(stream_seed(seed, Stream::Battle))))?;
     let mut tracker = PublicTracker::for_format(battle.format());
     let renderer = Renderer::new(battle.format(), Perspective::Player(me.foe()));
     let mut rng = rng_for(seed, if me == SideId::P1 { Stream::AgentP1 } else { Stream::AgentP2 });
+    let our_channel = Renderer::new(battle.format(), Perspective::Player(me));
     let mut tape = Vec::new();
     let mut lines = Vec::new();
     let mut cpu = 0u64;
@@ -84,29 +105,33 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &dyn Agent, peer: &mut P
                 return Err("replay drift".into());
             }
             Shard::new(manifest, seed, false, replay.outcome, replay.turns, tape).write_atomic(dir)?;
-            eprintln!("{seed} {me:?} {:?} {} turns native_wall_us={} fp_cpu_us={}",
+            if let Some(s) = strategy { eprintln!("{:?}", s.counts); }
+            eprintln!("{seed} {me:?} {:?} {} turns native_wall_us={} rival_us={}",
                 replay.outcome, replay.turns, elapsed.as_micros(), cpu / 1000);
             return Ok(replay.outcome);
         }
         if request > MAX_REQUESTS { break; }
-        lines.extend(renderer.log(battle.events()));
+        if matches!(peer, Rival::FoulPlay(_)) { lines.extend(renderer.log(battle.events())); }
+        let observation = strategy.as_ref().map(|_| our_channel.log(battle.events()));
         for event in battle.drain_events() { tracker.apply(&event); }
         let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
+        let planned = if let (Some(s), Some(log)) = (&mut strategy, observation) {
+            let own = OwnOverlay::from_request(&battle.request_data(me));
+            let shown = pikapro::legal::shown_actions(&battle, me, &own.revealed());
+            let start = Instant::now();
+            let planned = s.step(&PlayerView::new(me, &tracker, &own), log, &shown, &mut rng);
+            let cost = start.elapsed();
+            if cap != 0 && cost.as_nanos() > cap as u128 { return Err("strategy exceeded cap".into()); }
+            elapsed += cost;
+            planned
+        } else { None };
         for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
             let data = battle.request_data(side);
             let own = OwnOverlay::from_request(&data);
             let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
-            let choice = if side == me {
-                let start = Instant::now();
-                let choice = agent.decide(&PlayerView::new(side, &tracker, &own), &shown, &mut rng)
-                    .ok_or("no native choice")?;
-                let cost = start.elapsed();
-                if cap != 0 && cost.as_nanos() > cap as u128 {
-                    return Err("native decision exceeded CPU ceiling (wall upper bound)".into());
-                }
-                elapsed += cost;
-                choice
-            } else {
+            let choice = if side == me && strategy.is_some() {
+                planned.ok_or("strategy returned no choice")?
+            } else if let Rival::FoulPlay(peer) = peer && side != me {
                 let (raw, nanos) = peer.ask(&lines, &renderer.request_json(&data), request)?;
                 lines.clear();
                 if cap != 0 && nanos > cap {
@@ -114,6 +139,18 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &dyn Agent, peer: &mut P
                 }
                 cpu = cpu.checked_add(nanos).ok_or("CPU overflow")?;
                 parse_choice_for(&battle, side, &raw, &[]).map_err(|e| format!("rejected {raw}: {e:?}"))?
+            } else {
+                let (policy, random) = match &*peer {
+                    Rival::Native(rival) if side != me => (rival.as_ref(), &mut rival_rng),
+                    _ => (agent.baseline.as_ref(), &mut rng),
+                };
+                let start = Instant::now();
+                let c = policy.decide(&PlayerView::new(side, &tracker, &own), &shown, random)
+                    .ok_or("no native choice")?;
+                let cost = start.elapsed();
+                if cap != 0 && cost.as_nanos() > cap as u128 { return Err("native exceeded cap".into()); }
+                if side == me { elapsed += cost; } else { cpu += cost.as_nanos() as u64; }
+                c
             };
             if !shown.is_legal(&choice) { return Err("choice outside visible request".into()); }
             battle.submit(side, choice).map_err(|e| format!("submission failed {e:?}"))?;
@@ -126,10 +163,17 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &dyn Agent, peer: &mut P
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let [policy, prior, budget, ceiling, first, count, out] = args.as_slice() else {
-        return Err("arena random|heuristic|search|knowledge:FILE PRIOR SAMPLE_MS CAP_MS_OR_0 FIRST PAIRS OUT".into());
+        return Err("arena random|heuristic|search|knowledge:FILE|guided|mixed|uct PRIOR|heuristic|search SAMPLE_MS CAP_MS_OR_0 FIRST PAIRS OUT".into());
     };
     let cap = ceiling.parse::<u64>()?.checked_mul(1_000_000).ok_or("CPU cap overflow")?;
-    let agent: Box<dyn Agent> = match policy.as_str() {
+    let method = match policy.as_str() {
+        "guided" => Some(Method::Guided),
+        "mixed" => Some(Method::Mixed),
+        "uct" => Some(Method::Uct),
+        _ => None,
+    };
+    let baseline: Box<dyn Agent> = match policy.as_str() {
+        _ if method.is_some() => Box::new(Heuristic),
         "random" => Box::new(Random),
         "heuristic" => Box::new(Heuristic),
         "search" => Box::new(Search::default()),
@@ -143,22 +187,33 @@ fn main() -> Result<()> {
     let end = first.checked_add(n).ok_or("seed overflow")?;
     let dir = Path::new(out);
     let source = Teams::gen9ou_sets()?;
-    let (mut peer, fingerprint) = Peer::start(prior, ms)?;
+    let strategy = method.map(|m| Prior::generate(&source).map(|pool| (pool, m))).transpose()?;
+    let agent = Challenger { baseline, strategy };
+    let (mut peer, opponent) = match prior.as_str() {
+        "heuristic" => (Rival::Native(Box::new(Heuristic)), Heuristic.name().to_owned()),
+        "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
+        _ => {
+            let (process, fingerprint) = Peer::start(prior, ms)?;
+            (Rival::FoulPlay(process), format!("fp-8f541f80-{ms}ms-{fingerprint}"))
+        }
+    };
     std::fs::create_dir(dir)?;
     let mut code = porygon::contract::Fnv1a::new();
     code.write(include_bytes!("arena.rs"));
-    let fp = format!("fp-8f541f80-{ms}ms-{cap}ns-{fingerprint}-{}", hex(&code.digest()));
-    let a = agent.name();
-    let manifest = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{fp}"));
+    code.write(include_bytes!("arena/belief.rs"));
+    code.write(include_bytes!("arena/tree.rs"));
+    let rival_id = format!("{opponent}-{cap}ns-{}", hex(&code.digest()));
+    let a = if method.is_some() { policy.as_str() } else { agent.baseline.name() };
+    let manifest = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{rival_id}"));
     let id = hex(&manifest.hash());
-    let mut receipt = format!("experimental-pairs-1\t{id}\t{a}\t{fp}\nseed\tA_as_p1\tA_as_p2\n");
+    let mut receipt = format!("experimental-pairs-1\t{id}\t{a}\t{rival_id}\nseed\tA_as_p1\tA_as_p2\n");
     for seed in first..end {
         let teams = [source.generate(stream_seed(seed, Stream::Teams))?,
             source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?];
         receipt.push_str(&seed.to_string());
         for me in SideId::BOTH {
-            let seats = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{fp}/{me:?}"));
-            let score = game(teams.clone(), seed, me, agent.as_ref(), &mut peer, &seats, dir, cap)?;
+            let seats = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{rival_id}/{me:?}"));
+            let score = game(teams.clone(), seed, me, &agent, &mut peer, &seats, dir, cap)?;
             receipt.push('\t');
             receipt.push_str(score.as_str());
         }

@@ -1,6 +1,6 @@
 # Offline Gen 9 OU arena
 
-The frozen population consists of random-v0, heuristic-v2, the 892239c
+At 811da16 the frozen population consists of random-v0, heuristic-v2, the 892239c
 calibrated model, search-duel-v1 (4,2) and the separate GPL-3.0
 [Foul Play checkout](https://github.com/pmariglia/foul-play/tree/8f541f80f91f960603673796559f796b10ccf0fb).
 Use the [isolated CPython environment and calibrated model recipe](intelligence-loop.md).
@@ -59,3 +59,61 @@ damage inference, Illusion and Future Sight tracking. On seed 16000021
 with duel in P1 it defaulted a Moltres party lookup to the active Pokémon.
 The recorded result includes that decision. Adjudication and tape replay
 do not validate the opponent's inferred state.
+
+## Belief-conditioned battle search
+
+The native arena also accepts guided, mixed and uct as challengers and
+heuristic or search in place of the prior directory for a native opponent.
+Native modes ignore the sample timer. They use fixed simulation budgets.
+
+Each challenger starts from its own registered team. It draws plausible
+opposing sets by frequency from the independent prior (72000–76095),
+filters by public revelations and validates the complete team. Each
+particle starts a fresh Pikapro battle. At every request, including a
+wait, the filter proposes opposing actions from the player channel and
+re-simulates with independent chance draws. A particle must reproduce
+every channel line and the own request overlay. It can try 48 times per
+transition. Keep up to three survivors and try up to four new teams per
+decision by replaying the observed history. This is approximate rejection
+sampling. It does not recover a calibrated posterior over unseen actions,
+Illusion, team order or damage rolls. A conflicting sample never supplies
+a branch. Preview uses the heuristic. No particles, a single choice or
+incompatible action sets trigger a counted heuristic fallback.
+
+Pikapro resolves all actions including switches, status, setup, recovery,
+hazards and Tera. The horizon is six joint requests, including interruptions.
+Terminal values are signed wins. Nonterminal values estimate team resources
+from public HP, survival, status, hazards and unused Tera. Each particle
+receives one simulation per root matrix cell in total.
+
+- Guided evaluates every action against the heuristic reply with common
+  chance seeds, then uses heuristic continuations for both sides.
+- Mixed evaluates all joint actions and runs 128 regret-matching updates
+  per matrix. It samples from the mean strategy across particles.
+- UCT uses separate bandits for both seats at each joint-action history,
+  expanding a new edge with a policy rollout. It pools root visit shares.
+
+These are determinizations. Future choices can differ across samples
+that a real player cannot yet distinguish. No equilibrium claim follows.
+
+### Frozen solver comparison
+
+Run `target/release/examples/arena METHOD heuristic 1 250 19000000 256 OUT`
+and `target/release/examples/arena METHOD prior 5 250 20000000 24 OUT`.
+The latter also needs a heuristic control. Every method uses fresh output
+directories and the same teams within each schedule. The roster checks
+include both ranges. All 1,728 games replayed.
+
+| Method | vs heuristic | Paired 95% | Searched / post-preview | Simulations | vs Foul Play |
+|---|---:|---:|---:|---:|---:|
+| Guided | 397/512 | .691–.860 | 5162/11021 | 1276896 | 9/48 |
+| UCT | 324/512 | .548–.718 | 4636/10929 | 993185 | 9/48 |
+| Mixed | 237/512 | .378–.548 | 5407/12269 | 1189100 | 5/48 |
+
+Coverage and simulation counts refer to the heuristic opponent. Native
+process CPU including adjudication, shard publication and replay was
+30.58, 27.79 and 31.13 seconds respectively on the busy M5 Max. Guided
+beat the heuristic head-to-head. Its paired advantage over UCT against
+the heuristic was +14.26 points [−2.72, +31.23]. The heuristic scored
+3/48 against Foul Play. Guided gained 12.50 points [−42.94, +67.94]
+on that schedule. This comparison selected guided for fresh validation.

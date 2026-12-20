@@ -1,0 +1,205 @@
+//! A particle is always created from the player's own registration and
+//! independent synthetic sets. Only its descendants may be forked.
+#[cfg(test)]
+#[path = "belief_tests.rs"]
+mod tests;
+
+use std::collections::HashMap;
+
+use pikapro::{Battle, BattleOptions, BattleRng, Choice, Format, LegalActions, PokemonSet, Request,
+    Seed, SideId, Team, data::SpeciesId};
+use pikapro_protocol::{Perspective, Renderer, parse_choice_for, side_id};
+use pikapro_validate::{SetInfo, check_preset};
+use pikapro_view::{OwnOverlay, OwnRequest, PlayerView, PublicTracker};
+use porygon::{Teams, agent::Agent, agents::Heuristic};
+
+use super::tree::{Method, select};
+
+pub struct Prior(HashMap<SpeciesId, Vec<PokemonSet>>);
+
+impl Prior {
+    pub fn generate(source: &Teams) -> Result<Self, String> {
+        let mut sets = HashMap::<_, Vec<_>>::new();
+        for seed in 72000..76096 {
+            for set in source.generate(seed)?.sets {
+                sets.entry(set.species).or_default().push(set);
+            }
+        }
+        Ok(Self(sets))
+    }
+
+    fn draw(&self, view: &PlayerView<'_>, rng: &mut BattleRng) -> Option<Team> {
+        let mut sets = Vec::new();
+        for mon in &view.foe_side().mons {
+            let candidates = self.0.get(&mon.details_species)?.iter().filter(|s| {
+                s.level == mon.level && mon.moves.iter().all(|m| s.moves.contains(&m.id))
+                    && mon.own_item.of(mon.item).is_none_or(|item| Some(item) == s.item)
+                    && mon.base_ability.known().is_none_or(|a| a == s.ability)
+                    && mon.tera_type.is_none_or(|ty| Some(ty) == s.tera_type)
+            }).collect::<Vec<_>>();
+            if candidates.is_empty() { return None; }
+            let mut set = (*rng.sample(&candidates)).clone();
+            set.gender = Some(mon.gender);
+            sets.push(set);
+        }
+        if sets.len() != 6 { return None; }
+        let team = Team::new(sets);
+        let info = team.sets.iter().map(|s| SetInfo::new(s, "", false)).collect::<Vec<_>>();
+        let checked = check_preset(&Format::gen9_ou(), &team, &info);
+        checked.messages.is_empty().then_some(checked.team)
+    }
+}
+
+struct Frame {
+    lines: Vec<String>,
+    overlay: OwnOverlay,
+    played: Option<Choice>,
+}
+
+pub(super) struct Particle {
+    pub battle: Battle,
+    pub public: PublicTracker,
+}
+
+fn seed(rng: &mut BattleRng) -> Seed {
+    Seed::fast((u64::from(rng.next_u32()) << 32) | u64::from(rng.next_u32()))
+}
+
+impl Particle {
+    fn start(own: &Team, foe: Team, initial: &Frame, rng: &mut BattleRng) -> Option<Self> {
+        let mut teams = [own.clone(), foe];
+        if initial.overlay.side == SideId::P2 { teams.swap(0, 1); }
+        let battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(seed(rng))).ok()?;
+        let public = PublicTracker::for_format(battle.format());
+        let mut particle = Self { battle, public };
+        particle.accept(initial).then_some(particle)
+    }
+
+    fn accept(&mut self, frame: &Frame) -> bool {
+        let side = frame.overlay.side;
+        if self.battle.is_over() || OwnOverlay::from_request(&self.battle.request_data(side)) != frame.overlay {
+            return false;
+        }
+        let renderer = Renderer::new(self.battle.format(), Perspective::Player(side));
+        if renderer.log(self.battle.events()) != frame.lines { return false; }
+        self.observe();
+        true
+    }
+
+    pub fn observe(&mut self) {
+        for e in self.battle.drain_events() { self.public.apply(&e); }
+    }
+
+    pub fn fork(&self, rng: &mut BattleRng) -> Self {
+        Self { battle: self.battle.fork(seed(rng)), public: self.public }
+    }
+
+    pub fn advance(&mut self, me: SideId, ours: Option<Choice>, theirs: Option<Choice>) -> bool {
+        let mut joint = [ours, theirs];
+        if me == SideId::P2 { joint.swap(0, 1); }
+        for side in SideId::BOTH {
+            if (self.battle.request(side) == Request::Wait) != joint[side.index()].is_none() {
+                return false;
+            }
+        }
+        for side in SideId::BOTH {
+            if let Some(c) = joint[side.index()] && self.battle.submit(side, c).is_err() { return false; }
+        }
+        true
+    }
+
+    fn condition(&self, last: &Frame, next: &Frame, rng: &mut BattleRng) -> Option<Self> {
+        let me = next.overlay.side;
+        let foe = me.foe();
+        let reply = self.battle.request(foe);
+        let prefix = format!("{}a:", side_id(foe));
+        let tera = next.lines.iter().any(|l| l.starts_with(&format!("|-terastallize|{prefix}")));
+        let mut proposal = None;
+        for line in &next.lines {
+            let mut fields = line.split('|').skip(1);
+            let Some(kind) = fields.next() else { continue };
+            if !fields.next().is_some_and(|name| name.starts_with(&prefix)) { continue; }
+            if kind == "move" && reply == Request::Move {
+                let suffix = if tera { " terastallize" } else { "" };
+                let text = format!("move {}{suffix}", fields.next()?);
+                proposal = parse_choice_for(&self.battle, foe, &text, &[]).ok();
+                break;
+            }
+            if kind == "switch" {
+                let species = self.battle.format().dex.species_by_name(fields.next()?.split(',').next()?)?;
+                let own = OwnOverlay::from_request(&self.battle.request_data(foe));
+                let index = own.mons.iter().position(|m| m.species == species)? as u8;
+                proposal = Some(if matches!(reply, Request::TeamPreview { .. }) {
+                    let mut order = [0, 1, 2, 3, 4, 5];
+                    order.swap(0, index as usize);
+                    Choice::team(&order)
+                } else {
+                    Choice::single(pikapro::SlotAction::Switch(index))
+                });
+                break;
+            }
+        }
+        for _ in 0..48 {
+            let answer = (reply != Request::Wait).then(|| proposal.unwrap_or_else(||
+                self.battle.legal_actions(foe).sample(rng)));
+            let mut child = self.fork(rng);
+            if child.advance(me, last.played, answer) && child.accept(next) { return Some(child); }
+        }
+        None
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct Counts {
+    pub searched: usize,
+    pub fallback: usize,
+    pub simulations: usize,
+    pub retained: usize,
+}
+
+pub struct Strategy<'a> {
+    own: Team,
+    prior: &'a Prior,
+    method: Method,
+    frames: Vec<Frame>,
+    particles: Vec<Particle>,
+    pub counts: Counts,
+}
+
+impl<'a> Strategy<'a> {
+    pub fn new(own: Team, prior: &'a Prior, method: Method) -> Self {
+        Self { own, prior, method, frames: Vec::new(), particles: Vec::new(), counts: Counts::default() }
+    }
+
+    pub fn step(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
+                rng: &mut BattleRng) -> Option<Choice> {
+        let frame = Frame { lines, overlay: *view.own, played: None };
+        if let Some(last) = self.frames.last() {
+            self.particles = self.particles.iter().filter_map(|p| p.condition(last, &frame, rng)).collect();
+        }
+        self.frames.push(frame);
+        if view.own.request == OwnRequest::Wait { return None; }
+        let baseline = Heuristic.decide(view, shown, rng)?;
+        let mut choice = baseline;
+        if !matches!(view.own.request, OwnRequest::TeamPreview { .. }) {
+            for _ in 0..4 {
+                if self.particles.len() >= 3 { break; }
+                let Some(team) = self.prior.draw(view, rng) else { continue };
+                let Some(initial) = Particle::start(&self.own, team, &self.frames[0], rng) else { continue };
+                if let Some(p) = self.frames.windows(2).try_fold(initial, |p, f| p.condition(&f[0], &f[1], rng)) {
+                    self.particles.push(p);
+                }
+            }
+            self.counts.retained += self.particles.len();
+            if let Some(c) = select(&self.particles, view.me, shown, baseline, self.method, rng,
+                                    &mut self.counts.simulations) {
+                self.counts.searched += 1;
+                choice = c;
+            } else {
+                self.counts.fallback += 1;
+            }
+        }
+        self.frames.last_mut()?.played = Some(choice);
+        Some(choice)
+    }
+}
