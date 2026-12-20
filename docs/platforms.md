@@ -1,57 +1,26 @@
 # Platform qualification
 
-Measured 2026-12-20 on a macOS arm64 host (Apple clang 21,
-rustc 1.100.1, zig 0.17.1). The host cannot execute Linux binaries,
-so build success and test compilation are the evidence available
-here; runtime execution on Linux targets is still unmeasured.
+At 094feb9, rustc 1.100.1 on macOS arm64 built both Linux musl
+targets. The same 512 heuristic matches (sets seeds 80000–80511) produced
+identical SHA-256 hashes for all four compressed blocks on three platforms.
 
-## Targets
-
-| Target | Build | Tests | Notes |
+| Target | Build | Tests | Execution |
 |---|---|---|---|
-| `aarch64-apple-darwin` (host) | ✅ release | ✅ 7 lib tests pass | Primary development target |
-| `x86_64-unknown-linux-gnu` | ✅ release | ⚠ compiled, not executed (host cannot run x86-64 Linux ELF) | Via `zig cc` wrapper (`probes/pikapro/scripts/cross-build.sh`) |
-| `aarch64-unknown-linux-musl` | ✅ release, statically linked | ⚠ compiled, not executed (host cannot run aarch64 Linux ELF) | Via `zig cc` wrapper; see musl notes below |
+| `aarch64-apple-darwin` | release | 12 passed | M5 Max, 4 workers |
+| `x86_64-unknown-linux-musl` | static PIE | 12 passed | Threadripper Alpine 3.25.0, 2 workers |
+| `aarch64-unknown-linux-musl` | static | 12 passed | native arm64 ctrs Alpine 3.22.8, 2 workers |
 
-## Why `zig cc` wrappers are needed
+Use `cargo build --release --locked --offline -p porygon --target TARGET`
+and the corresponding `cargo test --release --no-run` with identical options.
+For x86_64 set `RUSTFLAGS="-C linker=rust-lld"` to exclude the host
+compiler-driver-only mold argument. For arm64 use the Zig wrapper generated
+by `probes/pikapro/scripts/cross-build.sh musl` via
+`CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER`. The wrapper removes
+duplicate startup objects and a Cortex-A53 erratum flag rejected by Zig.
+The workaround remains unverified on affected hardware.
 
-The host's `clang` cannot link Linux ELF binaries: its `ld` rejects
-GNU linker flags (`--as-needed`, `--gc-sections`, ...). The
-`cross-build.sh` script generates two wrappers under
-`.probe-cache/cargo/` and builds both Linux targets through them.
-No vendoring, no registry access: `cargo build --offline` with
-the pinned donor only.
-
-## musl notes
-
-`aarch64-unknown-linux-musl` links statically (no dynamic loader,
-no libc dependency). The wrapper drops three things rustc normally
-passes:
-
-- `-Wl,--fix-cortex-a53-843419`: zig's bundled lld rejects it.
-- `-nostartfiles` and rustc's self-contained `crt1.o`/`crti.o`/
-  `crtbegin.o`: zig supplies its own crt1.o; keeping both defines
-  `_start` twice.
-
-The resulting binary is a plain static ELF. Whether the Cortex-A53
-erratum workaround matters for this workload is unknown — the
-binary was not run on Linux hardware, so this is a build
-qualification, not a runtime one.
-
-## Conformance spot-check (host)
-
-The upstream differential fuzzer was re-run on the host after the
-runtime changes: `cargo conformance --format gen9ou --battles 20
---trace` → **20 passed, 0 failed**. This is a regression check that
-the donor checkout still conforms; it does not qualify the Linux
-builds.
-
-## Still open
-
-- Run the `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-musl`
-  binaries on actual Linux hosts: `cargo test` (host execution),
-  a `porygon batch` run, and a `cargo conformance` spot-check on
-  each. Until then, "qualified on Linux" would be a claim without
-  evidence, and the roadmap does not make it.
-- Linux x86_64-musl (the roadmap's second target) has not been
-  built at all; only aarch64-musl has.
+Execute both test binaries natively, run
+`porygon batch 80000 512 2 heuristic DIR`, then `porygon verify DIR`
+and compare `sha256sum DIR/*.pblock`. Verification checked all 512 and
+replayed four samples per platform. Repeat after decision or storage
+changes. Showdown differential coverage remains specific to macOS.

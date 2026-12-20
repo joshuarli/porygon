@@ -26,32 +26,27 @@ base.
 | gen9ou, 100 battles | `--legal uniform --trace` | 100 passed, 0 failed |
 | gen9ou, 200 battles | `--choices 10 --trace` | 200 passed (307,240 probes), 0 failed |
 
-**Total: 920 differential battles, 0 divergences.** No divergence
+**Earlier sample: 920 differential battles, 0 divergences.** No divergence
 was found, so no failure was minimized — there is nothing to
 minimize. First divergence, if any, is the next thing to record
 here with its saved scenario JSON from `target/conformance/`.
 
-## What this does not cover
+## Gen 9 OU target matrix
 
-- **Platforms:** only macOS arm64 was run. Linux musl and Linux
-  x86_64 are unqualified. The engine is integer-only by design
-  (`#![deny(clippy::float_arithmetic)]`), which is the reason to
-  expect portability, but expectation is not evidence.
-- **Formats:** only `gen9ou`. The donor claims 128k+ battles across
-  eight formats upstream; that evidence is upstream's, not ours,
-  until we run it here.
-- **Mechanics breadth:** 8 target classes sampled above. The
-  donor's fuzzer covers 685 Gen 9 moves, 317 abilities and 338
-  items; a claim of full coverage needs the full target sweep, not
-  this sample.
-- **Strength:** differential agreement says nothing about policy
-  quality. See `docs/intelligence-loop.md`.
+On macOS arm64, enumerate every name in the pinned donor's
+`crates/pikapro-conformance/src/view/targets.rs` Target::name match
+and invoke `cargo conformance --format gen9ou --target NAME --battles 20 --jobs 1 --trace --seed 1`
+from its checkout with the synchronized oracle. The run reused the built
+release-tools binary. Of 90 names, 67 applied and 23 were explicitly refused.
+All 1340 simulations passed, 1333 with their defining set present. Presence
+does not establish execution of every interaction. The fuzzer forces sets
+outside normal legality and these games are excluded from training.
 
-## Next
+- 20 of 20 defining sets present — illusion, imposter, knockoff, skillswap, trace, tera, ogerpon, revivalblessing, sleeptalk, metronome, regenerator, curse, runaway, ejectbutton, metronomepast, healblock, milkdrink, hazardmoves, futuresight, ejectpack, arceus, illusionimposter, illusiontera, transformgimmick, spreadcalled, encoreorder, wishlong, revivalragefist, formeimposter, opportunist, neutralizinggas, retaliate, abilitycopy, twoturn, selfko, dancer, ppmemory, spectralthief, dragability, priority, screens, weatherwar, substitute, itemswap, statcopy, typechange, lockin, endure, berryupdate, berrysuppress, updateitems, weathersuppress, trapping, volstack, volstack2, imprison, charge, proteancharge, gastropass, psychoshift.
+- 19 of 20 defining sets present — trick, fling, struggle, endless, multihit, multihit2, pinch.
+- Unavailable in this format — mega, commander, emergencyexit, octolock, leek, auraguard, newmegas, megasol, chargeredirect, commanderrevival, commandernoguard, primalweather, symbiosis, pledges, sleepclause, parentalbond, dancercopycat, bouncecharge, megaredirect, instruct, redirect, counterinstruct, calledaria.
 
-- Full target sweep for `gen9ou` (every `Target` the format
-  expresses), then `gen9randombattle` and `gen9singles`.
-- Cross-platform: build and run the same conformance set on Linux
-  musl and x86_64; record toolchain and results here.
-- Then, and only then, promote the donor from "experimental" to
-  "qualified candidate" in the roadmap.
+This covers the donor's named target families on this host. Exhaustive
+move, ability and item combinations, Linux differential runs and competitive
+strength remain separate questions. See [platforms](platforms.md) and
+[evaluation](intelligence-loop.md).
