@@ -35,12 +35,16 @@ impl Drop for Peer {
 
 impl Peer {
     fn start(prior: &str, ms: u32) -> Result<(Self, String)> {
-        let mut child = Command::new("python3").args(["tools/foul_play_match.py", prior, &ms.to_string()])
+        let (script, greeting_prefix, prior) = match prior.strip_prefix("v2:") {
+            Some(path) => ("tools/foul_play_v2.py", "porygon-fp-2 ", path),
+            None => ("tools/foul_play_match.py", "porygon-fp-1 ", prior),
+        };
+        let mut child = Command::new("python3").args([script, prior, &ms.to_string()])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
         let output = BufReader::new(child.stdout.take().ok_or("missing pipe")?);
         let mut peer = Self { child, output };
         let greeting = peer.line()?;
-        let fingerprint = greeting.strip_prefix("porygon-fp-1 ").ok_or("wrong peer version")?;
+        let fingerprint = greeting.strip_prefix(greeting_prefix).ok_or("wrong peer version")?;
         if fingerprint.len() != 64 || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err("invalid peer fingerprint".into());
         }
@@ -214,7 +218,7 @@ arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
 POLICY is random, heuristic, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 or guided-{order,prior,rollout,opponent,fallback,combined} using frozen epoch 64.
-OPPONENT is simple, heuristic, search or a Foul Play prior directory.
+OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), or v2:DIR.
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
 Use a fresh OUT. Only a complete run publishes pairs.tsv.
@@ -293,7 +297,8 @@ fn main() -> Result<()> {
         "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
         _ => {
             let (process, fingerprint) = Peer::start(prior, ms)?;
-            (Rival::FoulPlay(process), format!("fp-8f541f80-revive-first-{ms}ms-{fingerprint}"))
+            let version = if prior.starts_with("v2:") { "fp-v2" } else { "fp" };
+            (Rival::FoulPlay(process), format!("{version}-8f541f80-revive-first-{ms}ms-{fingerprint}"))
         }
     };
     std::fs::create_dir(dir)?;
