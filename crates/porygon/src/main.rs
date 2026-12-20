@@ -25,10 +25,10 @@ fn agent_by_name(name: &str) -> Result<Box<dyn porygon::agent::Agent>, String> {
             let mut parts = spec.split(',');
             let branch: usize = parts.next().and_then(|v| v.parse().ok()).ok_or("search:<branch>,<horizon>")?;
             let horizon: u32 = parts.next().and_then(|v| v.parse().ok()).ok_or("search:<branch>,<horizon>")?;
-            if branch == 0 || horizon == 0 {
-                return Err("search branch and horizon must be >= 1".into());
+            if !(1..=4).contains(&branch) || !(1..=16).contains(&horizon) || parts.next().is_some() {
+                return Err("search requires branch 1..=4 and horizon 1..=16".into());
             }
-            Ok(Box::new(Search { branch, horizon, ..Search::default() }))
+            Ok(Box::new(Search { branch, horizon }))
         }
         "knowledge" => Ok(Box::new(Knowledge::default())),
         other if let Some(path) = other.strip_prefix("knowledge:") => {

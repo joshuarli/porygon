@@ -212,61 +212,85 @@ fn score_move(
         };
         return heal;
     }
-    let Some(foe_types) = view.public.types(view.me.foe(), 0) else {
-        return 1.0;
-    };
-    let user = MoveUser::new(dex, mon.species);
-    let mt = move_type(dex, move_id, &user).unwrap_or(data.ty);
-    let foe = view.foe_side();
-    let eff = effectiveness(
-        move_id, mt,
-        [Some(foe_types.primary), foe_types.secondary, foe.slots[0].added_type],
-        foe.active(0).is_some_and(|(_, m)| m.tera_type.is_some()),
-    );
-    if eff == Effectiveness::Immune {
-        return 0.0;
-    }
-    // `OwnMon::stats` is [u16; 5] in Attack, Defense, SpA, SpD, Spe
-    // order (see pikapro-view overlay docs).
-    let (atk_stat, def_stat) = match data.category {
-        MoveCategory::Physical => (mon.stats[0], foe_def_stat(view, Stat::Def)),
-        MoveCategory::Special => (mon.stats[2], foe_def_stat(view, Stat::SpD)),
-        MoveCategory::Status => return 2.0,
-    };
-    let mut score = expected_damage(&DamageInputs {
-        level: mon.level as u32,
-        base_power: data.base_power as u32,
-        atk: atk_stat as u32,
-        def: def_stat.max(1) as u32,
-        stab: if dex.species(mon.species).types.contains(mt) { 150 } else { 100 },
-        eff: eff.apply(100),
-        burn: mon.status == pikapro_view::StatusKind::Burn
-            && data.category == MoveCategory::Physical,
-        critical: false,
-    }) * f64::from(data.accuracy.unwrap_or(100)) / 100.0;
+    let Some(hit) = strike(view, view.me, move_id) else { return 0.0 };
+    let mut score = expected_damage(&hit.damage) * f64::from(hit.accuracy) / 100.0;
     if let Some(table) = knowledge {
-        score += table.bonus(mt, foe_types.primary);
+        score += table.bonus(hit.ty, hit.target);
     }
     score
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Strike {
+    pub damage: DamageInputs,
+    pub accuracy: u8,
+    pub priority: i8,
+    ty: Type,
+    target: Type,
+}
 
-fn foe_def_stat(view: &PlayerView<'_>, stat: Stat) -> u16 {
-    // Observation-only estimate: base stat at the foe's level, neutral
-    // nature, no investment, with the foe's observed boost applied.
-    let Some((_, foe)) = view.foe_side().active(0) else {
-        return 100;
-    };
+pub(crate) fn active_stat(view: &PlayerView<'_>, side: pikapro::SideId, stat: Stat) -> Option<u16> {
+    let public = view.public.side(side);
+    let (_, mon) = public.active(0)?;
+    let base = view.public.config.dex.species(mon.species).base_stats[stat];
+    let estimate = || calc_stat(stat, base, 31, 0, mon.level.max(1), Nature::Hardy);
+    if stat == Stat::Hp {
+        return Some(if side == view.me { view.own.mons.first()?.max_hp } else { estimate() });
+    }
+    let index = stat as usize - 1;
+    let value = if side == view.me { view.own.mons.first()?.stats[index] } else { estimate() };
+    let boosted = apply_stage(value, public.slots[0].boosts[index]);
+    Some(if stat == Stat::Spe && mon.status == pikapro_view::StatusKind::Paralysis {
+        (boosted / 2).max(1)
+    } else { boosted })
+}
+
+pub(crate) fn strike(view: &PlayerView<'_>, side: pikapro::SideId, id: pikapro::data::MoveId) -> Option<Strike> {
     let dex = view.public.config.dex;
-    let base = dex.species(foe.species).base_stats[stat];
-    let boosted = view
-        .public
-        .side(view.me.foe())
-        .slots
-        .first()
-        .map(|s| s.boosts[stat as usize - 1])
-        .unwrap_or(0);
-    apply_stage(calc_stat(stat, base, 31, 0, foe.level.max(1), Nature::Hardy), boosted)
+    let data = dex.move_(id);
+    let (attack, defense) = match data.category {
+        MoveCategory::Physical => (Stat::Atk, Stat::Def),
+        MoveCategory::Special => (Stat::SpA, Stat::SpD),
+        MoveCategory::Status => return None,
+    };
+    if data.base_power == 0 {
+        return None;
+    }
+    let (_, mon) = view.public.side(side).active(0)?;
+    let defender = view.public.side(side.foe());
+    let types = view.public.types(side.foe(), 0)?;
+    let mut user = MoveUser::new(dex, mon.species);
+    user.tera = mon.tera_type;
+    let current = view.public.types(side, 0)?;
+    user.types = [Some(current.primary), current.secondary, view.public.side(side).slots[0].added_type];
+    if side == view.me {
+        user.item = Some(view.own.mons.first()?.item);
+    }
+    let ty = move_type(dex, id, &user).unwrap_or(data.ty);
+    let eff = effectiveness(id, ty, [Some(types.primary), types.secondary, defender.slots[0].added_type],
+        defender.active(0)?.1.tera_type.is_some());
+    let native = dex.species(mon.species).types.contains(ty);
+    let stab = match (native, mon.tera_type == Some(ty)) {
+        (true, true) => 200,
+        (false, false) => 100,
+        _ => 150,
+    };
+    Some(Strike {
+        damage: DamageInputs {
+            level: mon.level.into(),
+            base_power: data.base_power.into(),
+            atk: active_stat(view, side, attack)?.into(),
+            def: active_stat(view, side.foe(), defense)?.into(),
+            stab,
+            eff: eff.apply(100),
+            burn: mon.status == pikapro_view::StatusKind::Burn && attack == Stat::Atk,
+            critical: false,
+        },
+        accuracy: data.accuracy.unwrap_or(100),
+        priority: data.priority,
+        ty,
+        target: types.primary,
+    })
 }
 
 #[cfg(test)]

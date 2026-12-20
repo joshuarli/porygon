@@ -76,7 +76,9 @@ impl<'a> Runner<'a> {
             if request > self.request_cap {
                 return Err("request budget exceeded; not a completed battle".into());
             }
-            tracker.apply_all(battle.events());
+            for event in battle.drain_events() {
+                tracker.apply(&event);
+            }
             let pending = SideId::BOTH.map(|side| battle.request(side) != Request::Wait);
             let required = pending.iter().filter(|&&p| p).count();
             if required == 0 {
@@ -99,12 +101,31 @@ impl<'a> Runner<'a> {
                     }
                     choice
                 } else {
-                    let own = OwnOverlay::from_battle(&battle, side);
-                    let view = PlayerView::new(side, &tracker, &own);
-                    let agent = &self.agents[side.index()];
-                    agent
-                        .decide_fork(&battle, &view, &legal, &mut rngs[side.index()])
-                        .ok_or("agent returned no legal choice")?
+                    let mut own = OwnOverlay::from_request(&battle.request_data(side));
+                    loop {
+                        let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
+                        let view = PlayerView::new(side, &tracker, &own);
+                        let choice = self.agents[side.index()]
+                            .decide(&view, &shown, &mut rngs[side.index()])
+                            .ok_or("agent returned no legal choice")?;
+                        if !shown.is_legal(&choice) {
+                            return Err("choice outside the visible request".into());
+                        }
+                        if legal.is_legal(&choice) {
+                            break choice;
+                        }
+                        let pikapro::Choice::Actions(actions) = choice else {
+                            return Err("invalid preview".into());
+                        };
+                        let refused = match actions[0] {
+                            pikapro::SlotAction::Switch(_) => pikapro_view::Unavailable::Switch,
+                            pikapro::SlotAction::Move { index, .. } => pikapro_view::Unavailable::Move { index },
+                            pikapro::SlotAction::Pass => return Err("invalid pass".into()),
+                        };
+                        if !own.reject(&battle, 0, refused) {
+                            return Err("unavailable choice revealed no new restriction".into());
+                        }
+                    }
                 };
                 if !legal.is_legal(&choice) {
                     return Err("illegal choice refused before submission".into());

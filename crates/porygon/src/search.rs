@@ -1,228 +1,155 @@
-//! Forked-rollout search agent.
-//!
-//! At a decision point, for each legal choice the agent clones the
-//! battle with `Battle::fork` (fresh RNG stream, same state), plays
-//! the foe's reply with the heuristic, and evaluates the resulting
-//! public view. The chosen action is the one with the best
-//! expected public-board value. This is a genuine counterfactual:
-//! the same state, an alternate action, a forked rollout — unlike
-//! the aggregate type-matchup table, which only records what
-//! happened under the generating policy.
-//!
-//! Isolation: the search only reads `battle` through `fork` and
-//! the public `PlayerView` it builds from each fork's events. It
-//! never reads the foe's request or the fork's hidden state beyond
-//! the public tracker. The engine re-checks the returned choice
-//! against the legal set, so a search bug cannot submit an illegal
-//! move.
-//!
-//! Budget is fixed by construction: at most `branch` candidates,
-//! each one fork + one foe reply + `horizon` heuristic steps. No
-//! wall-clock dependence, so equal-budget comparisons are exact.
+//! Experimental observation-only attack search. Sample compatible sets,
+//! compare simultaneous attacks by their worst expected reply and repeat
+//! each exchange until a knockout or the horizon. Other phases and
+//! unsupported positions use the heuristic.
 
-use pikapro::{Battle, BattleRng, Choice, Format, LegalActions, Request, Seed, SideId, SlotAction};
-use pikapro_view::{OwnOverlay, PlayerView, PublicTracker};
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use pikapro::{BattleRng, Choice, LegalActions, PokemonSet, Request, Seed, SlotAction,
+    data::{SpeciesId, Stat}};
+use pikapro_teams::sets::{GEN9, SetData};
+use pikapro_validate::{SetInfo, ValidationFormat, Validator};
+use pikapro_view::{ItemState, MonView, PlayerView};
 
 use crate::agent::Agent;
-use crate::agents::Heuristic;
+use crate::agents::{Heuristic, Strike, active_stat, strike};
+use crate::damage::expected_damage_roll;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Search {
-    /// Maximum candidate choices evaluated per decision.
     pub branch: usize,
-    /// Heuristic steps after the foe's reply.
     pub horizon: u32,
-    /// Fork seeds derive from the agent RNG, never from wall clock.
-    pub seed_base: u64,
 }
 
 impl Default for Search {
     fn default() -> Self {
-        Self { branch: 4, horizon: 2, seed_base: 0x5EED_5EED }
+        Self { branch: 4, horizon: 2 }
+    }
+}
+
+static SETS: LazyLock<HashMap<SpeciesId, Vec<SetData>>> = LazyLock::new(|| {
+    let validator = Validator::new(ValidationFormat::gen9_ou());
+    let mut pool = HashMap::<_, Vec<_>>::new();
+    for set in GEN9.iter() {
+        let mut candidate = PokemonSet::new(set.species).with_moves(set.moves()).with_ability(set.ability);
+        // Showdown accepts a deliberate zero-stat spread with one EV.
+        candidate.investment = pikapro::Investment::Evs {
+            evs: pikapro::data::Stats::new(1, 0, 0, 0, 0, 0),
+            ivs: pikapro::data::Stats::splat(31),
+        };
+        candidate.item = set.item;
+        candidate.tera_type = set.tera_type;
+        if validator.check_set(&candidate, &SetInfo::new(&candidate, "", false)).0.is_empty() {
+            pool.entry(set.species).or_default().push(set);
+        }
+    }
+    pool
+});
+
+fn compatible(foe: &MonView, set: &SetData) -> bool {
+    foe.moves.iter().all(|m| set.moves().contains(&m.id))
+        && foe.base_ability.known().is_none_or(|id| id == set.ability)
+        && foe.own_item.of(foe.item).is_none_or(|id| Some(id) == set.item)
+        && (!matches!(foe.item, ItemState::NoItem) || set.item.is_none())
+        && foe.tera_type.is_none_or(|ty| Some(ty) == set.tera_type)
+}
+
+#[derive(Clone, Copy)]
+struct Duel {
+    hp: [u32; 2],
+    max: [u32; 2],
+    speed: [u16; 2],
+}
+
+impl Duel {
+    fn observed(view: &PlayerView<'_>) -> Option<Self> {
+        let me = view.me;
+        let foe = view.foe_side().active(0)?.1;
+        let max = [active_stat(view, me, Stat::Hp)? as u32, active_stat(view, me.foe(), Stat::Hp)? as u32];
+        let hp = [view.own.mons.first()?.hp as u32,
+            (max[1] * foe.hp.hp as u32).checked_div(foe.hp.max as u32)?.max(1)];
+        let speed = [active_stat(view, me, Stat::Spe)?, active_stat(view, me.foe(), Stat::Spe)?];
+        Some(Self { hp, max, speed })
+    }
+
+    fn exchange(mut self, attacks: [Strike; 2], horizon: u32, seed: Seed) -> f64 {
+        let mut rng = BattleRng::new(seed);
+        for _ in 0..horizon {
+            let order = |i: usize| (attacks[i].priority, self.speed[i]);
+            let first = match order(0).cmp(&order(1)) {
+                std::cmp::Ordering::Greater => 0,
+                std::cmp::Ordering::Less => 1,
+                std::cmp::Ordering::Equal => rng.random(2) as usize,
+            };
+            for i in [first, 1 - first] {
+                let hit = attacks[i];
+                let roll = rng.random_range(85, 101);
+                if rng.random(100) < u32::from(hit.accuracy) {
+                    let damage = expected_damage_roll(&hit.damage, roll);
+                    self.hp[1 - i] = self.hp[1 - i].saturating_sub(damage);
+                    if self.hp[1 - i] == 0 {
+                        return if i == 0 { 1.0 } else { -1.0 };
+                    }
+                }
+            }
+        }
+        let remaining = |i: usize| self.hp[i] as f64 / self.max[i] as f64;
+        remaining(0) - remaining(1)
+    }
+}
+
+impl Search {
+    fn attack(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        if legal.request() != Request::Move || !(1..=16).contains(&self.horizon) {
+            return None;
+        }
+        let me = view.me;
+        let duel = Duel::observed(view)?;
+        let foe = view.foe_side().active(0)?.1;
+        let sets: Vec<_> = SETS.get(&foe.species)?.iter().filter(|s| compatible(foe, s)).collect();
+        if sets.is_empty() {
+            return None;
+        }
+        let own = view.own.mons.first()?;
+        let actions: Vec<_> = legal.slot(0).iter().filter_map(|&action| {
+            let SlotAction::Move { index, gimmick: None, .. } = action else { return None };
+            let hit = strike(view, me, *own.moves.get(index as usize)?)?;
+            (hit.damage.eff > 0).then_some((Choice::single(action), hit))
+        }).take(self.branch).collect();
+        if actions.len() < 2 {
+            return None;
+        }
+        let mut scores = vec![0.0; actions.len()];
+        for _ in 0..4 {
+            let set = rng.sample(&sets);
+            let replies: Vec<_> = set.moves().iter().filter_map(|&id| strike(view, me.foe(), id)).collect();
+            if replies.is_empty() {
+                return None;
+            }
+            let seeds: [_; 8] = std::array::from_fn(|_| Seed::fast(u64::from(rng.next_u32())));
+            for ((_, hit), score) in actions.iter().zip(&mut scores) {
+                let mut worst = f64::INFINITY;
+                for &reply in &replies {
+                    let sum: f64 = seeds.iter().map(|&seed| duel.exchange([*hit, reply], self.horizon, seed)).sum();
+                    worst = worst.min(sum);
+                }
+                *score += worst;
+            }
+        }
+        actions.into_iter().zip(scores).max_by(|a, b| a.1.total_cmp(&b.1)).map(|((choice, _), _)| choice)
     }
 }
 
 impl Agent for Search {
     fn name(&self) -> &str {
-        "search-v0"
+        "search-duel-v1"
     }
 
-    fn decide(
-        &self,
-        _view: &PlayerView<'_>,
-        _legal: &LegalActions,
-        _rng: &mut BattleRng,
-    ) -> Option<Choice> {
-        // Without a battle to fork there is nothing to search.
-        None
-    }
-
-    fn decide_fork(
-        &self,
-        battle: &Battle,
-        view: &PlayerView<'_>,
-        legal: &LegalActions,
-        rng: &mut BattleRng,
-    ) -> Option<Choice> {
-        match legal.request() {
-            Request::TeamPreview { .. } | Request::Wait => {
-                Heuristic.decide(view, legal, rng)
-            }
-            Request::ForceSwitch { .. } | Request::Move => {
-                let candidates = diverse_candidates(legal, self.branch);
-                if candidates.is_empty() {
-                    return None;
-                }
-                let mut best: Option<(f64, Choice)> = None;
-                for candidate in &candidates {
-                    let fork_seed = Seed::fast(self.seed_base ^ rng.random(1 << 20) as u64);
-                    let value = rollout_value(battle, *candidate, self, fork_seed, rng);
-                    if best.as_ref().is_none_or(|(b, _)| value > *b) {
-                        best = Some((value, *candidate));
-                    }
-                }
-                best.map(|(_, c)| c).or_else(|| Heuristic.decide(view, legal, rng))
-            }
-        }
-    }
-}
-
-/// One representative per move index (plain, no gimmick) and one per
-/// switch position, up to `branch`. Taking `joint().take(n)` instead
-/// would only ever evaluate the first move's gimmick variants.
-fn diverse_candidates(legal: &LegalActions, branch: usize) -> Vec<Choice> {
-    let mut out = Vec::new();
-    let mut seen_moves = std::collections::HashSet::new();
-    for action in legal.slot(0) {
-        if out.len() >= branch {
-            break;
-        }
-        match *action {
-            SlotAction::Move { index, target, gimmick } => {
-                if gimmick.is_some() || !seen_moves.insert(index) {
-                    continue;
-                }
-                out.push(Choice::single(SlotAction::Move { index, target, gimmick: None }));
-            }
-            SlotAction::Switch(_) => out.push(Choice::single(*action)),
-            SlotAction::Pass => out.push(Choice::single(*action)),
-        }
-    }
-    out
-}
-
-fn rollout_value(
-    battle: &Battle,
-    candidate: Choice,
-    search: &Search,
-    fork_seed: Seed,
-    rng: &mut BattleRng,
-) -> f64 {
-    let mut fork = battle.fork(fork_seed);
-    let format = fork.format().clone();
-    let mut tracker = PublicTracker::for_format(&format);
-    // Drain pre-fork events so the tracker reflects the forked state.
-    tracker.apply_all(fork.events());
-    let side = fork.request_data_side();
-    let _ = side;
-    // The candidate is for the deciding side, which the caller
-    // knows from the view. Rollouts are driven side-agnostically:
-    // submit the candidate for whichever side is requesting and
-    // legal for it; answer the other side with the heuristic.
-    let deciding = SideId::BOTH.into_iter().find(|s| fork.request(*s) != Request::Wait);
-    let Some(deciding) = deciding else {
-        return 0.0;
-    };
-    if !fork.legal_actions(deciding).is_legal(&candidate) {
-        return -1e9;
-    }
-    if let Err(_) = fork.submit(deciding, candidate) {
-        return -1e9;
-    }
-    let mut steps = 0u32;
-    while !fork.is_over() && steps < search.horizon {
-        steps += 1;
-        tracker.apply_all(fork.events());
-        for side in SideId::BOTH {
-            if fork.request(side) == Request::Wait {
-                continue;
-            }
-            let own = OwnOverlay::from_battle(&fork, side);
-            let legal = *fork.legal_actions(side);
-            let view = PlayerView::new(side, &tracker, &own);
-            let choice = Heuristic.decide(&view, &legal, rng);
-            if let Some(choice) = choice {
-                let _ = fork.submit(side, choice);
-            }
-        }
-    }
-    tracker.apply_all(fork.events());
-    evaluate_public(&tracker, deciding)
-}
-
-fn evaluate_public(tracker: &PublicTracker, deciding: SideId) -> f64 {
-    // Public-board value from the deciding side's perspective.
-    // Only the *active* slot's HP counts: averaging over all seen
-    // mons (including benched, HP-unknown) dilutes the signal to
-    // zero. Fainted counts come from the tracker's `|faint|`
-    // record. HP is a percentage (max 100) under the default
-    // Percent report, or exact under Exact; normalise by max.
-    let active_frac = |side: SideId| -> f64 {
-        match tracker.side(side).active(0) {
-            Some((_, mon)) if mon.hp.max > 0 => mon.hp.hp as f64 / mon.hp.max as f64,
-            _ => 0.0,
-        }
-    };
-    let me = active_frac(deciding);
-    let foe = active_frac(deciding.foe());
-    let my_fainted = tracker.side(deciding).fainted as f64;
-    let foe_fainted = tracker.side(deciding.foe()).fainted as f64;
-    (me - foe) * 100.0 + (foe_fainted - my_fainted) * 25.0
-}
-
-trait RequestDataSide {
-    fn request_data_side(&self) -> Option<SideId>;
-}
-
-impl RequestDataSide for Battle {
-    fn request_data_side(&self) -> Option<SideId> {
-        SideId::BOTH.into_iter().find(|s| self.request(*s) != Request::Wait)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pikapro::BattleOptions;
-
-    #[test]
-    fn search_returns_legal_choice() {
-        let format = Format::gen9_singles();
-        let team = pikapro::testing::sample_team(&format);
-        let mut battle =
-            Battle::new(format.clone(), [team.clone(), team], BattleOptions::new(Seed::fast(1)))
-                .unwrap();
-        let mut tracker = PublicTracker::for_format(&format);
-        let mut rng = BattleRng::new(Seed::fast(2));
-        let search = Search::default();
-        let mut steps = 0;
-        while !battle.is_over() && steps < 200 {
-            steps += 1;
-            tracker.apply_all(battle.events());
-            for side in SideId::BOTH {
-                if battle.request(side) == Request::Wait {
-                    continue;
-                }
-                let own = OwnOverlay::from_battle(&battle, side);
-                let legal = *battle.legal_actions(side);
-                let view = PlayerView::new(side, &tracker, &own);
-                let choice = search
-                    .decide_fork(&battle, &view, &legal, &mut rng)
-                    .expect("search choice");
-                assert!(legal.is_legal(&choice), "search chose illegal {choice:?}");
-                battle.submit(side, choice).unwrap();
-            }
-        }
-        assert!(steps > 0);
+    fn decide(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        self.attack(view, legal, rng).or_else(|| Heuristic.decide(view, legal, rng))
     }
 }
