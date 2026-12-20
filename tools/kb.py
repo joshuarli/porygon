@@ -57,11 +57,14 @@ def decode(path):
         decisions.append((meta["match_id"], int(req), side, choice))
     return meta, decisions
 
-def build(shard_dir, db_path):
+def build(shard_dir: str, db_path: str) -> int:
+    names = sorted(os.listdir(shard_dir))
+    if any(name.endswith(".pblock") for name in names):
+        raise ValueError("SQLite inventory requires standalone shards. Use porygon verify or kb for blocks.")
     conn = sqlite3.connect(db_path)
     conn.executescript(SCHEMA)
     n = 0
-    for name in sorted(os.listdir(shard_dir)):
+    for name in names:
         if not name.endswith(".shard"):
             continue
         meta, decisions = decode(os.path.join(shard_dir, name))
@@ -90,7 +93,11 @@ def main(argv=None):
     s = sub.add_parser("stats"); s.add_argument("db")
     args = ap.parse_args(argv)
     if args.cmd == "build":
-        print(f"indexed {build(args.shards, args.db)} shards into {args.db}")
+        try:
+            indexed = build(args.shards, args.db)
+        except ValueError as error:
+            ap.error(str(error))
+        print(f"indexed {indexed} shards into {args.db}")
     elif args.cmd == "query":
         for row in query(args.db, args.sql):
             print(" | ".join(str(c) for c in row))
