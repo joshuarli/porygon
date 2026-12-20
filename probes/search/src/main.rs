@@ -175,12 +175,13 @@ enum Policy {
     Race,
     Broad,
     Stratified,
+    Advice,
 }
 
 impl Policy {
     fn budget(self) -> (usize, u32) {
         match self {
-            Self::Visits | Self::Values | Self::Stratified => (5, 4000),
+            Self::Visits | Self::Values | Self::Stratified | Self::Advice => (5, 4000),
             Self::Deep => (2, 10000),
             Self::Race => (7, 2000),
             Self::Broad => (10, 2000),
@@ -189,7 +190,9 @@ impl Policy {
 
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
-            Self::Visits | Self::Deep | Self::Stratified => f64::from(node.visits) / f64::from(iterations.max(1)),
+            Self::Visits | Self::Deep | Self::Stratified | Self::Advice => {
+                f64::from(node.visits) / f64::from(iterations.max(1))
+            }
             Self::Values | Self::Race | Self::Broad => f64::from(node.average_score()),
         }
     }
@@ -323,6 +326,10 @@ fn finalists(scores: &mut Vec<(Action, f64)>) {
     scores.truncate(3);
 }
 
+fn close_alternative(best: f64, suggested: f64) -> bool {
+    suggested > 0. && suggested >= 0.8 * best
+}
+
 impl Projection {
     fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
         if matches!(legal.request(), Request::Move) && !matches!(v.own.active[0]?.moves, OwnMoves::Moves(_)) {
@@ -356,7 +363,17 @@ impl Projection {
         }
         let best = scores.iter().max_by(|a,b| a.1.total_cmp(&b.1))?;
         eprintln!("samples {samples}");
-        map(best.0, legal)
+        let leader = map(best.0, legal)?;
+        if self.policy == Policy::Advice && matches!(legal.request(), Request::Move | Request::ForceSwitch { .. })
+            && scores.iter().any(|&(a, score)| a != best.0 && close_alternative(best.1, score))
+            && let Some(suggested) = self.fallback.decide(v, legal, &mut rng.clone())
+            && suggested != leader
+            && scores.iter().any(|&(a, score)| close_alternative(best.1, score) && map(a, legal) == Some(suggested))
+        {
+            eprintln!("advice accepted");
+            return Some(suggested);
+        }
+        Some(leader)
     }
 }
 
@@ -388,7 +405,7 @@ impl Agent for Projection {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
-Set PORYGON_SEARCH to visits (default), values, deep, broad, race or stratified.
+Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified or advice.
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
@@ -400,6 +417,7 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok("race") => Policy::Race,
             Ok("broad") => Policy::Broad,
             Ok("stratified") => Policy::Stratified,
+            Ok("advice") => Policy::Advice,
             _ => return Err("invalid PORYGON_SEARCH (see --help)".into()),
         };
         arena::run(Some(Box::new(Projection::new(policy)?)))
