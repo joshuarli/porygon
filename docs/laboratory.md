@@ -18,6 +18,19 @@ lab guided-rescue guided simple 1 250 58982400 32 4 rescue
 lab guided-rescue guided v3:prior 5 250 68812800 16 2 external
 ```
 
+For [native MCTS probes](projection.md) build the standalone workspace
+and select a policy with `projection:METHOD`. The lab binds the extra
+binary digest and supplies the method separately for each child process,
+including identification. The same selector works in a population round.
+After a binary change start a fresh schedule. The process clock measures
+the agent's decision calls. The lab's sequential gate tests score alone.
+
+```sh
+cargo build --release --locked --offline --manifest-path probes/search/Cargo.toml --target-dir target/search
+export PORYGON_SEARCH_BIN="$PWD/target/search/release/porygon-search"
+lab projection:race projection:visits simple 1 250 258867200 2 2 probe
+```
+
 Use new seeds and output directories for new hypotheses. These examples
 reproduce development schedules. Identical arguments resume a screen with
 the same executables and model identities. Preserve those binaries before

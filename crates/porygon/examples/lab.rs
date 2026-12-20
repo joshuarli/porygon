@@ -62,7 +62,9 @@ fn round(candidate: &str, control: &str, first: u64, block: &str, count: &str, r
             publish(&snapshot, &fs::read(path)?)?;
             return Ok(format!("{kind}:{}", snapshot.to_str().ok_or("invalid path")?));
         }
-        if policy.contains(':') { return Err("round needs a named, linear, lead, exchange, student, hybrid or opponent policy".into()); }
+        if policy.contains(':') && !policy.starts_with("projection:") {
+            return Err("unsupported round policy".into());
+        }
         Ok(policy.to_owned())
     };
     let a = freeze(candidate, "candidate")?;
@@ -96,6 +98,8 @@ Run alternating paired arena blocks. Use the same arguments to resume.
 A round uses simple, search and heuristic on disjoint 32768-seed domains.
 Example: lab round heuristic random 72089600 32 4 calibration
 Example: lab guided-rescue guided simple 1 250 58982400 32 4 development
+Example: lab projection:race projection:visits simple 1 250 258867200 2 2 probe
+For projection:POLICY set PORYGON_SEARCH_BIN to the standalone porygon-search executable.
 Use arena --help for policy and budget choices. Each screen stops at evidence 40
 in either direction or after the final block. A round advances the candidate in
 its local population only when all three tests pass. External qualification is separate.");
@@ -106,6 +110,17 @@ its local population only when all three tests pass. External qualification is s
     }
     screen(&args)?;
     Ok(())
+}
+
+fn launch(binary: &Path, policy: &str, identify: bool) -> Command {
+    let mut cmd = Command::new(binary);
+    if identify { cmd.arg("identify"); }
+    if let Some(method) = policy.strip_prefix("projection:") {
+        cmd.env("PORYGON_SEARCH", method).arg("projection");
+    } else {
+        cmd.arg(policy);
+    }
+    cmd
 }
 
 fn screen(args: &[String]) -> ResultBox<Verdict> {
@@ -128,9 +143,18 @@ fn screen(args: &[String]) -> ResultBox<Verdict> {
     let verifier = exe.parent().and_then(Path::parent).ok_or("missing target directory")?.join("porygon");
     let mut hash = porygon::contract::Fnv1a::new();
     for path in [&exe, &arena, &verifier] { hash.write(&fs::read(path)?); }
+    let mut binaries = [&arena, &arena];
+    let search;
+    if [a,b].iter().any(|p| p.starts_with("projection:")) {
+        search = fs::canonicalize(env::var_os("PORYGON_SEARCH_BIN").ok_or("set PORYGON_SEARCH_BIN")?)?;
+        hash.write(&fs::read(&search)?);
+        for (slot, policy) in binaries.iter_mut().zip([a,b]) {
+            if policy.starts_with("projection:") { *slot = &search; }
+        }
+    }
     let mut ids = Vec::new();
-    for policy in [a, b] {
-        let identity = Command::new(&arena).args(["identify",policy,opponent,budget,cap,start,block,"-"]).output()?;
+    for (binary, policy) in binaries.into_iter().zip([a,b]) {
+        let identity = launch(binary, policy, true).args([opponent,budget,cap,start,block,"-"]).output()?;
         if !identity.status.success() { return Err(String::from_utf8_lossy(&identity.stderr).into_owned().into()); }
         let id = String::from_utf8(identity.stdout)?.trim().to_owned();
         porygon::shard::parse_hex32(&id)?;
@@ -156,8 +180,8 @@ fn screen(args: &[String]) -> ResultBox<Verdict> {
             let fresh = !dir.try_exists()?;
             let path = if fresh { &tmp } else { &dir };
             if fresh {
-                let status = Command::new(&arena)
-                    .args([[a,b][j],opponent,budget,cap,&seed.to_string(),block])
+                let status = launch(binaries[j], [a,b][j], false)
+                    .args([opponent,budget,cap,&seed.to_string(),block])
                     .arg(path).status()?;
                 if !status.success() { return Err(format!("arena failed: {status}").into()); }
             }
@@ -183,6 +207,21 @@ fn screen(args: &[String]) -> ResultBox<Verdict> {
     }
     println!("inconclusive");
     Ok(Verdict::Inconclusive)
+}
+
+#[test]
+fn projection_identity_and_play_select_the_same_method() {
+    let bin = Path::new("search");
+    for identify in [true, false] {
+        let cmd = launch(bin, "projection:race", identify);
+        assert_eq!(cmd.get_args().last().unwrap(), "projection");
+        assert_eq!(cmd.get_args().len(), 1 + usize::from(identify));
+        assert_eq!(cmd.get_envs().collect::<Vec<_>>(),
+            [(std::ffi::OsStr::new("PORYGON_SEARCH"), Some(std::ffi::OsStr::new("race")))]);
+        let native = launch(bin, "linear:model", identify);
+        assert_eq!(native.get_args().last().unwrap(), "linear:model");
+        assert_eq!(native.get_envs().count(), 0);
+    }
 }
 
 #[test]
