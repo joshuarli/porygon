@@ -7,6 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+lz4_flex = { git = "https://github.com/PSeitz/lz4_flex", rev = "b46457f3fa2855623e340f352087991bb7fb30ea", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
 pikapro = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
 pikapro-protocol = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
 pikapro-teams = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }

@@ -24,20 +24,11 @@ use crate::teams::Teams;
 pub fn build_from_shards(dir: &Path, team_mode: &str) -> Result<Vec<(u8, u8, u32, u32, u32)>, String> {
     let source = match team_mode {
         "uniform" => Teams::gen9ou_uniform()?,
-        _ => Teams::gen9ou_sets()?,
+        "sets" => Teams::gen9ou_sets()?,
+        _ => return Err("expected uniform or sets".into()),
     };
-    let mut paths: Vec<_> = std::fs::read_dir(dir)
-        .map_err(|e| format!("read_dir {dir:?}: {e}"))?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "shard"))
-        .collect();
-    paths.sort();
-    let mut agg: BTreeMap<(u8, u8), (u32, u32, u32)> = BTreeMap::new();
-    for path in paths {
-        let shard = Shard::read(&path)?;
-        aggregate_shard(&source, &shard, &mut agg)?;
-    }
+    let mut agg = BTreeMap::new();
+    crate::archive::visit(dir, |record, _| aggregate_shard(&source, record, &mut agg))?;
     Ok(agg
         .into_iter()
         .map(|((a, d), (seen, kos, dmg))| (a, d, seen, kos, dmg))

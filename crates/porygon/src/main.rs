@@ -88,7 +88,7 @@ fn cmd_play(seed: &str, mode: &str, policy: &str, dir: &str) -> Result<(), Strin
     let match_seed = parse_u64(seed, "seed")?;
     let source = team_source(mode)?;
     let agent = agent_by_name(policy)?;
-    let manifest = Manifest::gen9ou(format!("pikapro-teams:{mode}"), agent.name());
+    let manifest = Manifest::gen9ou(format!("pikapro-teams:{mode}"), policy_identity(policy, agent.as_ref()));
     let t1 = source.generate(stream_seed(match_seed, Stream::Teams))?;
     let t2 = source.generate(stream_seed(match_seed ^ 0x5eed, Stream::Teams))?;
     let runner = Runner::new([agent.as_ref(), agent.as_ref()]);
@@ -97,6 +97,14 @@ fn cmd_play(seed: &str, mode: &str, policy: &str, dir: &str) -> Result<(), Strin
     let path = shard.write_atomic(std::path::Path::new(dir))?;
     println!("match {} -> {}", shard.match_id, path.display());
     Ok(())
+}
+
+fn policy_identity(spec: &str, agent: &dyn porygon::agent::Agent) -> String {
+    if spec.starts_with("search:") {
+        format!("{}-{spec}", agent.name())
+    } else {
+        agent.name().into()
+    }
 }
 
 fn cmd_batch(first_seed: &str, count: &str, workers: &str, policy: &str, dir: &str) -> Result<(), String> {
@@ -111,41 +119,30 @@ fn cmd_batch(first_seed: &str, count: &str, workers: &str, policy: &str, dir: &s
     }
     let source = Teams::gen9ou_sets()?;
     let agent = agent_by_name(policy)?;
-    let manifest = Manifest::gen9ou("pikapro-teams:sets", agent.name());
-    let agent_ref: &dyn porygon::agent::Agent = agent.as_ref();
-    let per_worker: Vec<Result<Vec<Shard>, String>> = std::thread::scope(|scope| {
-        let mut handles = Vec::new();
-        let source_ref = &source;
-        let manifest_ref = &manifest;
-        for w in 0..workers {
-            handles.push(scope.spawn(move || -> Result<Vec<Shard>, String> {
-                let mut out = Vec::new();
-                let mut i = w;
-                while i < count {
-                    let seed = first.checked_add(i).ok_or("seed overflow")?;
-                    let t1 = source_ref.generate(stream_seed(seed, Stream::Teams))?;
-                    let t2 = source_ref.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?;
-                    let runner = Runner::new([agent_ref, agent_ref]);
-                    let record = play_verified(&runner, [t1, t2], seed)?;
-                    out.push(Shard::new(manifest_ref, seed, false, record.outcome, record.turns, record.decisions));
-                    i += workers;
-                }
-                Ok(out)
-            }));
+    let manifest = Manifest::gen9ou("pikapro-teams:sets", policy_identity(policy, agent.as_ref()));
+    let runner = Runner::new([agent.as_ref(), agent.as_ref()]);
+    let dir = std::path::Path::new(dir);
+    first.checked_add(count - 1).ok_or("seed overflow")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir: {e}"))?;
+    let run = |worker| -> Result<(), String> {
+        use porygon::archive::{BLOCK, ensure_block};
+        let mut offset = worker * BLOCK;
+        while offset < count {
+            ensure_block(dir, &manifest, first + offset, BLOCK.min(count - offset), |seed| {
+                let t1 = source.generate(stream_seed(seed, Stream::Teams))?;
+                let t2 = source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?;
+                let record = play_verified(&runner, [t1, t2], seed).map_err(|e| format!("seed {seed}: {e}"))?;
+                Ok(Shard::new(&manifest, seed, false, record.outcome, record.turns, record.decisions))
+            })?;
+            offset += workers * BLOCK;
         }
-        handles
-            .into_iter()
-            .map(|h| h.join().map_err(|_| "worker panicked".to_string()))
-            .collect::<Result<Vec<_>, _>>()
+        Ok(())
+    };
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers).map(|w| scope.spawn(move || run(w))).collect();
+        handles.into_iter().try_for_each(|h| h.join().map_err(|_| "worker panicked".to_string())?)
     })?;
-    let mut written = 0;
-    for worker in per_worker {
-        for shard in worker? {
-            shard.write_atomic(std::path::Path::new(dir))?;
-            written += 1;
-        }
-    }
-    println!("batch complete: {written} matches in {dir}");
+    println!("experimental batch complete: {count} matches in {dir:?}");
     Ok(())
 }
 
@@ -224,27 +221,31 @@ fn cmd_kb(shards: &str, mode: &str, out: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_verify(dir: &str) -> Result<(), String> {
-    let entries = std::fs::read_dir(dir).map_err(|e| format!("read_dir: {e}"))?;
-    let mut checked = 0;
-    let mut failed = 0;
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("entry: {e}"))?;
-        let path = entry.path();
-        if path.extension().is_some_and(|e| e == "shard") {
-            match Shard::read(&path) {
-                Ok(_) => checked += 1,
-                Err(e) => {
-                    failed += 1;
-                    eprintln!("{}: {e}", path.display());
-                }
+fn cmd_verify(dir: &str, mode: &str) -> Result<(), String> {
+    let source = team_source(mode)?;
+    let random = Random;
+    let runner = Runner::new([&random, &random]);
+    let mut replayed = 0;
+    let checked = porygon::archive::visit(std::path::Path::new(dir), |record, sample| {
+        if sample {
+            let seed = record.match_seed;
+            let mut teams = [source.generate(stream_seed(seed, Stream::Teams))?,
+                source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?];
+            if record.swapped {
+                teams.swap(0, 1);
             }
+            let replay = runner.run(teams, seed, Some(&record.decisions))?;
+            if (replay.outcome, replay.turns) != (record.outcome, record.turns) {
+                return Err(format!("replay drift at seed {seed}"));
+            }
+            replayed += 1;
         }
+        Ok(())
+    })?;
+    if checked == 0 {
+        return Err("no battle records".into());
     }
-    println!("verified {checked} shards, {failed} failed");
-    if failed > 0 {
-        return Err(format!("{failed} shards failed verification"));
-    }
+    println!("verified {checked} unique records, replayed {replayed} samples");
     Ok(())
 }
 
@@ -285,10 +286,11 @@ fn main() -> ExitCode {
         [cmd, a, b, c, d] if cmd == "play" => cmd_play(a, b, c, d),
         [cmd, a, b, c, d, e] if cmd == "batch" => cmd_batch(a, b, c, d, e),
         [cmd, a, b, c, d, e] if cmd == "eval" => cmd_eval(a, b, c, d, e),
-        [cmd, a] if cmd == "verify" => cmd_verify(a),
+        [cmd, a] if cmd == "verify" => cmd_verify(a, "sets"),
+        [cmd, a, b] if cmd == "verify" => cmd_verify(a, b),
         [cmd, a, b, c] if cmd == "kb" => cmd_kb(a, b, c),
         _ => Err(
-            "usage: porygon [gen-teams SEED COUNT DIR | play SEED MODE POLICY DIR | batch FIRST_SEED COUNT WORKERS POLICY DIR | eval A B FIRST_SEED COUNT DIR | verify DIR | kb SHARDS MODE OUT]".into(),
+            "usage: porygon [gen-teams SEED COUNT DIR | play SEED MODE POLICY DIR | batch FIRST_SEED COUNT WORKERS POLICY DIR | eval A B FIRST_SEED COUNT DIR | verify DIR [MODE] | kb SHARDS MODE OUT]".into(),
         ),
     };
     match result {

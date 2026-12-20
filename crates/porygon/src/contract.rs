@@ -64,6 +64,19 @@ impl Manifest {
         h.write(&self.codec.to_be_bytes());
         h.write(self.team_source.as_bytes());
         h.write(self.policy.as_bytes());
+        static CODE: std::sync::LazyLock<[u8; 32]> = std::sync::LazyLock::new(|| {
+            let mut code = Fnv1a::new();
+            for source in [
+                include_str!("agents.rs"), include_str!("search.rs"), include_str!("engine.rs"),
+                include_str!("agent.rs"), include_str!("damage.rs"), include_str!("teams.rs"),
+                include_str!("contract.rs"), include_str!("main.rs"), include_str!("kb.rs"),
+            ] {
+                code.write(&(source.len() as u64).to_be_bytes());
+                code.write(source.as_bytes());
+            }
+            code.digest()
+        });
+        h.write(&*CODE);
         h.write(&self.request_cap.to_be_bytes());
         h.write(&self.seed_domain.to_be_bytes());
         h.digest()
@@ -101,15 +114,14 @@ pub fn rng_for(match_seed: u64, stream: Stream) -> BattleRng {
     BattleRng::new(Seed::fast(stream_seed(match_seed, stream)))
 }
 
-/// Deterministic match identity: SHA-256 is overkill for a file name,
-/// but identity must survive any manifest/policy change. We use FNV-1a
-/// 256-bit (four independent 64-bit lanes) — collision-resistant enough
-/// for shard identity and free of any registry dependency. The full
-/// manifest hash is stored in the shard, so a collision would still be
-/// caught by verification, not silently merged.
+/// Deterministic experimental record identity.
 pub fn match_id(manifest: &Manifest, match_seed: u64, swapped: bool) -> MatchId {
+    record_id(manifest.hash(), match_seed, swapped)
+}
+
+pub(crate) fn record_id(manifest_hash: [u8; 32], match_seed: u64, swapped: bool) -> MatchId {
     let mut h = Fnv1a::new();
-    h.write(&manifest.hash());
+    h.write(&manifest_hash);
     h.write(&match_seed.to_be_bytes());
     h.write(&[u8::from(swapped)]);
     MatchId(h.digest())

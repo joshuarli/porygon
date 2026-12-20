@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod archive;
 pub mod agents;
 pub mod contract;
 pub mod damage;

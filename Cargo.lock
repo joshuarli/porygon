@@ -3,6 +3,11 @@
 version = 4
 
 [[package]]
+name = "lz4_flex"
+version = "0.14.1"
+source = "git+https://github.com/PSeitz/lz4_flex?rev=b46457f3fa2855623e340f352087991bb7fb30ea#b46457f3fa2855623e340f352087991bb7fb30ea"
+
+[[package]]
 name = "pikapro"
 version = "0.3.0"
 source = "git+https://github.com/spedr/pikapro-engine.git?rev=bd86e0728a719207e564e6a3e05baf08c35d5f27#bd86e0728a719207e564e6a3e05baf08c35d5f27"
@@ -84,6 +89,7 @@ dependencies = [
 name = "porygon"
 version = "0.1.0"
 dependencies = [
+ "lz4_flex",
  "pikapro",
  "pikapro-protocol",
  "pikapro-teams",
