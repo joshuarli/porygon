@@ -3,6 +3,7 @@ pub mod agents;
 pub mod contract;
 pub mod damage;
 pub mod engine;
+pub mod kb;
 pub mod shard;
 pub mod teams;
 

@@ -22,10 +22,11 @@ MAGIC = b"PORYGON-SHARD"
 # Type ids match pikapro's Type enum discriminants order in
 # pikapro-data/src/types.rs. Kept here only to label aggregates;
 # the Rust side indexes the same discriminants.
+# Order matches pikapro-data Type discriminants exactly.
 TYPE_NAMES = [
     "Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting",
     "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost",
-    "Dark", "Dragon", "Steel", "Fairy", "Stellar", "Unknown",
+    "Dragon", "Dark", "Steel", "Fairy", "Stellar", "Unknown",
 ]
 
 def decode(path):

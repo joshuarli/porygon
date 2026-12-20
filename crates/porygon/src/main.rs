@@ -20,7 +20,29 @@ fn agent_by_name(name: &str) -> Result<Box<dyn porygon::agent::Agent>, String> {
         "random" => Ok(Box::new(Random)),
         "heuristic" => Ok(Box::new(Heuristic)),
         "knowledge" => Ok(Box::new(Knowledge::default())),
-        other => Err(format!("unknown agent {other:?}; expected random, heuristic, or knowledge")),
+        other if let Some(path) = other.strip_prefix("knowledge:") => {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("knowledge table {path}: {e}"))?;
+            let mut rows = Vec::new();
+            // {"rows":[[a,d,seen,kos,dmg],...]} — parse the inner arrays.
+            for chunk in text.split("]]").next().into_iter().flat_map(|s| s.split("],")) {
+                let chunk = chunk.trim().trim_start_matches("{\"rows\":[[");
+                if chunk.is_empty() {
+                    continue;
+                }
+                let nums: Vec<u32> = chunk
+                    .split(',')
+                    .filter_map(|n| n.trim().parse().ok())
+                    .collect();
+                if nums.len() == 5 {
+                    rows.push((nums[0] as u8, nums[1] as u8, nums[2], nums[3], nums[4]));
+                }
+            }
+            if rows.is_empty() {
+                return Err(format!("knowledge table {path}: no rows"));
+            }
+            Ok(Box::new(Knowledge { table: KnowledgeTable::from_rows(rows) }))
+        }
+        other => Err(format!("unknown agent {other:?}; expected random, heuristic, or knowledge[:FILE]")),
     }
 }
 
@@ -159,6 +181,21 @@ fn cmd_eval(a: &str, b: &str, first_seed: &str, count: &str, dir: &str) -> Resul
     Ok(())
 }
 
+fn cmd_kb(shards: &str, mode: &str, out: &str) -> Result<(), String> {
+    let rows = porygon::kb::build_from_shards(std::path::Path::new(shards), mode)?;
+    let mut json = String::from("{\"rows\":[");
+    for (i, (a, d, seen, kos, dmg)) in rows.iter().enumerate() {
+        if i > 0 {
+            json.push(',');
+        }
+        json.push_str(&format!("[{a},{d},{seen},{kos},{dmg}]"));
+    }
+    json.push_str("]}");
+    std::fs::write(out, json).map_err(|e| format!("write {out}: {e}"))?;
+    println!("wrote {out}: {} typed aggregates", rows.len());
+    Ok(())
+}
+
 fn cmd_verify(dir: &str) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("read_dir: {e}"))?;
     let mut checked = 0;
@@ -191,8 +228,9 @@ fn main() -> ExitCode {
         [cmd, a, b, c, d, e] if cmd == "batch" => cmd_batch(a, b, c, d, e),
         [cmd, a, b, c, d, e] if cmd == "eval" => cmd_eval(a, b, c, d, e),
         [cmd, a] if cmd == "verify" => cmd_verify(a),
+        [cmd, a, b, c] if cmd == "kb" => cmd_kb(a, b, c),
         _ => Err(
-            "usage: porygon [gen-teams SEED COUNT DIR | play SEED MODE POLICY DIR | batch FIRST_SEED COUNT WORKERS POLICY DIR | eval A B FIRST_SEED COUNT DIR | verify DIR]".into(),
+            "usage: porygon [gen-teams SEED COUNT DIR | play SEED MODE POLICY DIR | batch FIRST_SEED COUNT WORKERS POLICY DIR | eval A B FIRST_SEED COUNT DIR | verify DIR | kb SHARDS MODE OUT]".into(),
         ),
     };
     match result {
