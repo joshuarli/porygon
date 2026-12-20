@@ -39,6 +39,83 @@ game in those pairs as a loss removes 45 wins and leaves 874/2048
 (42.68%). This checks sensitivity to logged warnings only. Silent
 errors remain possible. The predeclared score includes every game.
 
+## Process CPU development screens
+
+The probe uses the existing locked libc crate to read
+`CLOCK_PROCESS_CPUTIME_ID` around each native agent call, including
+forced actions, retries, search and fallback. A clock failure aborts
+the game. Foul Play reports Python process CPU including protocol
+updates. Exclude startup, prior construction, simulator and replay.
+The native 250 ms ceiling still measures wall time. An equal ceiling
+does not guarantee equal spending. The host was busy. Compare recorded
+CPU totals descriptively and avoid throughput claims.
+
+Each screen rotates execution order on six concurrent workers, runs
+both seats against frozen v4 on the same draws for all policies and
+replays every completed block. These are synthetic development draws.
+No promotion, pooled estimate across schedules or reuse for final
+qualification. The nominal budget is 20000 iterations per decision.
+The 60 ms limit on starting new samples remains active.
+
+| Revision | Policy | Wins | Native CPU s | Foe CPU s |
+| --- | --- | ---: | ---: | ---: |
+| 783bf18 | visits | 46/96 | 54.014 | 56.118 |
+| 783bf18 | values | 47/96 | 53.885 | 55.624 |
+| 783bf18 | deep | 46/96 | 56.427 | 58.005 |
+| 883d62d | visits | 98/192 | 119.525 | 120.087 |
+| 883d62d | broad | 78/192 | 122.968 | 121.488 |
+| 883d62d | race | 85/192 | 117.138 | 120.750 |
+| b7e02aa | visits | 142/288 | 176.564 | 180.627 |
+| b7e02aa | stratified | 135/288 | 182.970 | 184.555 |
+
+Visits pools visit fractions from five 4000-iteration samples. Values
+averages the donor's per-action mean returns equally over those samples.
+Deep pools visits from two 10000-iteration samples. Broad averages
+returns over ten 2000-iteration samples. Race keeps the top three
+actions by summed mean return after four 2000-iteration samples and
+adds three fresh 4000-iteration samples with only those root actions.
+Opposing replies remain unrestricted by the shortlist. Stratified
+uses the visits budget with systematic draws over compatible prior
+rows grouped by item, ability, Tera type and unordered moves. Each
+party row gets an independent random offset per decision.
+
+The one-win difference in the first screen did not justify promotion.
+Broad and race trailed visits by 10.42 and 6.77 points respectively.
+Paired Hoeffding 95% intervals on those differences were −38.14 to
++17.31 and −34.49 to +20.95 points. The 98/192 control's own interval
+was 37.18–64.90%. There is no evidence of parity from this screen.
+Stratified trailed by 2.43 points (paired Hoeffding interval −25.07
+to +20.20). All six two-block lab comparisons were inconclusive.
+Retain visits. The [per-game ledger](../probes/search/evidence/screens.tsv)
+covers all 1440 replayed games. Seed, seat, policy and winner matched
+the original receipts. Timing and warnings are summaries of stderr.
+Foul Play time is truncated to microseconds per game. There were 127
+warning lines, including damage inference and protocol discrepancies.
+These development records do not replace the archived qualification tapes.
+
+Use the isolated environment and pinned prior below. Rebuild at the
+listed revision. For worker i from 0 to 5 start at 252313600 + 8i for
+the first screen and 255590400 + 16i for the second. Run each policy
+in table order rotated left by i positions, setting `PORYGON_SEARCH`
+to the policy name. Use fresh directories and capture stderr per run.
+
+```sh
+PORYGON_SEARCH="$policy" target/search/release/porygon-search projection "v4:$PRIOR" 5 250 "$first" "$pairs" "$out" 2>"$out.log"
+porygon verify "$out"
+```
+
+For b7e02aa build the [lab](laboratory.md) and probe. For each worker
+i from 0 through 5 run the following once. The lab reverses execution
+order on the second block. Replay and score both blocks on resume.
+
+```sh
+export PORYGON_SEARCH_BIN="$PWD/target/search/release/porygon-search"
+a=projection:stratified
+b=projection:visits
+if test "$((i%2))" = 1; then a=projection:visits; b=projection:stratified; fi
+lab "$a" "$b" "v4:$PRIOR" 5 250 "$((262144000+i*24))" 12 2 "$out" 2>"$out.log"
+```
+
 ## First trial protocol
 
 Use the standalone Rust search probe, native arm64 macOS, Gen 9 OU
