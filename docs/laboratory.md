@@ -116,6 +116,51 @@ coverage rose from 2763/5223 to 3106/5295. The extra work increased
 conditioning attempts from 1,148,987 to 1,462,770. The 180 to 176 score
 was inconclusive. The retry budget remains opt-in.
 
+### Recovering sampled histories
+
+The first `loss` diagnostic identifies the first transition on which all
+previously live particles failed. Regeneration may still succeed. The
+trace shows the longest matching player-log prefix among the attempted
+successors, then the first predicted and observed events. A tie keeps
+the first attempt. This localizes disagreements without identifying the
+true state or proving the cause. In the guided control at 45875200,
+245/256 games logged such a loss. Both events were damage in 95 cases,
+moves in 37 and Tera reveals in 30.
+
+`guided-refresh` retains the last accepted synthetic team. On the first
+draw with no survivors it keeps compatible sets and replaces contradicted
+ones. It rechecks the complete team and replays from preview. In 57cfd97
+only 138 of 2908 attempts succeeded. Refresh and guided tied at 184/256.
+
+`guided-reuse` adds a single cached fork seed per frame from successful
+agent simulations. It tries that seed first, including for other particles
+on the same turn. A miss still requires exact matching within the 48
+attempts. This correlates proposals and can bias hidden chance outcomes.
+Never interpret hits as independent samples or calibrated likelihoods.
+
+```sh
+lab guided-refresh guided simple 5 250 91750400 32 4 refresh
+lab guided-reuse guided-refresh simple 5 250 95027200 32 4 reuse
+lab guided-reuse guided v3:prior 5 250 98304000 16 2 external-reuse
+```
+
+At 488760c the Simple comparison reproduced 186 vs 178 points in 256
+games per arm. Search covered 3476/5599 vs 2579/5311 strategic requests.
+For v3 run four separate screens starting at 98304000, 98304032, 98304064
+and 98304096 with different output paths. All reached their caps and all
+512 games replayed. The four block scores per 64 were 16/16, 17/11,
+18/18 and 19/12 (reuse/guided). Overall 70/256 vs 57/256, +5.08 points.
+The descriptive paired interval was −1.94 to +12.10 points using the mean
+of 128 seat-averaged differences ±1.98 sample standard errors. This assumes
+independent team pairs and ignores selection across development screens.
+All four sequential tests were inconclusive. No promotion.
+
+Against v3, reuse searched 3822/6401 strategic requests vs 2882/6102,
+with 920262 vs 1414351 conditioning attempts and 793123 vs 594190 search
+simulations. The control and candidate face different game trajectories.
+A higher search rate and fewer proposals do not imply a CPU saving.
+The adapter logged 38 empty damage intersections and no protocol warnings.
+
 ### External bridge versions
 
 The unprefixed prior uses the historical adapter. `v2:prior` distinguishes
