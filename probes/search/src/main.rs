@@ -11,7 +11,7 @@ use poke_engine::{choices::{Choices, MOVES}, engine::state::{MoveChoice as Actio
     mcts::perform_mcts, state::{LastUsedMove, Pokemon, PokemonIndex as Index, PokemonMoveIndex as Slot,
         PokemonStatus as Status, PokemonType as Element, Side, State}};
 use porygon::{Teams, agent::Agent, contract::Fnv1a, exchange::Exchange, shard::hex};
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, time::{Duration, Instant}};
 
 const SLOTS: [Slot;4] = [Slot::M0, Slot::M1, Slot::M2, Slot::M3];
 const PARTY: [Index;6] = [Index::P0,Index::P1,Index::P2,Index::P3,Index::P4,Index::P5];
@@ -115,19 +115,47 @@ fn conditions(side: &mut Side, public: &PublicSide) {
     c.aurora_veil = duration(C::AuroraVeil, 5);
     c.tailwind = duration(C::Tailwind, 4);
     let active = &public.slots[0];
+    c.protect = active.counters.protect_chain.min(6) as i8;
+    if let Some((_, mon)) = public.active(0) && mon.status == StatusKind::Toxic {
+        c.toxic_count = mon.status_turns.min(15) as i8;
+    }
+    if let Some(pair) = active.types.and_then(types) { side.get_active().types = pair; }
     [side.attack_boost, side.defense_boost, side.special_attack_boost, side.special_defense_boost,
         side.speed_boost, side.accuracy_boost, side.evasion_boost] = active.boosts;
-    if let Some(id) = active.last_move {
+    if let Some(id) = active.encore_move.or(active.last_move) {
         let name = norm(Format::gen9_ou().dex.move_(id).name);
         if let Some(&slot) = SLOTS.iter().find(|&i| side.get_active_immutable().moves[i].id.to_string() == name) {
             side.last_used_move = LastUsedMove::Move(slot);
+            if active.encore_move.is_some() {
+                side.volatile_statuses.insert(Vol::ENCORE);
+                side.volatile_status_durations.encore = active.counters.encore_turns.min(2) as i8;
+            }
         }
     }
+    side.volatile_status_durations.taunt = active.counters.taunt_turns.min(2) as i8;
+    side.volatile_status_durations.confusion = active.counters.confusion_checks.min(4) as i8;
     for (bit, effect) in [(V::SUBSTITUTE, Vol::SUBSTITUTE), (V::LEECH_SEED, Vol::LEECHSEED),
+        (V::MUST_RECHARGE, Vol::MUSTRECHARGE),
         (V::CONFUSION, Vol::CONFUSION), (V::TAUNT, Vol::TAUNT)] {
         if active.volatiles.0 & bit != 0 { side.volatile_statuses.insert(effect); }
     }
     if active.volatiles.0 & V::SUBSTITUTE != 0 { side.substitute_health = side.get_active_immutable().maxhp/4; }
+}
+
+fn restrict_replies(foe: &mut Side, public: &PublicSide) {
+    use poke_engine::engine::items::Items;
+    let active = &public.slots[0];
+    let mon = foe.get_active();
+    let choice = matches!(mon.item, Items::CHOICESCARF | Items::CHOICESPECS | Items::CHOICEBAND);
+    let dex = Format::gen9_ou().dex;
+    let locked = active.choice_move.filter(|_| choice).map(|id| norm(dex.move_(id).name));
+    let disabled = active.disabled_move.map(|id| norm(dex.move_(id).name));
+    if locked.is_none() && disabled.is_none() { return; }
+    for slot in &SLOTS {
+        let m = &mut mon.moves[slot];
+        let name = m.id.to_string();
+        m.disabled |= locked.as_ref().is_some_and(|id| *id != name) || disabled.as_ref() == Some(&name);
+    }
 }
 
 struct Projection {
@@ -193,6 +221,7 @@ impl Projection {
             foe.active_index = PARTY[view.foe_side().active(0)?.0 as usize];
             conditions(own, view.my_side());
             conditions(foe, view.foe_side());
+            restrict_replies(foe, view.foe_side());
             let field = &view.public.field;
             if let Some(weather) = field.weather {
                 state.weather.weather_type = format!("{weather:?}").parse().ok()?;
@@ -236,12 +265,16 @@ impl Projection {
             return None;
         }
         let mut scores: Vec<(Action, f64)> = Vec::new();
-        for _ in 0..3 {
+        let start = Instant::now();
+        let mut samples = 0;
+        for _ in 0..5 {
+            if samples > 0 && start.elapsed() >= Duration::from_millis(60) { break; }
             let mut state = self.sample(v, legal, rng)?;
             let (mut ours, theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a, legal).is_some());
             if ours.is_empty() || theirs.is_empty() { return None; }
-            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, 7000);
+            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, 4000);
+            samples += 1;
             for node in result.s1 {
                 let weight = f64::from(node.visits)/f64::from(result.iteration_count.max(1));
                 if let Some(entry) = scores.iter_mut().find(|x| x.0 == node.move_choice) {
@@ -250,6 +283,7 @@ impl Projection {
             }
         }
         let best = scores.iter().max_by(|a,b| a.1.total_cmp(&b.1))?;
+        eprintln!("samples {samples}");
         map(best.0, legal)
     }
 }

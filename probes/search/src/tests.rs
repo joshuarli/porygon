@@ -45,3 +45,24 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
         assert_eq!(observe(false), observe(true));
     }
 }
+
+#[test]
+fn choice_lock_only_applies_to_choice_items_and_disable_is_independent() {
+    use poke_engine::engine::items::Items;
+    let dex = Format::gen9_ou().dex;
+    let mut foe = Side::default();
+    let mut public = PublicSide::default();
+    let active = foe.get_active();
+    active.moves.m0.id = Choices::SURF;
+    active.moves.m1.id = Choices::ICEBEAM;
+    public.slots[0].choice_move = Some(dex.move_by_name("Surf").unwrap());
+    restrict_replies(&mut foe, &public);
+    assert!(!foe.get_active().moves.m1.disabled);
+    foe.get_active().item = Items::CHOICESCARF;
+    restrict_replies(&mut foe, &public);
+    assert!(foe.get_active().moves.m1.disabled);
+    assert!(!foe.get_active().moves.m0.disabled);
+    public.slots[0].disabled_move = public.slots[0].choice_move;
+    restrict_replies(&mut foe, &public);
+    assert!(foe.get_active().moves.m0.disabled);
+}
