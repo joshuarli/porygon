@@ -73,7 +73,7 @@ fn generation<const N: usize, A: Agent>(
     Ok((std::array::from_fn(|i| ranked[..6].iter().map(|r| r.1[i]).sum::<f64>() / 6.), ranked[0].0))
 }
 
-fn tune(path: &str, epochs: usize, stream: u64) -> Result<(), String> {
+fn tune(path: &str, epochs: usize, stream: u64, mixed: bool) -> Result<(), String> {
     use porygon::{student::Student, contract::Fnv1a};
     if !(1..=64).contains(&epochs) { return Err("expected 1..64 epochs".into()); }
     let initial = Student::decode(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)?;
@@ -82,7 +82,8 @@ fn tune(path: &str, epochs: usize, stream: u64) -> Result<(), String> {
     if !(1..=3).contains(&stream) { return Err("expected stream 1..3".into()); }
     let offset = 32768 * (stream - 1);
     let mut rng = BattleRng::new(Seed::fast(82411 + offset));
-    let start = 134_348_800 + offset;
+    let start = if mixed { 173_670_400 } else { 134_348_800 } + offset;
+    let uniform = mixed.then(Teams::gen9ou_uniform).transpose()?;
     let mut next = start;
     let mut center = initial.head();
     let mut provenance = Fnv1a::new();
@@ -91,9 +92,11 @@ fn tune(path: &str, epochs: usize, stream: u64) -> Result<(), String> {
     provenance.write(historical.name().as_bytes());
     provenance.write(&stream.to_be_bytes());
     for epoch in 1..=epochs {
-        let games = batch(&source, &mut next, PAIRS, start)?;
+        let source = uniform.as_ref().filter(|_| epoch % 2 == 0).unwrap_or(&source);
+        let games = batch(source, &mut next, PAIRS, start)?;
         for (seed, _) in &games {
-            provenance.write(&porygon::Manifest::gen9ou("pikapro-teams:sets", "tune").hash());
+            let label = if mixed && epoch % 2 == 0 { "pikapro-teams:uniform" } else { "pikapro-teams:sets" };
+            provenance.write(&porygon::Manifest::gen9ou(label, "tune").hash());
             provenance.write(&seed.to_be_bytes());
         }
         let build = |weights| Student::decode(&initial.tuned(weights, provenance.digest())?);
@@ -135,6 +138,7 @@ fn main() -> Result<(), String> {
     if args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
         println!("evolve                         Train the original 64 epochs
 evolve tune MODEL EPOCHS [STREAM]  Optimize the student head for 1..64 epochs.
+evolve mixed MODEL EPOCHS [STREAM] Alternate sets and uniform generators, 1..64 epochs.
                                   Use stream 1 (default), 2 or 3. Print the model to stdout.
 evolve replica INDEX DIRECTORY Resume or start independent stream 1, 2 or 3
 evolve league INDEX DIRECTORY  Continue epoch 64 against historical and current opponents
@@ -143,13 +147,13 @@ Example: evolve replica 1 replica-1 > models
 Each successful run prints all completed model lines, including resumed epochs.");
         return Ok(());
     }
-    if let [mode, path, count, rest @ ..] = args.as_slice() && mode == "tune" {
+    if let [mode, path, count, rest @ ..] = args.as_slice() && matches!(mode.as_str(), "tune" | "mixed") {
         let stream = match rest {
             [] => 1,
             [index] => index.parse().map_err(|_| "invalid stream")?,
             _ => return Err("expected tune MODEL EPOCHS [STREAM]".into()),
         };
-        return tune(path, count.parse().map_err(|_| "invalid epoch count")?, stream);
+        return tune(path, count.parse().map_err(|_| "invalid epoch count")?, stream, mode == "mixed");
     }
     let track = if args.first().is_some_and(|s| s == "league") { Track::League } else { Track::Replica };
     if !args.is_empty() && args[0] != "replica" && track != Track::League {

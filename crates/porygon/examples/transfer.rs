@@ -178,15 +178,21 @@ fn replicas(dir: &Path) -> Result<(), String> {
 #[path = "arena/simple.rs"]
 mod simple;
 
-fn student_transfer(path: &Path) -> Result<(), String> {
+fn student_transfer(path: &Path, mixed: bool) -> Result<(), String> {
     use porygon::{agent::Agent, student::Student, policy::Policy, Runner, play_verified};
     let student = Student::decode(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)?;
     let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
     if fields.next() != Some(FINAL) { return Err("wrong checkpoint".into()); }
     let weights = fields.map(str::parse::<f64>).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     let control = Policy::new(weights.try_into().map_err(|_| "wrong epoch width")?);
-    if student.name() != "student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62"
-        || control.name() != FINAL { return Err("student qualification identity mismatch".into()); }
+    let expected = if mixed {
+        "student-5d81563f21ae6cdddb3f55640674da88a31f23fe8cbbd17ff8448266453b130e"
+    } else {
+        "student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62"
+    };
+    if student.name() != expected || control.name() != FINAL {
+        return Err("student qualification identity mismatch".into());
+    }
     let sets = Teams::gen9ou_sets()?;
     let uniform = Teams::gen9ou_uniform()?;
     let roster = |t: &Team| {
@@ -206,6 +212,19 @@ fn student_transfer(path: &Path) -> Result<(), String> {
             for team in pair(&sets, seed)? { seen.insert(roster(&team)); }
         }
     }
+    if mixed {
+        for source in [&sets, &uniform] {
+            for seed in 173670400..173672309 {
+                for team in pair(source, seed)? { seen.insert(roster(&team)); }
+            }
+        }
+        for (i, source) in [&sets, &sets, &uniform, &uniform].into_iter().enumerate() {
+            let first = 170393600 + i as u64 * 32768;
+            for seed in first..first+4096 {
+                for team in pair(source, seed)? { seen.insert(roster(&team)); }
+            }
+        }
+    }
     let duel = porygon::Search::default();
     let simple = simple::Simple;
     let mut passed = true;
@@ -213,7 +232,7 @@ fn student_transfer(path: &Path) -> Result<(), String> {
         ("sets/simple", &sets, &simple as &dyn Agent), ("sets/duel", &sets, &duel),
         ("uniform/simple", &uniform, &simple), ("uniform/duel", &uniform, &duel),
     ].into_iter().enumerate() {
-        let first = 170393600 + i as u64 * 32768;
+        let first = (if mixed { 176947200 } else { 170393600 }) + i as u64 * 32768;
         let mut results = [Vec::new(), Vec::new()];
         for seed in first..first+4096 {
             let teams = pair(source, seed)?;
@@ -241,7 +260,9 @@ fn student_transfer(path: &Path) -> Result<(), String> {
 
 fn main() -> Result<(), String> {
     if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice()
-        && mode == "student" { return student_transfer(Path::new(model)); }
+        && (mode == "student" || mode == "mixed") {
+        return student_transfer(Path::new(model), mode == "mixed");
+    }
     let root = std::env::args_os().nth(1).ok_or("expected transfer directory")?;
     let dir = Path::new(&root);
     let replication = match std::env::args().nth(2).as_deref() {

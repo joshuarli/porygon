@@ -28,3 +28,16 @@ a positive lower bound on each of the four schedules using the existing
 one-sided [transfer mixture](transfer.md) with threshold 80. Report every
 endpoint. This tests native transfer only. It cannot qualify the student
 against Foul Play or replace the independent benchmark gate.
+
+## Mixed training replication
+
+The frozen first test failed both uniform endpoints. Keep those results.
+Alternate the two generators during the same 32-epoch schedule starting
+at 173670400. Use the first stream only, SHA-256
+`d34dbafd75d5103ecf497efa0dfca6b1116371674c9bb5278e711a612cbd4389`.
+Train from the same teacher checkpoint. Before inspecting results, move
+all four fixed schedules forward by 6553600 to start at 176947200.
+Require the same positive simultaneous lower bounds. Include the original
+tests and both generators over the entire mixed training range when
+checking for repeated rosters. Report separately as adaptation. Team draws
+also change, so this comparison cannot isolate the effect of the mixture.
