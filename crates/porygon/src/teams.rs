@@ -25,6 +25,9 @@ pub fn validate_team(source: &str) -> Result<pikapro::Team, String> {
     Ok(checked.team)
 }
 
+/// Legacy replay mapping. Seeds related by this mask exchange the same two teams.
+pub const OPPONENT_MASK: u64 = 0x5eed;
+
 pub struct Teams {
     generator: TeamGenerator,
 }

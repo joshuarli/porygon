@@ -71,7 +71,7 @@ fn cmd_play(seed: &str, mode: &str, policy: &str, dir: &str) -> Result<(), Strin
     let agent = agent_by_name(policy)?;
     let manifest = Manifest::gen9ou(format!("pikapro-teams:{mode}"), policy_identity(policy, agent.as_ref()));
     let t1 = source.generate(stream_seed(match_seed, Stream::Teams))?;
-    let t2 = source.generate(stream_seed(match_seed ^ 0x5eed, Stream::Teams))?;
+    let t2 = source.generate(stream_seed(match_seed ^ porygon::teams::OPPONENT_MASK, Stream::Teams))?;
     let runner = Runner::new([agent.as_ref(), agent.as_ref()]);
     let record = play_verified(&runner, [t1, t2], match_seed)?;
     let shard = Shard::new(&manifest, match_seed, false, record.outcome, record.turns, record.decisions);
@@ -111,7 +111,7 @@ fn cmd_batch(first_seed: &str, count: &str, workers: &str, policy: &str, dir: &s
         while offset < count {
             ensure_block(dir, &manifest, first + offset, BLOCK.min(count - offset), |seed| {
                 let t1 = source.generate(stream_seed(seed, Stream::Teams))?;
-                let t2 = source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?;
+                let t2 = source.generate(stream_seed(seed ^ porygon::teams::OPPONENT_MASK, Stream::Teams))?;
                 let record = play_verified(&runner, [t1, t2], seed).map_err(|e| format!("seed {seed}: {e}"))?;
                 Ok(Shard::new(&manifest, seed, false, record.outcome, record.turns, record.decisions))
             })?;
@@ -152,10 +152,14 @@ impl Evaluation {
         Ok(())
     }
 
-    fn score_interval(&self) -> (f64, f64, f64) {
+    fn score_interval(&self, first: u64) -> (f64, f64, f64) {
         let n = self.pairs as f64;
+        let repeated = (0..self.pairs).filter(|i| {
+            let reverse = (first + i) ^ porygon::teams::OPPONENT_MASK;
+            reverse >= first && reverse - first < self.pairs
+        }).count();
         let score = (self.wins[0] as f64 + 0.5 * self.draws as f64) / (2.0 * n);
-        let radius = (40f64.ln() / (2.0 * n)).sqrt();
+        let radius = (40f64.ln() * (n + repeated as f64) / (2.0 * n * n)).sqrt();
         (score, (score - radius).max(0.0), (score + radius).min(1.0))
     }
 }
@@ -178,7 +182,7 @@ fn cmd_eval(a: &str, b: &str, first_seed: &str, count: &str, dir: &str) -> Resul
     for i in 0..count {
         let seed = first.checked_add(i).ok_or("seed overflow")?;
         let t1 = source.generate(stream_seed(seed, Stream::Teams))?;
-        let t2 = source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?;
+        let t2 = source.generate(stream_seed(seed ^ porygon::teams::OPPONENT_MASK, Stream::Teams))?;
         receipt.push_str(&seed.to_string());
         evaluation.pair([agent_a.as_ref(), agent_b.as_ref()], |agents| {
             let record = play_verified(&Runner::new(agents), [t1.clone(), t2.clone()], seed)?;
@@ -189,7 +193,7 @@ fn cmd_eval(a: &str, b: &str, first_seed: &str, count: &str, dir: &str) -> Resul
         receipt.push('\n');
     }
     let [wins_a, wins_b] = evaluation.wins;
-    let (mean, low, high) = evaluation.score_interval();
+    let (mean, low, high) = evaluation.score_interval(first);
     let dir = std::path::Path::new(dir);
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("eval-{identity}-{first}-{count}.tsv"));
@@ -236,7 +240,7 @@ fn cmd_verify(dir: &str, mode: &str) -> Result<(), String> {
         if sample {
             let seed = record.match_seed;
             let mut teams = [source.generate(stream_seed(seed, Stream::Teams))?,
-                source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?];
+                source.generate(stream_seed(seed ^ porygon::teams::OPPONENT_MASK, Stream::Teams))?];
             if record.swapped {
                 teams.swap(0, 1);
             }
@@ -271,9 +275,16 @@ fn symmetric_agents_cancel_seat_advantage() {
         eval.pair([7, 7], |_| Ok(Outcome::P2)).unwrap();
     }
     assert_eq!(eval.wins, [200, 200]);
-    let (mean, lo, hi) = eval.score_interval();
+    let (mean, lo, hi) = eval.score_interval(0);
     assert_eq!(mean, 0.5);
     assert!((lo - 0.404).abs() < 0.001 && (hi - 0.596).abs() < 0.001);
+}
+
+#[test]
+fn mirrored_seed_ranges_count_as_one_cluster_per_matchup() {
+    let eval = Evaluation { pairs: 32768, wins: [32768, 32768], draws: 0 };
+    let (_, lo, _) = eval.score_interval(0);
+    assert!((lo - (0.5 - (40f64.ln() / 32768.0).sqrt())).abs() < 1e-12);
 }
 
 #[test]
@@ -282,7 +293,7 @@ fn failed_pair_is_atomic_and_draws_split() {
     eval.pair([0, 1], |_| Ok(Outcome::Draw)).unwrap();
     assert!(eval.pair([0, 1], |[first, _]| Ok(if first == 0 { Outcome::P1 } else { Outcome::Aborted })).is_err());
     assert_eq!((eval.pairs, eval.draws, eval.wins), (1, 2, [0, 0]));
-    assert_eq!(eval.score_interval(), (0.5, 0.0, 1.0));
+    assert_eq!(eval.score_interval(0), (0.5, 0.0, 1.0));
 }
 
 fn main() -> ExitCode {

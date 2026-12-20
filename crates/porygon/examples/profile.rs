@@ -10,27 +10,29 @@ fn main() -> Result<(), String> {
     let source = Teams::gen9ou_sets()?;
     let teams = |seed| -> Result<_, String> {
         Ok([source.generate(stream_seed(seed, Stream::Teams))?,
-            source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?])
+            source.generate(stream_seed(seed ^ porygon::teams::OPPONENT_MASK, Stream::Teams))?])
     };
-    let mut training = HashSet::new();
     let roster = |team: &pikapro::Team| {
         let mut ids: Vec<_> = team.sets.iter().map(|s| s.species).collect();
         ids.sort();
         ids
     };
-    for seed in 10000..11000 {
-        for team in teams(seed)? {
-            training.insert(roster(&team));
-        }
-    }
-    for seed in 4000000..4002000 {
-        for team in teams(seed)? {
-            if training.contains(&roster(&team)) {
-                return Err(format!("overlapping species roster at {seed}"));
+    for (train, test) in [(10000..11000, 4000000..4002000), (1000000..1100000, 6000000..6002000)] {
+        let mut training = HashSet::new();
+        for seed in train {
+            for team in teams(seed)? {
+                training.insert(roster(&team));
             }
         }
+        for seed in test {
+            for team in teams(seed)? {
+                if training.contains(&roster(&team)) {
+                    return Err(format!("overlapping species roster at {seed}"));
+                }
+            }
+        }
+        println!("{} training rosters, no overlap with 4000 evaluation rosters", training.len());
     }
-    println!("{} training rosters, no overlap with 4000 evaluation rosters", training.len());
 
     let dir = std::env::temp_dir().join(format!("profile-{}", std::process::id()));
     std::fs::create_dir(&dir).map_err(|e| e.to_string())?;

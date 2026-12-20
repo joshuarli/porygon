@@ -177,7 +177,7 @@ struct Example {
 fn replay(source: &Teams, record: &Shard, totals: &mut Evidence) -> Result<Vec<Example>, String> {
     let seed = record.match_seed;
     let mut teams = [source.generate(stream_seed(seed, Stream::Teams))?,
-        source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?];
+        source.generate(stream_seed(seed ^ crate::teams::OPPONENT_MASK, Stream::Teams))?];
     if record.swapped {
         teams.swap(0, 1);
     }
