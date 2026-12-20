@@ -3,6 +3,8 @@
 mod belief;
 #[path = "arena/tree.rs"]
 mod tree;
+#[path = "arena/value.rs"]
+mod value;
 
 use belief::{Prior, Strategy};
 use tree::Method;
@@ -77,12 +79,12 @@ enum Rival {
     Native(Box<dyn Agent>),
 }
 
-struct Challenger {
+struct Challenger<'a> {
     baseline: Box<dyn Agent>,
-    strategy: Option<(Prior, Method)>,
+    strategy: Option<(Prior, Method<'a>)>,
 }
 
-fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger, peer: &mut Rival,
+fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &mut Rival,
         manifest: &Manifest, dir: &Path, cap: u64) -> Result<Outcome> {
     let mut strategy = agent.strategy.as_ref().map(|(prior, method)|
         Strategy::new(teams[me.index()].clone(), prior, *method));
@@ -162,11 +164,19 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger, peer: &mut 
 
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if let [cmd, model, inputs @ ..] = args.as_slice() && cmd == "fit" {
+        return Ok(value::fit(inputs, Path::new(model))?);
+    }
     let [policy, prior, budget, ceiling, first, count, out] = args.as_slice() else {
-        return Err("arena random|heuristic|search|knowledge:FILE|guided|mixed|uct PRIOR|heuristic|search SAMPLE_MS CAP_MS_OR_0 FIRST PAIRS OUT".into());
+        return Err("arena fit MODEL DIR... | arena random|heuristic|search|knowledge:FILE|guided|mixed|uct|value:FILE PRIOR|heuristic|search SAMPLE_MS CAP_MS_OR_0 FIRST PAIRS OUT".into());
     };
     let cap = ceiling.parse::<u64>()?.checked_mul(1_000_000).ok_or("CPU cap overflow")?;
+    let learned = policy.strip_prefix("value:").map(|path| -> Result<_> {
+        let (net, id) = value::Net::decode(&std::fs::read(path)?)?;
+        Ok((net, format!("guided-value-{id}")))
+    }).transpose()?;
     let method = match policy.as_str() {
+        name if name.starts_with("value:") => learned.as_ref().map(|(net, _)| Method::Learned(net)),
         "guided" => Some(Method::Guided),
         "mixed" => Some(Method::Mixed),
         "uct" => Some(Method::Uct),
@@ -202,8 +212,13 @@ fn main() -> Result<()> {
     code.write(include_bytes!("arena.rs"));
     code.write(include_bytes!("arena/belief.rs"));
     code.write(include_bytes!("arena/tree.rs"));
+    code.write(include_bytes!("arena/value.rs"));
     let rival_id = format!("{opponent}-{cap}ns-{}", hex(&code.digest()));
-    let a = if method.is_some() { policy.as_str() } else { agent.baseline.name() };
+    let a = match &learned {
+        Some((_, name)) => name.as_str(),
+        None if method.is_some() => policy.as_str(),
+        None => agent.baseline.name(),
+    };
     let manifest = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{rival_id}"));
     let id = hex(&manifest.hash());
     let mut receipt = format!("experimental-pairs-1\t{id}\t{a}\t{rival_id}\nseed\tA_as_p1\tA_as_p2\n");

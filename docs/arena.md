@@ -136,3 +136,45 @@ when the active slot is reviving and a switch is forced. Each such action
 is logged. This rule belongs to the adapter, outside upstream MCTS.
 Ordinary switches still use Foul Play. Missing targets abort the run.
 Run `python3 tools/test_foul_play_match.py` in the isolated environment.
+
+## Sparse position model
+
+The arena can replace the nonterminal score in guided rollouts. It fits
+terminal win probability once per post-preview request, from the public
+tracker alone. Signed features describe active and bench HP, types and
+status, boosts, Tera availability and side conditions. Sixteen clipped
+hidden units with no bias make the logit antisymmetric under seat reversal.
+This tests sparse accumulation in the style of NNUE. It recomputes the
+sum at each leaf. It has no incremental cache. Choices are evaluated by
+their simulated continuations. The network has no direct action input.
+
+Use the model and solver directories from the earlier experiments.
+The league adds all 1,536 solver vs heuristic games in the order shown.
+Training streams a single ordered pass, with learning rate .002. Each
+model binds the runtime, feature code, weights and ordered input records.
+All training records must pass terminal replay. Model size is 6,304 bytes.
+
+```sh
+porygon batch 23000000 3000 2 random train
+porygon batch 24000000 3000 2 heuristic train
+porygon batch 25000000 3000 2 knowledge:calibrated train
+porygon batch 26000000 3000 2 search train
+target/release/examples/arena fit base train
+target/release/examples/arena fit league train native-guided native-mixed native-uct
+target/release/examples/arena value:base heuristic 1 250 27000000 256 heuristic-base
+target/release/examples/arena value:base search 1 250 28000000 256 search-base
+```
+
+Repeat each comparison with guided and value:league. Use compare with the
+model receipt first and the guided receipt second. Each matchup used 256
+pairs, separate from training and prior schedules.
+
+| Leaf | Training positions | vs heuristic | Difference, paired 95% | vs duel | Difference, paired 95% |
+|---|---:|---:|---:|---:|---:|
+| Hand-scored | 0 | 398/512 | reference | 405/512 | reference |
+| Base | 418886 | 400/512 | +.004 [−.166,+.174] | 394/512 | −.021 [−.191,+.148] |
+| League | 460016 | 388/512 | −.020 [−.189,+.150] | 400/512 | −.010 [−.180,+.160] |
+
+Neither checkpoint earned promotion. The comparison changes only the
+leaf estimator. The added experience also changes training order and
+the number of updates. These results cannot isolate population diversity.

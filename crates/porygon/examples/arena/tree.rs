@@ -5,7 +5,7 @@ use porygon::{agent::Agent, agents::Heuristic};
 use super::belief::Particle;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Method { Guided, Mixed, Uct }
+pub enum Method<'a> { Guided, Mixed, Uct, Learned(&'a super::value::Net) }
 
 fn policy(p: &Particle, side: SideId, rng: &mut BattleRng) -> Option<Choice> {
     let legal = p.battle.legal_actions(side);
@@ -42,12 +42,15 @@ fn step(p: &mut Particle, me: SideId, a: Option<Choice>, b: Option<Choice>) -> O
     Some(())
 }
 
-fn rollout(mut p: Particle, me: SideId, rng: &mut BattleRng, depth: usize) -> Option<f64> {
+fn rollout(mut p: Particle, me: SideId, rng: &mut BattleRng, depth: usize, method: Method<'_>) -> Option<f64> {
     for _ in depth..6 {
         if p.battle.is_over() { break; }
         let a = policy(&p, me, rng);
         let b = policy(&p, me.foe(), rng);
         step(&mut p, me, a, b)?;
+    }
+    if !p.battle.is_over() && let Method::Learned(net) = method {
+        return Some(net.score(&p.public, me));
     }
     Some(value(&p, me))
 }
@@ -131,7 +134,7 @@ impl Node {
         let score = match self.children.entry((i, j)) {
             std::collections::btree_map::Entry::Vacant(e) => {
                 e.insert(Node::default());
-                rollout(p, me, rng, depth + 1)?
+                rollout(p, me, rng, depth + 1, Method::Uct)?
             }
             std::collections::btree_map::Entry::Occupied(e) => e.into_mut().visit(p, me, rng, depth + 1)?,
         };
@@ -142,7 +145,7 @@ impl Node {
 }
 
 pub fn select(particles: &[Particle], me: SideId, shown: &LegalActions, baseline: Choice,
-              method: Method, rng: &mut BattleRng, simulations: &mut usize) -> Option<Choice> {
+              method: Method<'_>, rng: &mut BattleRng, simulations: &mut usize) -> Option<Choice> {
     let actions = shown.joint();
     if particles.is_empty() || actions.len() < 2 { return None; }
     let mut total = vec![0.0; actions.len()];
@@ -162,15 +165,15 @@ pub fn select(particles: &[Particle], me: SideId, shown: &LegalActions, baseline
                     total[i] += f64::from(*visits) / budget as f64;
                 }
             }
-            Method::Mixed | Method::Guided => {
+            Method::Mixed | Method::Guided | Method::Learned(_) => {
                 let mut matrix = vec![vec![0.0; replies.len()]; actions.len()];
                 for j in 0..replies.len() {
-                    let reply = if method == Method::Guided { policy(p, me.foe(), rng) } else { replies[j] };
+                    let reply = if method == Method::Mixed { replies[j] } else { policy(p, me.foe(), rng) };
                     let common = p.fork(rng);
                     for (i, &action) in actions.iter().enumerate() {
                         let mut child = Particle { battle: common.battle.clone(), public: common.public };
                         step(&mut child, me, Some(action), reply)?;
-                        matrix[i][j] = rollout(child, me, rng, 1)?;
+                        matrix[i][j] = rollout(child, me, rng, 1, method)?;
                         *simulations += 1;
                     }
                 }

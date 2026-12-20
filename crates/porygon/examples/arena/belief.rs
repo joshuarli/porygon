@@ -160,14 +160,14 @@ pub struct Counts {
 pub struct Strategy<'a> {
     own: Team,
     prior: &'a Prior,
-    method: Method,
+    method: Method<'a>,
     frames: Vec<Frame>,
     particles: Vec<Particle>,
     pub counts: Counts,
 }
 
 impl<'a> Strategy<'a> {
-    pub fn new(own: Team, prior: &'a Prior, method: Method) -> Self {
+    pub fn new(own: Team, prior: &'a Prior, method: Method<'a>) -> Self {
         Self { own, prior, method, frames: Vec::new(), particles: Vec::new(), counts: Counts::default() }
     }
 
