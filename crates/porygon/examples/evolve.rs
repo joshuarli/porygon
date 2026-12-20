@@ -100,7 +100,9 @@ fn train(replica: Option<(u64, std::path::PathBuf)>, epochs: usize, pairs: usize
             let path = directory.join(format!("epoch-{epoch:02}.txt"));
             if !path.exists() { break; }
             let data = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-            let mut fields = data.split_whitespace();
+            let (payload, digest) = data.trim_end().rsplit_once(' ').ok_or("missing checkpoint digest")?;
+            if checksum(payload) != digest { return Err("checkpoint checksum mismatch".into()); }
+            let mut fields = payload.split_whitespace();
             let expected = format!("porygon-evolve-v1 {provenance} {index} {epoch} {pairs}");
             let header = (0..5).map(|_| fields.next().unwrap_or("")).collect::<Vec<_>>().join(" ");
             if header != expected { return Err("checkpoint provenance mismatch".into()); }
@@ -112,6 +114,7 @@ fn train(replica: Option<(u64, std::path::PathBuf)>, epochs: usize, pairs: usize
             }
             if fields.next().is_some() { return Err("extra checkpoint data".into()); }
             completed = epoch;
+            emit(center);
         }
         if ((completed + 2)..=EPOCHS).any(|epoch| directory.join(format!("epoch-{epoch:02}.txt")).exists()) {
             return Err("checkpoint gap".into());
@@ -158,7 +161,9 @@ fn train(replica: Option<(u64, std::path::PathBuf)>, epochs: usize, pairs: usize
                 }
             }).ok_or("temporary checkpoint namespace exhausted")??;
             let result = (|| -> Result<(), String> {
-                writeln!(file, "porygon-evolve-v1 {provenance} {index} {epoch} {pairs} {next} {}", center.map(|x| x.to_string()).join(" ")).map_err(|e| e.to_string())?;
+                let payload = format!("porygon-evolve-v1 {provenance} {index} {epoch} {pairs} {next} {}",
+                    center.map(|x| x.to_string()).join(" "));
+                writeln!(file, "{payload} {}", checksum(&payload)).map_err(|e| e.to_string())?;
                 file.sync_all().map_err(|e| e.to_string())?;
                 std::fs::hard_link(&temporary, &path).map_err(|e| e.to_string())?;
                 Ok(())
@@ -183,6 +188,12 @@ fn zero_weights_preserve_both_seats_and_tapes() {
     assert_eq!(fitness(&zero, &Heuristic, &games).unwrap(), 2 * games.len());
 }
 
+fn checksum(payload: &str) -> String {
+    let mut hash = porygon::contract::Fnv1a::new();
+    hash.write(payload.as_bytes());
+    porygon::shard::hex(&hash.digest())
+}
+
 fn executable_fingerprint() -> Result<u64, String> {
     use std::hash::{Hash, Hasher};
     let bytes = std::fs::read(std::env::current_exe().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -193,7 +204,8 @@ fn executable_fingerprint() -> Result<u64, String> {
 
 #[test]
 fn interrupted_replica_matches_fresh_training() {
-    let root = std::path::PathBuf::from(format!(".work/tmp/evolve-test-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("evolve-test-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
     let resumed = root.join("resumed");
     let fresh = root.join("fresh");
     train(Some((1, resumed.clone())), 1, 1).unwrap();
@@ -204,5 +216,9 @@ fn interrupted_replica_matches_fresh_training() {
         assert_eq!(std::fs::read(resumed.join(&name)).unwrap(), std::fs::read(fresh.join(&name)).unwrap());
     }
     assert!(train(Some((2, resumed)), 2, 1).is_err());
+    let checkpoint = fresh.join("epoch-02.txt");
+    let data = std::fs::read_to_string(&checkpoint).unwrap();
+    std::fs::write(checkpoint, data.replacen(" 0.", " 1.", 1)).unwrap();
+    assert!(train(Some((1, fresh)), 2, 1).is_err());
     std::fs::remove_dir_all(root).unwrap();
 }
