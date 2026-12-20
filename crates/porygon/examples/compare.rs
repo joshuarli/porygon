@@ -1,6 +1,8 @@
 //! Matched score differences against a common opponent, one cluster per seed.
 
-fn scores(text: &str) -> Result<(&str, Vec<(u64, f64)>), String> {
+type SeedScores = Vec<(u64, f64)>;
+
+fn scores(text: &str) -> Result<(&str, SeedScores), String> {
     let mut lines = text.lines();
     let fields: Vec<_> = lines.next().ok_or("missing header")?.split('\t').collect();
     let ["experimental-pairs-1", _, _, opponent] = fields.as_slice() else {

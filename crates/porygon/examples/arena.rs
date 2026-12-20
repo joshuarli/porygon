@@ -80,12 +80,14 @@ enum Rival {
 }
 
 struct Challenger<'a> {
+    cap: u64,
     baseline: Box<dyn Agent>,
     strategy: Option<(Prior, Method<'a>)>,
 }
 
 fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &mut Rival,
-        manifest: &Manifest, dir: &Path, cap: u64) -> Result<Outcome> {
+        manifest: &Manifest, dir: &Path) -> Result<Outcome> {
+    let cap = agent.cap;
     let mut strategy = agent.strategy.as_ref().map(|(prior, method)|
         Strategy::new(teams[me.index()].clone(), prior, *method));
     let mut rival_rng = rng_for(seed, if me == SideId::P1 { Stream::AgentP2 } else { Stream::AgentP1 });
@@ -162,13 +164,44 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
     Err("request cap".into())
 }
 
+const USAGE: &str = "arena fit MODEL DIR...
+arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
+
+POLICY is random, heuristic, search, knowledge:FILE, guided, mixed, uct or value:FILE.
+OPPONENT is heuristic, search or a Foul Play prior directory.
+Use 1..1000 ms per Foul Play sample (ignored for native opponents).
+A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
+Use a fresh OUT. Only a complete run publishes pairs.tsv.
+Interrupts stop the run. Keep incomplete tapes separate and repeat in a fresh directory.";
+
+fn publish_model(inputs: &[String], destination: &Path) -> Result<()> {
+    let mut name = destination.as_os_str().to_owned();
+    name.push(format!(".{}.training", std::process::id()));
+    let dir = Path::new(&name);
+    std::fs::create_dir(dir)?;
+    let temp = dir.join("model");
+    let result = value::fit(inputs, &temp).map_err(Into::into).and_then(|()| -> Result<()> {
+        std::fs::hard_link(&temp, destination)?;
+        Ok(())
+    });
+    if let Err(e) = std::fs::remove_file(&temp) && e.kind() != std::io::ErrorKind::NotFound {
+        return Err(e.into());
+    }
+    std::fs::remove_dir(dir)?;
+    result
+}
+
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if let [cmd, model, inputs @ ..] = args.as_slice() && cmd == "fit" {
-        return Ok(value::fit(inputs, Path::new(model))?);
+    if args == ["--help"] {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    if let [cmd, model, inputs @ ..] = args.as_slice() && cmd == "fit" && !inputs.is_empty() {
+        return publish_model(inputs, Path::new(model));
     }
     let [policy, prior, budget, ceiling, first, count, out] = args.as_slice() else {
-        return Err("arena fit MODEL DIR... | arena random|heuristic|search|knowledge:FILE|guided|mixed|uct|value:FILE PRIOR|heuristic|search SAMPLE_MS CAP_MS_OR_0 FIRST PAIRS OUT".into());
+        return Err(USAGE.into());
     };
     let cap = ceiling.parse::<u64>()?.checked_mul(1_000_000).ok_or("CPU cap overflow")?;
     let learned = policy.strip_prefix("value:").map(|path| -> Result<_> {
@@ -198,7 +231,7 @@ fn main() -> Result<()> {
     let dir = Path::new(out);
     let source = Teams::gen9ou_sets()?;
     let strategy = method.map(|m| Prior::generate(&source).map(|pool| (pool, m))).transpose()?;
-    let agent = Challenger { baseline, strategy };
+    let agent = Challenger { baseline, strategy, cap };
     let (mut peer, opponent) = match prior.as_str() {
         "heuristic" => (Rival::Native(Box::new(Heuristic)), Heuristic.name().to_owned()),
         "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
@@ -228,7 +261,8 @@ fn main() -> Result<()> {
         receipt.push_str(&seed.to_string());
         for me in SideId::BOTH {
             let seats = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{rival_id}/{me:?}"));
-            let score = game(teams.clone(), seed, me, &agent, &mut peer, &seats, dir, cap)?;
+            let score = game(teams.clone(), seed, me, &agent, &mut peer, &seats, dir)
+                .map_err(|error| format!("seed {seed}, challenger {me:?}: {error}"))?;
             receipt.push('\t');
             receipt.push_str(score.as_str());
         }
