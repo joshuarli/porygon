@@ -175,8 +175,22 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
                     _ => (agent.baseline.as_ref(), &mut rng),
                 };
                 let start = Instant::now();
-                let c = policy.decide(&PlayerView::new(side, &tracker, &own), &shown, random)
-                    .ok_or("no native choice")?;
+                let mut updated = own;
+                let c = loop {
+                    let offered = pikapro::legal::shown_actions(&battle, side, &updated.revealed());
+                    let choice = policy.decide(&PlayerView::new(side, &tracker, &updated), &offered, random)
+                        .ok_or("no native choice")?;
+                    if !offered.is_legal(&choice) { return Err("invalid native choice".into()); }
+                    if battle.legal_actions(side).is_legal(&choice) { break choice; }
+                    let pikapro::Choice::Actions(actions) = choice else { return Err("invalid preview".into()); };
+                    let refusal = match actions[0] {
+                        pikapro::SlotAction::Switch(_) => pikapro_view::Unavailable::Switch,
+                        pikapro::SlotAction::Move { index, .. } => pikapro_view::Unavailable::Move { index },
+                        pikapro::SlotAction::Pass => return Err("invalid pass".into()),
+                    };
+                    if !updated.reject(&battle, 0, refusal) { return Err("no new restriction".into()); }
+                    eprintln!("retry {seed} {side:?} request {request} {choice:?}");
+                };
                 let cost = start.elapsed();
                 if cap != 0 && cost.as_nanos() > cap as u128 { return Err("native exceeded cap".into()); }
                 if side == me { elapsed += cost; } else { cpu += cost.as_nanos() as u64; }
