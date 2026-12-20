@@ -73,7 +73,7 @@ struct Frame {
     accepted_seed: Option<std::cell::Cell<Option<Seed>>>,
 }
 
-pub(super) struct Particle {
+pub(crate) struct Particle {
     pub battle: Battle,
     pub public: PublicTracker,
 }
@@ -266,8 +266,8 @@ impl<'a> Strategy<'a> {
         last.played
     }
 
-    pub fn step(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
-                rng: &mut BattleRng) -> Option<Choice> {
+    pub fn condition(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
+                     rng: &mut BattleRng) -> Option<Choice> {
         let frame = Frame { lines, overlay: *view.own, played: None,
             accepted_seed: matches!(self.method, Method::Reuse | Method::Seeds | Method::Strata | Method::Opponent(_) | Method::Hybrid(_)).then(Default::default) };
         if let Some(last) = self.frames.last() {
@@ -297,7 +297,6 @@ impl<'a> Strategy<'a> {
         self.frames.push(frame);
         if view.own.request == OwnRequest::Wait { return None; }
         let baseline = Heuristic.decide(view, shown, rng)?;
-        let mut choice = baseline;
         if !matches!(view.own.request, OwnRequest::TeamPreview { .. }) {
             let actions = shown.joint();
             if actions.len() < 2 { self.counts.forced += 1; }
@@ -328,6 +327,21 @@ impl<'a> Strategy<'a> {
             }
             self.counts.retained += self.particles.len();
             if actions.len() >= 2 && self.particles.is_empty() { self.counts.no_particle += 1; }
+        }
+        Some(baseline)
+    }
+
+    pub fn record(&mut self, choice: Choice) -> Option<&[Particle]> {
+        self.frames.last_mut()?.played = Some(choice);
+        Some(&self.particles)
+    }
+
+    pub fn step(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
+                rng: &mut BattleRng) -> Option<Choice> {
+        let baseline = self.condition(view, lines, shown, rng)?;
+        let mut choice = baseline;
+        if !matches!(view.own.request, OwnRequest::TeamPreview { .. }) {
+            let actions = shown.joint();
             if let Some(c) = select(&self.particles, view, shown, baseline, self.method, rng,
                                     &mut self.counts.simulations) {
                 self.counts.searched += 1;
@@ -346,7 +360,7 @@ impl<'a> Strategy<'a> {
                 }
             }
         }
-        self.frames.last_mut()?.played = Some(choice);
+        self.record(choice)?;
         Some(choice)
     }
 }

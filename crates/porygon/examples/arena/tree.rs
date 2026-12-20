@@ -28,7 +28,7 @@ impl<'a> Method<'a> {
     }
 }
 
-fn policy(p: &Particle, side: SideId, rng: &mut BattleRng, agent: &dyn Agent) -> Option<Choice> {
+pub(crate) fn policy(p: &Particle, side: SideId, rng: &mut BattleRng, agent: &dyn Agent) -> Option<Choice> {
     if p.battle.request(side) == Request::Wait { return None; }
     let mut overlay = OwnOverlay::from_request(&p.battle.request_data(side));
     loop {

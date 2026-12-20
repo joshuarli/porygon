@@ -1,6 +1,7 @@
 //! Offline search on public evidence. Pikapro alone adjudicates matches.
 #[path = "../../../crates/porygon/examples/arena.rs"]
 mod arena;
+mod continuations;
 #[cfg(test)]
 mod tests;
 
@@ -204,6 +205,7 @@ fn systematic(size: usize, count: usize, offset: usize, draw: usize) -> usize {
 
 struct Projection {
     policy: Policy,
+    judge: Option<porygon::student::Student>,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
     fallback: Exchange,
     name: String,
@@ -233,7 +235,7 @@ impl Projection {
         id.write(include_bytes!("../Cargo.lock"));
         id.write(include_bytes!("../Cargo.toml"));
         id.write(fallback.name().as_bytes());
-        Ok(Self { policy, prior, fallback, name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
+        Ok(Self { policy, prior, fallback, judge: None, name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
     fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
@@ -331,7 +333,7 @@ fn close_alternative(best: f64, suggested: f64) -> bool {
 }
 
 impl Projection {
-    fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+    fn rank(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Vec<(Action, f64)>> {
         if matches!(legal.request(), Request::Move) && !matches!(v.own.active[0]?.moves, OwnMoves::Moves(_)) {
             return None;
         }
@@ -361,9 +363,25 @@ impl Projection {
                 } else { scores.push((node.move_choice, weight)); }
             }
         }
-        let best = scores.iter().max_by(|a,b| a.1.total_cmp(&b.1))?;
         eprintln!("samples {samples}");
+        Some(scores)
+    }
+
+    fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        let scores = self.rank(v, legal, rng)?;
+        let best = scores.iter().max_by(|a,b| a.1.total_cmp(&b.1))?;
         let leader = map(best.0, legal)?;
+        if let Some(judge) = &self.judge
+            && let Some(mask) = continuations::shortlist(&scores, legal)
+            && porygon::student::Example::new(v, &mask, leader).is_some()
+        {
+            let decision = judge.decide(v, &mask, &mut rng.clone());
+            if decision == Some(Choice::single(mask.slot(0)[1])) {
+                eprintln!("paired override");
+                return decision;
+            }
+            eprintln!("paired retain");
+        }
         if self.policy == Policy::Advice && matches!(legal.request(), Request::Move | Request::ForceSwitch { .. })
             && scores.iter().any(|&(a, score)| a != best.0 && close_alternative(best.1, score))
             && let Some(suggested) = self.fallback.decide(v, legal, &mut rng.clone())
@@ -405,11 +423,29 @@ impl Agent for Projection {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
-Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified or advice.
+Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, advice or paired:MODEL.
+porygon-search collect DIR... > rows
+porygon-search fit-pairs one|eight ROWS DIR... > model
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
+    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "fit-pairs")) {
+        return continuations::run(std::env::args().skip(1).collect());
+    }
     if std::env::args().skip(1).take(2).any(|s| s == "projection") {
+        if let Ok(mode) = std::env::var("PORYGON_SEARCH")
+            && let Some(path) = mode.strip_prefix("paired:")
+        {
+            let mut agent = Projection::new(Policy::Visits)?;
+            let judge = porygon::student::Student::decode(&std::fs::read_to_string(path)?)?;
+            let mut id = Fnv1a::new();
+            id.write(include_bytes!("continuations.rs"));
+            id.write(include_bytes!("../../../crates/porygon/examples/arena/pair.rs"));
+            id.write(judge.name().as_bytes());
+            agent.name.push_str(&format!("-paired-{}", hex(&id.digest())));
+            agent.judge = Some(judge);
+            return arena::run(Some(Box::new(agent)));
+        }
         let policy = match std::env::var("PORYGON_SEARCH").as_deref() {
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
             Ok("values") => Policy::Values,

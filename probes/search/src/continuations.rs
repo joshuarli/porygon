@@ -1,0 +1,255 @@
+use super::*;
+use arena::{arbiter::pair, belief::{Particle, Prior, Strategy}, tree::{Method, policy}};
+use pikapro::{Battle, BattleOptions, Seed, SideId};
+use pikapro_protocol::{Perspective, Renderer, parse_choice_for};
+use pikapro_view::{OwnOverlay, PublicTracker};
+use porygon::{Manifest, Outcome, Shard, contract::{Stream, match_id, rng_for, stream_seed},
+    engine::MAX_REQUESTS, student::{Example, Student}, teams::OPPONENT_MASK};
+use std::{fs, path::Path};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+pub fn shortlist(scores: &[(Action, f64)], legal: &LegalActions) -> Option<LegalActions> {
+    let best = scores.iter().max_by(|a,b| a.1.total_cmp(&b.1))?;
+    let next = scores.iter().filter(|x| x.0 != best.0).max_by(|a,b| a.1.total_cmp(&b.1))?;
+    if !close_alternative(best.1, next.1) { return None; }
+    pair::candidates(legal, map(best.0, legal)?, map(next.0, legal)?)
+}
+
+fn finish(mut p: Particle, me: SideId, first: Choice, reply: Option<Choice>,
+          mut rng: BattleRng, agent: &Student) -> Option<u8> {
+    if !p.advance(me, Some(first), reply) { return None; }
+    p.observe();
+    for _ in 0..MAX_REQUESTS {
+        if let Some(result) = p.battle.result() {
+            return Some(result.winner.map_or(1, |w| if w == me { 2 } else { 0 }));
+        }
+        let a = policy(&p, me, &mut rng, agent);
+        let b = policy(&p, me.foe(), &mut rng, agent);
+        if !p.advance(me, a, b) { return None; }
+        p.observe();
+    }
+    None
+}
+
+fn trials(particles: &[Particle], me: SideId, mask: &LegalActions, mut rng: BattleRng,
+          agent: &Student) -> Option<String> {
+    let mut results = String::new();
+    for _ in 0..8 {
+        let parent = rng.sample(particles);
+        let mut branch = rng.clone();
+        let first = parent.fork(&mut rng);
+        let second = parent.fork(&mut branch);
+        let reply = policy(&first, me.foe(), &mut rng, agent);
+        for (p, &action) in [first, second].into_iter().zip(mask.slot(0)) {
+            let score = finish(p, me, Choice::single(action), reply, rng.clone(), agent)?;
+            results.push(char::from(b'0' + score));
+        }
+    }
+    Some(results)
+}
+
+fn target(scores: &str, n: usize) -> Result<Vec<f64>> {
+    if scores.len() != 16 || !scores.bytes().all(|x| matches!(x,b'0'..=b'2')) {
+        return Err("expected eight paired terminal scores".into());
+    }
+    let delta = scores.as_bytes().as_chunks::<2>().0.iter().take(n)
+        .map(|p| f64::from(p[0]) - f64::from(p[1])).sum::<f64>();
+    let first = 0.5 + delta / (4. * n as f64);
+    Ok(vec![first, 1.-first])
+}
+
+struct Study {
+    visits: Projection,
+    prior: Prior,
+    agent: Student,
+    rows: HashMap<String, String>,
+    repeats: usize,
+    examples: Vec<Example>,
+    opportunities: usize,
+    supported: usize,
+    close: usize,
+}
+
+impl Study {
+    fn game(&mut self, source: &Teams, tape: &Shard, me: SideId) -> Result<()> {
+        let seed = tape.match_seed;
+        let teams = [seed, seed ^ OPPONENT_MASK].map(|key| source.generate(stream_seed(key, Stream::Teams)));
+        let [a,b] = teams;
+        let teams = [a?, b?];
+        let mut strategy = Strategy::new(teams[me.index()].clone(), &self.prior, Method::Reuse);
+        let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(stream_seed(seed, Stream::Battle))))?;
+        let renderer = Renderer::new(battle.format(), Perspective::Player(me));
+        let mut tracker = PublicTracker::for_format(battle.format());
+        let mut decisions = tape.decisions.iter();
+        let mut rng = rng_for(seed, if me == SideId::P1 { Stream::AgentP1 } else { Stream::AgentP2 });
+        for request in 1..=MAX_REQUESTS {
+            if battle.is_over() { break; }
+            let lines = renderer.log(battle.events());
+            for event in battle.drain_events() { tracker.apply(&event); }
+            let own = OwnOverlay::from_request(&battle.request_data(me));
+            let view = PlayerView::new(me, &tracker, &own);
+            let shown = pikapro::legal::shown_actions(&battle, me, &own.revealed());
+            strategy.condition(&view, lines, &shown, &mut rng);
+            let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
+            let mut joint = [None; 2];
+            for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
+                let d = decisions.next().ok_or("short tape")?;
+                if (request, side) != (d.request, d.side) { return Err("decision drift".into()); }
+                joint[side.index()] = Some(parse_choice_for(&battle, side, &d.choice, &[]).map_err(|e| format!("{e:?}"))?);
+            }
+            if let Some(played) = joint[me.index()] {
+                let particles = strategy.record(played).ok_or("missing frame")?;
+                if matches!(shown.request(), Request::Move) && shown.slot(0).len() >= 2 {
+                    self.opportunities += 1;
+                    if !particles.is_empty() {
+                        self.supported += 1;
+                        let key = format!("{}:{request}", tape.match_id);
+                        let mut draw = BattleRng::new(Seed::fast(u64::from(rng.next_u32()) << 32 | u64::from(rng.next_u32())));
+                        let chance = BattleRng::new(Seed::fast(u64::from(rng.next_u32()) << 32 | u64::from(rng.next_u32())));
+                        let at = |i: usize| shown.slot(0).get(i).copied().map(Choice::single).ok_or("bad action index");
+                        if self.repeats == 0 {
+                            if let Some(scores) = self.visits.rank(&view, &shown, &mut draw)
+                                && let Some(mask) = shortlist(&scores, &shown)
+                            {
+                                self.close += 1;
+                                if let Some(scores) = trials(particles, me, &mask, chance, &self.agent) {
+                                    let index = |s| shown.slot(0).iter().position(|x| x == s).unwrap();
+                                    println!("{key} {} {} {scores}", index(&mask.slot(0)[0]), index(&mask.slot(0)[1]));
+                                }
+                            }
+                        } else if let Some(row) = self.rows.remove(&key) {
+                            let fields: Vec<_> = row.split_whitespace().collect();
+                            let [a,b,scores] = fields.as_slice() else { return Err("bad row".into()); };
+                            let first = at(a.parse()?)?;
+                            let mask = pair::candidates(&shown, first, at(b.parse()?)?).ok_or("invalid pair")?;
+                            if trials(particles, me, &mask, chance, &self.agent).as_deref() != Some(*scores) {
+                                return Err(format!("counterfactual drift {key}").into());
+                            }
+                            let example = Example::new(&view, &mask, first).ok_or("unencodable pair")?;
+                            self.examples.push(example.with_distribution(target(scores, self.repeats)?)?);
+                        }
+                    }
+                }
+            }
+            for (side, choice) in SideId::BOTH.into_iter().zip(joint) {
+                if let Some(c) = choice { battle.submit(side, c).map_err(|e| format!("{e:?}"))?; }
+            }
+        }
+        let result = battle.result().ok_or("unfinished game")?;
+        let outcome = match result.winner { None => Outcome::Draw, Some(SideId::P1) => Outcome::P1, Some(SideId::P2) => Outcome::P2 };
+        if outcome != tape.outcome || result.turns != tape.turns || decisions.next().is_some() { return Err("replay drift".into()); }
+        Ok(())
+    }
+}
+
+pub fn run(args: Vec<String>) -> Result<()> {
+    let (repeats, text, dirs) = match args.as_slice() {
+        [cmd, dirs @ ..] if cmd == "collect" => (0, String::new(), dirs),
+        [cmd, mode, path, dirs @ ..] if cmd == "fit-pairs" => (
+            match mode.as_str() { "one" => 1, "eight" => 8, _ => return Err("expected one or eight".into()) },
+            fs::read_to_string(path)?, dirs),
+        _ => return Err("see --help".into()),
+    };
+    if dirs.is_empty() { return Err("missing training directories".into()); }
+    let mut rows = HashMap::new();
+    for line in text.lines() {
+        let (key, data) = line.split_once(' ').ok_or("missing paired data")?;
+        if rows.insert(key.to_owned(), data.to_owned()).is_some() { return Err("duplicate row".into()); }
+    }
+    let source = Teams::gen9ou_sets()?;
+    let mut study = Study { visits: Projection::new(Policy::Visits)?, prior: Prior::generate(&source)?,
+        agent: Student::decode(include_str!("../../../crates/porygon/tests/fixtures/student32.txt"))?,
+        repeats, rows, examples: Vec::new(), opportunities: 0, supported: 0, close: 0 };
+    let mut digest = Fnv1a::new();
+    digest.write(include_bytes!("continuations.rs"));
+    digest.write(include_bytes!("../../../crates/porygon/examples/arena/belief.rs"));
+    digest.write(include_bytes!("../../../crates/porygon/examples/arena/tree.rs"));
+    digest.write(include_bytes!("../../../crates/porygon/examples/arena/pair.rs"));
+    digest.write(study.visits.name().as_bytes());
+    digest.write(study.agent.name().as_bytes());
+    digest.write(&[repeats as u8]);
+    digest.write(text.as_bytes());
+    let mut seen = std::collections::HashSet::new();
+    for dir in dirs {
+        let root = Path::new(dir);
+        let receipt = fs::read_to_string(root.join("pairs.tsv"))?;
+        let mut lines = receipt.lines();
+        let header: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
+        let ["experimental-pairs-1", hash, policy, foe] = header.as_slice() else { return Err("bad header".into()); };
+        let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
+        if !policy.starts_with("projection-Visits-") || !foe.starts_with("fp-v4-")
+            || *hash != hex(&manifest(format!("{policy}/{foe}")).hash())
+            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") || lines.clone().next().is_none()
+        { return Err("expected Visits vs v4 development tapes".into()); }
+        for line in lines {
+            let mut fields = line.split('\t');
+            let seed = fields.next().ok_or("missing seed")?.parse()?;
+            for me in SideId::BOTH {
+                let id = match_id(&manifest(format!("{policy}/{foe}/{me:?}")), seed, false);
+                let tape = Shard::read(&root.join(format!("{id}.shard")))?;
+                if !seen.insert((seed,me.index())) || tape.match_id != id || tape.match_seed != seed
+                    || tape.swapped || fields.next() != Some(tape.outcome.as_str()) {
+                    return Err("duplicate or mismatched tape".into());
+                }
+                digest.write(&tape.encode());
+                study.game(&source, &tape, me)?;
+            }
+            if fields.next().is_some() { return Err("extra result".into()); }
+        }
+    }
+    eprintln!("games={} opportunities={} supported={} close={} fit={}", seen.len(), study.opportunities,
+        study.supported, study.close, study.examples.len());
+    if !study.rows.is_empty() { return Err("unmatched rows".into()); }
+    if repeats > 0 { print!("{}", Student::fit(&mut study.examples, true, digest.digest())?); }
+    Ok(())
+}
+
+#[test]
+fn terminal_preferences_keep_ties_and_perspective() {
+    let scores = "2011021111111111";
+    assert_eq!(target(scores, 1).unwrap(), [1.,0.]);
+    assert_eq!(target(scores, 8).unwrap(), [0.5,0.5]);
+    assert_eq!(target("0202020202020202", 8).unwrap(), [0.,1.]);
+    assert!(target("20", 8).is_err());
+    assert!(target("3211021111111111", 8).is_err());
+}
+
+#[test]
+fn reranking_only_offers_the_visit_leader_and_close_runner_up() {
+    let mut slots = std::array::from_fn(|_| pikapro::legal::SlotActions::default());
+    for i in 1..=3 { slots[0].push(SlotAction::Switch(i)); }
+    let shown = LegalActions::from_slots(Request::Move, slots, 1, 6, 3);
+    let mut scores = [(Action::Switch(PARTY[1]), 0.8), (Action::Switch(PARTY[2]), 0.8),
+        (Action::Switch(PARTY[3]), 1.)];
+    let mask = shortlist(&scores, &shown).unwrap();
+    assert_eq!(mask.slot(0), &[SlotAction::Switch(3), SlotAction::Switch(2)]);
+    scores[2].1 = 1.01;
+    assert!(shortlist(&scores, &shown).is_none());
+    scores[2].1 = 0.8;
+    assert_eq!(shortlist(&scores, &shown).unwrap().slot(0), mask.slot(0));
+}
+
+#[test]
+fn reversing_candidates_swaps_every_paired_outcome_without_mutating_the_root() {
+    let source = Teams::gen9ou_sets().unwrap();
+    let teams = [100,101].map(|seed| source.generate(seed).unwrap());
+    let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(7))).unwrap();
+    for side in SideId::BOTH { battle.submit(side, Choice::team(&[0,1,2,3,4,5])).unwrap(); }
+    let public = PublicTracker::for_format(battle.format());
+    let mut root = Particle { battle, public };
+    root.observe();
+    let before = *root.battle.state();
+    let student = Student::decode(include_str!("../../../crates/porygon/tests/fixtures/student32.txt")).unwrap();
+    for me in SideId::BOTH {
+        let legal = root.battle.legal_actions(me);
+        let run = |a,b| {
+            let mask = pair::candidates(legal, Choice::single(legal.slot(0)[a]), Choice::single(legal.slot(0)[b])).unwrap();
+            trials(std::slice::from_ref(&root), me, &mask, BattleRng::new(Seed::fast(123)), &student).unwrap()
+        };
+        let forward = run(0,1);
+        let reverse = run(1,0);
+        for (i, score) in forward.bytes().enumerate() { assert_eq!(score, reverse.as_bytes()[i ^ 1]); }
+        assert_eq!(*root.battle.state(), before);
+    }
+}

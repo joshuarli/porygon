@@ -1,14 +1,14 @@
 //! Offline paired arena. Foul Play receives only its own Showdown channel.
 #[path = "arena/arbiter.rs"]
-mod arbiter;
+pub(crate) mod arbiter;
 #[path = "arena/belief.rs"]
-mod belief;
+pub(crate) mod belief;
 #[path = "arena/lead.rs"]
 mod lead;
 #[path = "arena/strata.rs"]
 mod strata;
 #[path = "arena/tree.rs"]
-mod tree;
+pub(crate) mod tree;
 #[path = "arena/value.rs"]
 mod value;
 

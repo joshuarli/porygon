@@ -4,7 +4,7 @@ use porygon::agent::Agent;
 use porygon::contract::Fnv1a;
 use porygon::exchange::Exchange;
 use porygon::student::Student;
-mod pair;
+pub(crate) mod pair;
 
 pub struct Arbiter {
     base: Student,
