@@ -6,6 +6,40 @@ All strength receipts through 60e5aae are invalid. See the
 [evaluation record](intelligence-loop.md), [platform checks](platforms.md)
 and [differential matrix](qualification.md).
 
+## Grandmaster acceptance
+
+**Reach a statistically supported 70% score against independently
+qualified offline Foul Play at matched actual CPU, defeat multiple
+independent opponents and demonstrate repeatable autonomous learning.**
+All three gates must pass. Keep the campaign open through intermediate
+milestones and unsuccessful experiments.
+
+| Milestone | Competitive requirement |
+| --- | --- |
+| Silver | 35% against frozen Foul Play plus replicated population and structural transfer gains |
+| Gold | 50% at matched CPU plus learned search gains and Random Battle transfer |
+| Platinum | 55% at matched CPU with statistically supported superiority |
+| Diamond | 60% across multiple budgets and team distributions |
+| Grandmaster | 70% at matched CPU with independent replication across budgets and representative teams |
+
+Freeze challenger, adapter, seeds, populations, budgets and analysis
+before qualification. Use fresh disjoint draws, both seats, half credit
+for draws, paired intervals and family error control across attempts
+and endpoints. Require the simultaneous lower bound to clear 70% for
+Grandmaster. Reject incomplete runs, unmatched spending and invalid
+replays. Publish per-opponent scores, CPU, memory, work and failures.
+Preserve v4 and historical champions. Corrected adapters need new baselines.
+
+Require successive independently reproduced training cycles to improve
+on frozen champions against multiple independent opponents and unseen
+archetypes. Separate zero-shot transfer from retraining. Run a persistent
+league with historical policies and exploiters, automated screening,
+regression rejection and separate promotion holdouts. Compare synthetic
+and teacher-assisted nonlinear policy/value training, information-set
+search and counterfactual targets under equal budgets. Scale to 10M,
+100M and 1B useful battles only while marginal gains replicate. Track
+the cost of matching incumbent strength at one tenth of its CPU.
+
 ## Grandmaster campaign status
 
 **The [35% offline v4 score gate](projection.md) passed. Bronze and
