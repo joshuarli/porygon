@@ -51,3 +51,47 @@ student and the current mean. Start at 190054400 and end before
 190057249. The top six update the mean. This adds 110592 replay-verified
 games to the frozen student's experience. All exploratory screens share
 768 pairs per endpoint from 186777600 with stride 32768.
+
+## First results
+
+At 75845ce the fixed test passed all four comparisons over 262144
+replay-verified games and 274348 distinct audited rosters. Scores
+include draws at half credit. The conservative Hoeffding interval
+still crosses zero for Sets duel.
+
+| Population | Opponent | Exchange48 / 32768 | Epoch 64 / 32768 | Gain, pp | Simultaneous lower, pp |
+|---|---|---:|---:|---:|---:|
+| Sets | Simple | 20168 | 17934 | 6.82 | 5.55 |
+| Sets | Duel | 23080 | 22552 | 1.61 | 0.47 |
+| Uniform | Simple | 18514 | 16857 | 5.06 | 4.01 |
+| Uniform | Duel | 19611 | 18664 | 2.89 | 1.89 |
+
+In the development round, Simple advanced at 640 pairs (+5.86 pp).
+Duel and heuristic were inconclusive at 4096 (+1.21 and +1.90 pp).
+The v4 pilot scored 64 vs 50 points out of 256 (+5.47 pp, descriptive
+paired ±2 SE interval −1.02 to +11.96). All four screens were
+inconclusive. Use the [isolated arena](arena.md) with the original
+4096-team prior, offsets 0, 32, 64 and 96 from 196608000 and separate
+output directories. The four screens ran concurrently.
+
+```sh
+lab exchange:ex48 linear:"$f/epoch64.txt" v4:prior 5 250 196608000 16 2 fp0
+```
+
+The timings are unmatched. This does not establish independent
+competitive improvement against Foul Play.
+
+## Structural replication protocol
+
+Keep exactly the same Exchange48 weights. Build both rosters from
+three Sets and three Uniform members each. Interleave the first three
+members of each independent draw. Require both teams to validate unchanged.
+Skip invalid compositions before play. Fail on any repeated roster
+including the earlier frozen test, any missing game or insufficient draws.
+Take the first 12288 legal pairs out of 16384 attempts starting at
+203161600 for Simple and 203194368 for duel. For each pair, play both
+seats with Exchange48, epoch 64, Student32 and the initial exchange
+weights on Student32. Test the six paired differences against Exchange48
+using threshold 120 for simultaneous one-sided 95% bounds. Require all
+six positive. This tests a new composition of familiar set sources.
+Simple is the only external implementation in these six endpoints.
