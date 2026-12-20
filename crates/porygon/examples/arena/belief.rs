@@ -180,6 +180,15 @@ impl<'a> Strategy<'a> {
         Self { own, prior, method, frames: Vec::new(), particles: Vec::new(), counts: Counts::default() }
     }
 
+    pub fn retry(&mut self, view: &PlayerView<'_>, shown: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        let last = self.frames.last_mut()?;
+        let rejected = last.played?;
+        if shown.is_legal(&rejected) { return None; }
+        self.particles.retain(|p| !p.battle.legal_actions(view.me).is_legal(&rejected));
+        last.played = self.method.fallback().decide(view, shown, rng);
+        last.played
+    }
+
     pub fn step(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
                 rng: &mut BattleRng) -> Option<Choice> {
         let frame = Frame { lines, overlay: *view.own, played: None };

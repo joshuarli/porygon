@@ -161,10 +161,19 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
         for event in battle.drain_events() { tracker.apply(&event); }
         let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
         let planned = if let (Some(s), Some(log)) = (&mut strategy, observation) {
-            let own = OwnOverlay::from_request(&battle.request_data(me));
+            let mut own = OwnOverlay::from_request(&battle.request_data(me));
             let shown = pikapro::legal::shown_actions(&battle, me, &own.revealed());
             let start = Instant::now();
-            let planned = s.step(&PlayerView::new(me, &tracker, &own), log, &shown, &mut rng);
+            let mut planned = s.step(&PlayerView::new(me, &tracker, &own), log, &shown, &mut rng);
+            while let Some(c) = planned {
+                let offered = pikapro::legal::shown_actions(&battle, me, &own.revealed());
+                if !offered.is_legal(&c) { return Err("invalid strategy choice".into()); }
+                if battle.legal_actions(me).is_legal(&c) { break; }
+                reveal_refusal(&battle, &mut own, c)?;
+                eprintln!("retry strategy {seed} {me:?} request {request} {c:?}");
+                let updated = pikapro::legal::shown_actions(&battle, me, &own.revealed());
+                planned = s.retry(&PlayerView::new(me, &tracker, &own), &updated, &mut rng);
+            }
             let cost = start.elapsed();
             if cap != 0 && cost.as_nanos() > cap as u128 { return Err("strategy exceeded cap".into()); }
             elapsed += cost;
@@ -206,7 +215,8 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
                 c
             };
             if !shown.is_legal(&choice) { return Err("choice outside visible request".into()); }
-            battle.submit(side, choice).map_err(|e| format!("submission failed {e:?}"))?;
+            battle.submit(side, choice).map_err(|e|
+                format!("request {request} {side:?} {choice:?} submission failed {e:?}"))?;
             tape.push(Decision { request, side, choice: format_choice(&choice, 1) });
         }
     }
@@ -242,7 +252,9 @@ fn publish_model(inputs: &[String], destination: &Path) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let mut args = std::env::args().skip(1).collect::<Vec<_>>();
+    let identify = args.first().is_some_and(|s| s == "identify");
+    if identify { args.remove(0); }
     if args == ["--help"] {
         println!("{USAGE}");
         return Ok(());
@@ -301,7 +313,6 @@ fn main() -> Result<()> {
             (Rival::FoulPlay(process), format!("{version}-8f541f80-revive-first-{ms}ms-{fingerprint}"))
         }
     };
-    std::fs::create_dir(dir)?;
     let mut code = porygon::contract::Fnv1a::new();
     code.write(include_bytes!("arena.rs"));
     code.write(include_bytes!("arena/belief.rs"));
@@ -315,6 +326,11 @@ fn main() -> Result<()> {
     };
     let manifest = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{rival_id}"));
     let id = hex(&manifest.hash());
+    if identify {
+        println!("{id}");
+        return Ok(());
+    }
+    std::fs::create_dir(dir)?;
     let mut receipt = format!("experimental-pairs-1\t{id}\t{a}\t{rival_id}\nseed\tA_as_p1\tA_as_p2\n");
     for seed in first..end {
         let teams = [source.generate(stream_seed(seed, Stream::Teams))?,

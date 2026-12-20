@@ -2,13 +2,14 @@ use std::{env, fs, path::Path, process::Command};
 use pikapro::SideId;
 use porygon::{Manifest, Outcome, Shard, contract::match_id, shard::hex, teams::OPPONENT_MASK};
 
-fn receipt(dir: &Path, first: u64, count: u64) -> Result<(String, String, Vec<f64>), String> {
+fn receipt(dir: &Path, first: u64, count: u64, expected: &str) -> Result<Vec<f64>, String> {
     let text = fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| e.to_string())?;
     let mut lines = text.lines();
     let fields: Vec<_> = lines.next().ok_or("missing header")?.split('\t').collect();
     let ["experimental-pairs-1", id, policy, opponent] = fields.as_slice() else { return Err("invalid header".into()); };
     let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
     if *id != hex(&manifest(format!("{policy}/{opponent}")).hash()) || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("invalid manifest or columns".into()); }
+    if *id != expected { return Err("unexpected match configuration".into()); }
     let roles = SideId::BOTH.map(|s| manifest(format!("{policy}/{opponent}/{s:?}")));
     let mut scores = Vec::new();
     for seed in first..first.checked_add(count).ok_or("overflow")? {
@@ -25,7 +26,7 @@ fn receipt(dir: &Path, first: u64, count: u64) -> Result<(String, String, Vec<f6
         scores.push(score);
     }
     if lines.next().is_some() { return Err("extra pair".into()); }
-    Ok((policy.to_string(), opponent.to_string(), scores))
+    Ok(scores)
 }
 
 fn evidence(xs: &[f64], sign: f64) -> f64 {
@@ -34,57 +35,89 @@ fn evidence(xs: &[f64], sign: f64) -> f64 {
     max + (logs.iter().map(|v| (v-max).exp()).sum::<f64>() / 99.).ln()
 }
 
-fn run() -> Result<(), String> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
-    let [a,b,opponent,budget,cap,start,block,blocks,root] = args.as_slice() else { return Err("usage: lab POLICY POLICY OPPONENT SAMPLE_MS CAP_MS START BLOCK_SIZE BLOCKS OUT (native policies and opponents only)".into()); };
-    let policies = ["random", "heuristic", "search", "guided", "mixed", "uct"];
-    if !policies.contains(&a.as_str()) || !policies.contains(&b.as_str()) || a == b || !["simple", "heuristic", "search"].contains(&opponent.as_str()) { return Err("unsupported policy or opponent".into()); }
-    let first: u64 = start.parse().map_err(|_| "bad start")?;
-    let size: u64 = block.parse().map_err(|_| "bad block")?;
-    let count: u64 = blocks.parse().map_err(|_| "bad blocks")?;
-    let end = first.checked_add(size.checked_mul(count).ok_or("overflow")?).ok_or("overflow")?;
-    if size == 0 || size > 10000 || count == 0 || !(1..=1000).contains(&budget.parse::<u32>().map_err(|_| "bad budget")?) || cap.parse::<u64>().is_err() { return Err("bad schedule".into()); }
-    if (first..end).any(|s| { let t = s ^ OPPONENT_MASK; t >= first && t < end }) { return Err("mirrored seeds".into()); }
-    let root = Path::new(root);
-    let exe = env::current_exe().map_err(|e| e.to_string())?;
-    let arena = exe.with_file_name("arena");
-    let porygon = exe.parent().and_then(Path::parent).ok_or("bad executable path")?.join("porygon");
-    let config = args[..8].join("\n");
-    if !root.exists() {
-        fs::create_dir(root).map_err(|e| e.to_string())?;
-        fs::copy(&exe, root.join("lab")).map_err(|e| e.to_string())?;
-        fs::copy(&arena, root.join("arena")).map_err(|e| e.to_string())?;
-        fs::copy(&porygon, root.join("porygon")).map_err(|e| e.to_string())?;
-        fs::write(root.join("config"), &config).map_err(|e| e.to_string())?;
+    let [a,b,opponent,budget,cap,start,block,blocks,root] = args.as_slice() else {
+        return Err("lab POLICY POLICY OPPONENT SAMPLE_MS CAP_MS START BLOCK_SIZE BLOCKS OUT".into());
+    };
+    let first = start.parse::<u64>()?;
+    let size = block.parse::<u64>()?;
+    let count = blocks.parse::<u64>()?;
+    let length = size.checked_mul(count).ok_or("schedule overflow")?;
+    if !(1..=10000).contains(&size) || !(1..=16384).contains(&length) {
+        return Err("invalid block size or schedule length".into());
     }
-    if fs::read(&exe).map_err(|e| e.to_string())? != fs::read(root.join("lab")).map_err(|e| e.to_string())? || fs::read_to_string(root.join("config")).map_err(|e| e.to_string())? != config || fs::read(&arena).map_err(|e| e.to_string())? != fs::read(root.join("arena")).map_err(|e| e.to_string())? || fs::read(&porygon).map_err(|e| e.to_string())? != fs::read(root.join("porygon")).map_err(|e| e.to_string())? { return Err("frozen inputs changed".into()); }
+    let end = first.checked_add(length).ok_or("seed overflow")?;
+    if (first..end).any(|s| (first..end).contains(&(s ^ OPPONENT_MASK))) {
+        return Err("mirrored seeds".into());
+    }
+    let exe = env::current_exe()?;
+    let arena = exe.with_file_name("arena");
+    let verifier = exe.parent().and_then(Path::parent).ok_or("missing target directory")?.join("porygon");
+    let mut hash = porygon::contract::Fnv1a::new();
+    for path in [&exe, &arena, &verifier] { hash.write(&fs::read(path)?); }
+    let mut ids = Vec::new();
+    for policy in [a, b] {
+        let identity = Command::new(&arena).args(["identify",policy,opponent,budget,cap,start,block,"-"]).output()?;
+        if !identity.status.success() { return Err(String::from_utf8_lossy(&identity.stderr).into_owned().into()); }
+        let id = String::from_utf8(identity.stdout)?.trim().to_owned();
+        porygon::shard::parse_hex32(&id)?;
+        ids.push(id);
+    }
+    if ids[0] == ids[1] { return Err("identical policies".into()); }
+    let root = Path::new(root);
+    fs::create_dir_all(root)?;
+    let config = format!("screen-v1 {} {first} {size} {count} {} {}\n", hex(&hash.digest()), ids[0], ids[1]);
+    let manifest = root.join("config");
+    let nonce = format!("{}-{}", std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos());
+    if !manifest.try_exists()? {
+        let tmp = root.join(format!(".config-{nonce}"));
+        fs::write(&tmp, &config)?;
+        let publish = fs::hard_link(&tmp, &manifest);
+        fs::remove_file(tmp)?;
+        if let Err(e) = publish && e.kind() != std::io::ErrorKind::AlreadyExists { return Err(e.into()); }
+    }
+    if fs::read_to_string(manifest)? != config { return Err("frozen inputs changed".into()); }
     let mut all = Vec::new();
-    let mut identities: Option<((String,String),(String,String))> = None;
     let mut sums = [0., 0.];
+    let threshold = 40_f64.ln();
     for i in 0..count {
         let seed = first + i * size;
-        let mut results = Vec::new();
-        for (j, policy) in [a,b].into_iter().enumerate() {
+        let mut results = [Vec::new(), Vec::new()];
+        for j in if i % 2 == 0 { [0,1] } else { [1,0] } {
             let dir = root.join(format!("{i}-{j}"));
-            if !dir.exists() {
-                let status = Command::new(root.join("arena")).args([policy,opponent,budget,cap,&seed.to_string(),block]).arg(&dir).status().map_err(|e| e.to_string())?;
-                if !status.success() { return Err(format!("arena failed: {status}")); }
+            let tmp = root.join(format!(".pending-{nonce}-{i}-{j}"));
+            let fresh = !dir.try_exists()?;
+            let path = if fresh { &tmp } else { &dir };
+            if fresh {
+                let status = Command::new(&arena)
+                    .args([[a,b][j],opponent,budget,cap,&seed.to_string(),block])
+                    .arg(path).status()?;
+                if !status.success() { return Err(format!("arena failed: {status}").into()); }
             }
-            let status = Command::new(root.join("porygon")).arg("verify").arg(&dir).status().map_err(|e| e.to_string())?;
-            if !status.success() { return Err(format!("verify failed: {status}")); }
-            results.push(receipt(&dir, seed, size)?);
+            let status = Command::new(&verifier).arg("verify").arg(path).status()?;
+            if !status.success() { return Err(format!("verify failed: {status}").into()); }
+            results[j] = receipt(path, seed, size, &ids[j])?;
+            if fresh { fs::rename(path, &dir)?; }
         }
-        let expected = |p: &str| match p { "random" => "random-v0".to_string(), "heuristic" => "heuristic-v2".to_string(), "search" => "search-duel-v1".to_string(), x => x.to_string() };
-        if results[0].0 != expected(a) || results[1].0 != expected(b) { return Err("wrong policy".into()); }
-        let ids = ((results[0].0.clone(),results[0].1.clone()),(results[1].0.clone(),results[1].1.clone()));
-        if ids.0.1 != ids.1.1 || identities.as_ref().is_some_and(|v| *v != ids) { return Err("mixed identities".into()); }
-        identities = Some(ids);
-        for (&x,&y) in results[0].2.iter().zip(&results[1].2) { sums[0] += x; sums[1] += y; all.push(x-y); }
-        println!("pairs={} score_a={:.6} score_b={:.6} delta={:.6} log_e_positive={:.6} log_e_negative={:.6}", all.len(), sums[0]/all.len() as f64, sums[1]/all.len() as f64, (sums[0]-sums[1])/all.len() as f64, evidence(&all,1.), evidence(&all,-1.));
+        for (&x,&y) in results[0].iter().zip(&results[1]) {
+            sums[0] += x;
+            sums[1] += y;
+            all.push(x-y);
+        }
+        let n = all.len() as f64;
+        let (pos, neg) = (evidence(&all, 1.), evidence(&all, -1.));
+        println!("pairs={n} score_a={:.6} score_b={:.6} delta={:.6} log_e_positive={pos:.6} log_e_negative={neg:.6}",
+            sums[0]/n, sums[1]/n, (sums[0]-sums[1])/n);
+        if pos >= threshold || neg >= threshold {
+            println!("{}", if pos >= threshold { "advance to replication" } else { "reject" });
+            return Ok(());
+        }
     }
+    println!("inconclusive");
     Ok(())
 }
-fn main() -> Result<(), String> { run() }
 
 #[test]
 fn betting_direction() {
@@ -94,4 +127,20 @@ fn betting_direction() {
     assert!(evidence(&[0.; 5], 1.).abs() < 1e-12);
 }
 #[test]
-fn rejects_missing_receipt() { assert!(receipt(Path::new("nonexistent-lab-test"), 0, 1).is_err()); }
+fn validates_seats_and_policy() {
+    let dir = std::env::temp_dir().join(format!("lab-test-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let hash = hex(&Manifest::gen9ou("pikapro-teams:sets", "A/B").hash());
+    let path = dir.join("pairs.tsv");
+    let text = format!("experimental-pairs-1\t{hash}\tA\tB\nseed\tA_as_p1\tA_as_p2\n123\tp1\tp2\n");
+    fs::write(&path, &text).unwrap();
+    for (side, result) in [(SideId::P1, Outcome::P1), (SideId::P2, Outcome::P2)] {
+        let role = Manifest::gen9ou("pikapro-teams:sets", format!("A/B/{side:?}"));
+        Shard::new(&role, 123, false, result, 1, Vec::new()).write_atomic(&dir).unwrap();
+    }
+    assert_eq!(receipt(&dir, 123, 1, &hash).unwrap(), [1.]);
+    assert!(receipt(&dir, 123, 1, "other").is_err());
+    fs::write(&path, text.replace("p1\tp2", "p2\tp1")).unwrap();
+    assert!(receipt(&dir, 123, 1, &hash).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
