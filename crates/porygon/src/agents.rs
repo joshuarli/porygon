@@ -10,22 +10,20 @@
 //! default investment, which is an approximation, not a leak — the
 //! foe's set is unknown.
 //!
-//! Knowledge-assisted adds a per-decision bonus learned from prior
-//! shards: for each (attacking type, defending type) pair it has seen,
-//! the empirical KO rate and damage fraction. It is deliberately
-//! small and auditable; the corpus it consumes is experimental and
-//! must be re-derived after any engine change.
+//! Knowledge scores candidate actions with a frozen contextual value model.
 
 use pikapro::{
     BattleRng, Choice, LegalActions, Request, SlotAction,
-    data::{Effectiveness, MoveCategory, Nature, Stat, Type},
+    data::{MoveCategory, MoveId, MoveTarget, Nature, Stat, Type},
+    state::SideCondition,
     stats::{apply_stage, calc_stat},
     typing::{effectiveness, move_type, MoveUser},
 };
 use pikapro_view::{OwnMon, PlayerView};
 
 use crate::agent::Agent;
-use crate::damage::{expected_damage, DamageInputs};
+use crate::damage::{expected_damage_roll, DamageInputs};
+use crate::kb::Model;
 
 /// Uniform random legal choice. The frozen baseline for every
 /// strength claim.
@@ -56,7 +54,7 @@ pub struct Heuristic;
 
 impl Agent for Heuristic {
     fn name(&self) -> &str {
-        "heuristic-v1"
+        "heuristic-v2"
     }
     fn decide(
         &self,
@@ -68,52 +66,13 @@ impl Agent for Heuristic {
     }
 }
 
-/// (attacking type, defending type) -> (seen, kos, damage_sum)
-/// aggregated from prior shards by `porygon kb`.
-#[derive(Debug, Clone, Default)]
-pub struct KnowledgeTable {
-    rows: Vec<(u8, u8, u32, u32, u32)>,
-}
-
-impl KnowledgeTable {
-    pub fn from_rows(rows: Vec<(u8, u8, u32, u32, u32)>) -> Self {
-        Self { rows }
-    }
-
-    pub fn bonus(&self, attack: Type, defend: Type) -> f64 {
-        let Some(&(_, _, seen, kos, damage)) = self
-            .rows
-            .iter()
-            .find(|&&(a, d, _, _, _)| a == attack as u8 && d == defend as u8)
-        else {
-            return 0.0;
-        };
-        if seen == 0 {
-            return 0.0;
-        }
-        (kos as f64 / seen as f64) * 20.0 + (damage as f64 / seen as f64) * 10.0
-    }
-}
-
-/// Heuristic + corpus-learned type matchup bonuses. The table is
-/// loaded once at process start by the CLI; empty until a corpus
-/// exists, in which case it behaves exactly like `Heuristic`.
-#[derive(Debug, Default, Clone)]
-pub struct Knowledge {
-    pub table: KnowledgeTable,
-}
-
-impl Agent for Knowledge {
+impl Agent for Model {
     fn name(&self) -> &str {
-        "knowledge-v1"
+        &self.identity
     }
-    fn decide(
-        &self,
-        view: &PlayerView<'_>,
-        legal: &LegalActions,
-        rng: &mut BattleRng,
-    ) -> Option<Choice> {
-        decide_inner(view, legal, rng, Some(&self.table))
+
+    fn decide(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        decide_inner(view, legal, rng, Some(self))
     }
 }
 
@@ -121,7 +80,7 @@ fn decide_inner(
     view: &PlayerView<'_>,
     legal: &LegalActions,
     rng: &mut BattleRng,
-    knowledge: Option<&KnowledgeTable>,
+    knowledge: Option<&Model>,
 ) -> Option<Choice> {
     match legal.request() {
         Request::TeamPreview { .. } => {
@@ -134,90 +93,127 @@ fn decide_inner(
             });
             Some(Choice::team(&order))
         }
-        Request::ForceSwitch { .. } => {
-            // `Switch(n)` indexes the side's *current* team order, which
-            // is exactly what `legal.slot(0)` lists — not the overlay's
-            // registration order. Score the legal switch-ins only.
-            let foe_type = view
-                .foe_side()
-                .active(0)
-                .map(|(_, m)| view.public.config.dex.species(m.species).types.primary);
-            let mut best: Option<(i32, SlotAction)> = None;
-            for action in legal.slot(0) {
-                if let SlotAction::Switch(pos) = *action {
-                    // The overlay is in current team order, so `pos`
-                    // indexes it directly.
-                    let Some(mon) = view.own.mons.get(pos as usize).copied() else { continue };
-                    let score: i32 = match foe_type {
-                        Some(ft) => {
-                            let ty = view.public.config.dex.species(mon.species).types.primary;
-                            match ft.against(ty) {
-                                Effectiveness::Immune => 3,
-                                Effectiveness::Exp(n) => -(n as i32),
-                            }
-                        }
-                        None => 0,
-                    };
-                    if best.is_none_or(|(b, _)| score > b) {
-                        best = Some((score, *action));
-                    }
-                }
-            }
-            best.map(|(_, action)| Choice::single(action))
-        }
-        Request::Move => {
+        Request::ForceSwitch { .. } | Request::Move => {
+            let forced = legal.request() != Request::Move;
             let mut best: Option<(f64, Choice)> = None;
-            for action in legal.slot(0) {
-                if let SlotAction::Move { index, .. } = *action {
-                    let Some(mon) = view.own.mons.get(0).copied() else { continue };
-                    let Some(&move_id) = mon.moves.get(index as usize) else { continue };
-                    let score = score_move(view, &mon, move_id, knowledge);
-                    let choice = Choice::single(*action);
-                    if best.as_ref().is_none_or(|(b, _)| score > *b) {
-                        best = Some((score, choice));
+            for &action in legal.slot(0) {
+                let score = match action {
+                    SlotAction::Move { index, .. } => {
+                        let Some(id) = selected_move(view, index) else { continue };
+                        let Some(features) = Features::new(view, id) else { continue };
+                        features.score() + knowledge.map_or(0.0, |m| 50.0 * m.value(&features))
                     }
+                    SlotAction::Switch(pos) => {
+                        let mon = view.own.mons.get(pos as usize)?;
+                        switch_score(view, mon, forced)
+                    }
+                    SlotAction::Pass => continue,
+                };
+                if score.is_finite() && best.is_none_or(|(b, _)| score > b) {
+                    best = Some((score, Choice::single(action)));
                 }
             }
-            match best {
-                Some((_, choice)) => Some(choice),
-                None => {
-                    let joint = legal.joint();
-                    (!joint.is_empty()).then(|| joint[rng.random(joint.len() as u32) as usize])
-                }
-            }
+            best.map(|(_, c)| c).or_else(|| {
+                let joint = legal.joint();
+                (!joint.is_empty()).then(|| *rng.sample(&joint))
+            })
         }
         Request::Wait => None,
     }
 }
 
-fn score_move(
-    view: &PlayerView<'_>,
-    mon: &OwnMon,
-    move_id: pikapro::data::MoveId,
-    knowledge: Option<&KnowledgeTable>,
-) -> f64 {
-    let dex = view.public.config.dex;
-    let data = dex.move_(move_id);
-    if data.category == MoveCategory::Status || data.base_power == 0 {
-        // Status moves: value healing by own HP need; everything else
-        // is a small constant. Exact modelling is a later slice.
-        let hp_frac = mon.hp as f64 / mon.max_hp.max(1) as f64;
-        let heal = if matches!(
-            data.name,
-            "Recover" | "Roost" | "Slack Off" | "Moonlight" | "Heal Order" | "Wish"
-        ) {
-            (1.0 - hp_frac) * 40.0
-        } else {
-            2.0
-        };
-        return heal;
+pub(crate) fn selected_move(view: &PlayerView<'_>, index: u8) -> Option<MoveId> {
+    use pikapro_view::OwnMoves;
+    match view.own.active[0]?.moves {
+        OwnMoves::Moves(moves) => Some(moves.get(index as usize)?.id),
+        OwnMoves::Locked(id) => Some(id),
+        OwnMoves::Struggle => view.public.config.dex.move_by_name("Struggle"),
+        OwnMoves::Recharge => None,
     }
-    let Some(hit) = strike(view, view.me, move_id) else { return 0.0 };
-    let mut score = expected_damage(&hit.damage) * f64::from(hit.accuracy) / 100.0;
-    if let Some(table) = knowledge {
-        score += table.bonus(hit.ty, hit.target);
+}
+
+fn switch_score(view: &PlayerView<'_>, mon: &OwnMon, forced: bool) -> f64 {
+    let dex = view.public.config.dex;
+    let types = dex.species(mon.species).types;
+    let hp = f64::from(mon.hp) / f64::from(mon.max_hp.max(1));
+    let mut score = hp * 20.0;
+    if let Some(foe) = view.public.types(view.me.foe(), 0) {
+        let risk = |def| [Some(foe.primary), foe.secondary].into_iter().flatten()
+            .map(|ty| ty.against_set(def).apply(100)).max().unwrap_or(100) as f64;
+        let current = view.public.types(view.me, 0).map_or(100.0, risk);
+        let coverage = mon.moves.iter().map(|&id| dex.move_(id))
+            .filter(|m| m.category != MoveCategory::Status)
+            .map(|m| m.ty.against_set(foe).apply(100)).max().unwrap_or(0);
+        score += 0.08 * coverage as f64 - 0.15 * risk(types);
+        if !forced {
+            if current <= 100.0 || current <= risk(types) || view.my_side().slots[0].turns_active == 0 {
+                return f64::NEG_INFINITY;
+            }
+            score += 0.15 * current - 44.0;
+        }
+    } else if !forced {
+        return f64::NEG_INFINITY;
+    }
+    if view.my_side().condition(SideCondition::StealthRock).layers > 0 {
+        score -= f64::from(Type::Rock.against_set(types).apply(100)) / 8.0;
     }
     score
+}
+
+pub(crate) const WIDTH: usize = 12;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Features(pub [f64; WIDTH]);
+
+impl Features {
+    pub fn new(view: &PlayerView<'_>, id: MoveId) -> Option<Self> {
+        let data = view.public.config.dex.move_(id);
+        let mon = view.own.mons.first()?;
+        let foe = view.foe_side().active(0)?.1;
+        let hp = f64::from(mon.hp) / f64::from(mon.max_hp.max(1));
+        let target = f64::from(foe.hp.hp) / f64::from(foe.hp.max.max(1));
+        let faster = active_stat(view, view.me, Stat::Spe)? > active_stat(view, view.me.foe(), Stat::Spe)?;
+        let (mut damage, mut ko, mut quick_ko) = (0.0, 0.0, 0.0);
+        if let Some(hit) = strike(view, view.me, id) {
+            let max = f64::from(active_stat(view, view.me.foe(), Stat::Hp)?);
+            let weight = f64::from(hit.accuracy) / 1600.0;
+            for roll in 85..=100 {
+                let amount = f64::from(expected_damage_roll(&hit.damage, roll)) / max;
+                damage += weight * amount.min(target);
+                if amount >= target {
+                    ko += weight;
+                }
+            }
+            if hit.priority > 0 || (hit.priority == 0 && faster) {
+                quick_ko = ko;
+            }
+        }
+        let heal = data.heal.map_or(0.0, |f| (f64::from(f.numerator) / f64::from(f.denominator)).min(1.0 - hp));
+        let status = if data.status.is_some() && foe.status == pikapro_view::StatusKind::None {
+            f64::from(data.accuracy.unwrap_or(100)) / 100.0
+        } else { 0.0 };
+        let setup = data.boosts.filter(|_| data.target == MoveTarget::User)
+            .map_or(0.0, |b| if b.stages.iter().zip(view.my_side().slots[0].boosts)
+                .any(|(&delta, stage)| delta > 0 && stage < 2) { hp } else { 0.0 });
+        let hazard = match data.side_condition {
+            Some("stealthrock") => Some((SideCondition::StealthRock, 1)),
+            Some("spikes") => Some((SideCondition::Spikes, 3)),
+            Some("toxicspikes") => Some((SideCondition::ToxicSpikes, 2)),
+            Some("stickyweb") => Some((SideCondition::StickyWeb, 1)),
+            _ => None,
+        };
+        let remaining = f64::from(view.foe_side().standing().saturating_sub(1)) / 5.0;
+        let hazard = hazard.map_or(0.0, |(kind, limit)| {
+            if view.foe_side().condition(kind).layers < limit { remaining } else { 0.0 }
+        });
+        let resources = view.own.mons.iter().map(|m| f64::from(m.hp) / f64::from(m.max_hp.max(1))).sum::<f64>() / 6.0;
+        Some(Self([1.0, hp, target, resources, remaining, damage, ko, quick_ko, heal, status, setup, hazard]))
+    }
+
+    fn score(self) -> f64 {
+        let [_, _, _, _, _, damage, ko, quick, heal, status, setup, hazard] = self.0;
+        damage * 100.0 + ko * 30.0 + quick * 20.0 + heal * 70.0 + status * 22.0 + setup * 32.0 + hazard * 28.0
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -225,8 +221,6 @@ pub(crate) struct Strike {
     pub damage: DamageInputs,
     pub accuracy: u8,
     pub priority: i8,
-    ty: Type,
-    target: Type,
 }
 
 pub(crate) fn active_stat(view: &PlayerView<'_>, side: pikapro::SideId, stat: Stat) -> Option<u16> {
@@ -288,8 +282,6 @@ pub(crate) fn strike(view: &PlayerView<'_>, side: pikapro::SideId, id: pikapro::
         },
         accuracy: data.accuracy.unwrap_or(100),
         priority: data.priority,
-        ty,
-        target: types.primary,
     })
 }
 
@@ -310,7 +302,9 @@ mod tests {
         let mut steps = 0;
         while !battle.is_over() && steps < 200 {
             steps += 1;
-            tracker.apply_all(battle.events());
+            for event in battle.drain_events() {
+                tracker.apply(&event);
+            }
             for side in SideId::BOTH {
                 if battle.request(side) == Request::Wait {
                     continue;

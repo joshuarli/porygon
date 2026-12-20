@@ -1,153 +1,242 @@
-//! Knowledge table: replay a shard corpus and aggregate per
-//! (attacking type, defending type) outcomes from the *public*
-//! observation view only.
-//!
-//! For every recorded move decision, the battle is replayed up to
-//! that decision. Before submitting, the public tracker gives the
-//! foe's active types and HP fraction; after the request resolves,
-//! the foe's HP fraction is read again. The delta (and whether the
-//! foe fainted) is attributed to the move's type. Aggregates are
-//! associations under the generating policy — not counterfactual
-//! action values — and must be re-derived after any engine or
-//! policy change.
+//! Experimental online logistic regression on chosen actions and final scores.
+//! Execution evidence is collected separately and never enters a decision feature.
 
-use std::collections::BTreeMap;
+#[cfg(test)]
+mod tests;
+
 use std::path::Path;
 
-use pikapro::{Battle, BattleOptions, Choice, Format, Request, Seed, SideId, SlotAction};
-use pikapro_view::PublicTracker;
+use pikapro::{Battle, BattleEvent, BattleOptions, Choice, Format, Request, Seed, SideId, SlotAction,
+    data::MoveId, event::DamageSource};
+use pikapro_view::{OwnOverlay, PlayerView, PublicTracker};
 
-use crate::contract::{Stream, stream_seed};
-use crate::shard::Shard;
+use crate::agents::{Features, WIDTH};
+use crate::contract::{Fnv1a, Manifest, Outcome, Stream, stream_seed};
+use crate::shard::{Shard, hex};
 use crate::teams::Teams;
 
-pub fn build_from_shards(dir: &Path, team_mode: &str) -> Result<Vec<(u8, u8, u32, u32, u32)>, String> {
+#[derive(Default)]
+pub struct Model {
+    pub(crate) identity: String,
+    weights: [f64; WIDTH],
+}
+
+fn schema() -> String {
+    hex(&Manifest::gen9ou("experimental", "action-value-v1").hash())
+}
+
+impl Model {
+    pub(crate) fn value(&self, features: &Features) -> f64 {
+        let logit: f64 = self.weights.iter().zip(features.0).map(|(w, x)| w * x).sum();
+        1.0 / (1.0 + (-logit).exp())
+    }
+
+    fn update(&mut self, features: Features, outcome: f64) {
+        let step = 0.005 * (outcome - self.value(&features));
+        for (weight, value) in self.weights.iter_mut().zip(features.0) {
+            *weight += step * value;
+        }
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
+        let mut fields = std::str::from_utf8(bytes).map_err(|e| e.to_string())?.split_whitespace();
+        if fields.next() != Some("porygon-value-1") || fields.next() != Some(schema().as_str()) {
+            return Err("incompatible value model or engine".into());
+        }
+        crate::shard::parse_hex32(fields.next().ok_or("missing training fingerprint")?)?;
+        let mut model = Self::default();
+        for weight in &mut model.weights {
+            *weight = fields.next().ok_or("missing weight")?.parse().map_err(|_| "invalid weight")?;
+            if !weight.is_finite() {
+                return Err("non-finite weight".into());
+            }
+        }
+        if fields.next().is_some() {
+            return Err("trailing model data".into());
+        }
+        let mut hash = Fnv1a::new();
+        hash.write(bytes);
+        model.identity = format!("knowledge-v2-{}", hex(&hash.digest()));
+        Ok(model)
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct Evidence {
+    pub examples: u64,
+    pub selected: u64,
+    pub executed: u64,
+    pub matched: u64,
+    pub direct_hits: u64,
+    pub indirect_hits: u64,
+    pub unattributed_hits: u64,
+    pub direct_faints: u64,
+    pub other_faints: u64,
+}
+
+#[derive(Default)]
+struct Attribution {
+    pending: [Option<(u8, MoveId)>; 2],
+    target: Option<(SideId, u8)>,
+    lethal: [Option<u8>; 2],
+}
+
+impl Attribution {
+    fn observe(&mut self, event: &BattleEvent, totals: &mut Evidence) {
+        match *event {
+            BattleEvent::Move { user, move_id, target, from } => {
+                totals.executed += 1;
+                if from.is_none() && self.pending[user.pos.side.index()].take() == Some((user.id, move_id)) {
+                    totals.matched += 1;
+                }
+                self.target = target.filter(|t| t.pos.side != user.pos.side).map(|t| (t.pos.side, t.id));
+            }
+            BattleEvent::Damage { target, source, hp, .. } => {
+                let direct = source == DamageSource::Move && self.target == Some((target.pos.side, target.id));
+                if direct {
+                    totals.direct_hits += 1;
+                } else if source == DamageSource::Move {
+                    totals.unattributed_hits += 1;
+                } else {
+                    totals.indirect_hits += 1;
+                }
+                self.lethal[target.pos.side.index()] = (direct && hp == 0).then_some(target.id);
+            }
+            BattleEvent::Faint { actor } => {
+                if self.lethal[actor.pos.side.index()].take() == Some(actor.id) {
+                    totals.direct_faints += 1;
+                } else {
+                    totals.other_faints += 1;
+                }
+                self.pending[actor.pos.side.index()] = None;
+            }
+            BattleEvent::Switch { actor, .. } | BattleEvent::Drag { actor, .. } => {
+                self.pending[actor.pos.side.index()] = None;
+                self.lethal[actor.pos.side.index()] = None;
+                self.target = None;
+            }
+            BattleEvent::Turn { .. } => *self = Self::default(),
+            BattleEvent::Upkeep | BattleEvent::Blank | BattleEvent::Cant { .. } => self.target = None,
+            _ => {}
+        }
+    }
+}
+
+pub fn train(dir: &Path, team_mode: &str, examples: &mut impl std::io::Write) -> Result<(String, Evidence), String> {
     let source = match team_mode {
         "uniform" => Teams::gen9ou_uniform()?,
         "sets" => Teams::gen9ou_sets()?,
         _ => return Err("expected uniform or sets".into()),
     };
-    let mut agg = BTreeMap::new();
-    crate::archive::visit(dir, |record, _| aggregate_shard(&source, record, &mut agg))?;
-    Ok(agg
-        .into_iter()
-        .map(|((a, d), (seen, kos, dmg))| (a, d, seen, kos, dmg))
-        .collect())
+    let mut model = Model::default();
+    let mut evidence = Evidence::default();
+    let mut corpus = Fnv1a::new();
+    let mut manifest = None;
+    examples.write_all(format!("porygon-examples-1 {}\n", schema()).as_bytes()).map_err(|e| e.to_string())?;
+    crate::archive::visit(dir, |record, _| {
+        if manifest.replace(record.manifest_hash).is_some_and(|old| old != record.manifest_hash) {
+            return Err("mixed training manifests".into());
+        }
+        corpus.write(&record.encode());
+        for example in replay(&source, record, &mut evidence)? {
+            let score = match record.outcome {
+                Outcome::Draw => 0.5,
+                Outcome::P1 => f64::from(example.side == SideId::P1),
+                Outcome::P2 => f64::from(example.side == SideId::P2),
+                Outcome::Aborted => return Err("aborted training record".into()),
+            };
+            model.update(example.features, score);
+            evidence.examples += 1;
+            examples.write_all(&record.match_id.0)
+                .and_then(|_| examples.write_all(&example.request.to_le_bytes()))
+                .and_then(|_| examples.write_all(&[example.side.index() as u8, example.slot, (2.0 * score) as u8]))
+                .and_then(|_| examples.write_all(&example.features.0.map(|v| (v * 255.0).round() as u8)))
+                .and_then(|_| examples.write_all(&example.counterfactuals))
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })?;
+    if evidence.examples == 0 {
+        return Err("no training examples".into());
+    }
+    let weights = model.weights.map(|w| w.to_string()).join(" ");
+    Ok((format!("porygon-value-1 {} {} {weights}\n", schema(), hex(&corpus.digest())), evidence))
 }
 
-fn aggregate_shard(
-    source: &Teams,
-    shard: &Shard,
-    agg: &mut BTreeMap<(u8, u8), (u32, u32, u32)>,
-) -> Result<(), String> {
-    // Teams are regenerated from the shard's seed, exactly as the
-    // batch generated them. If regeneration diverges, the shard's
-    // decisions would not replay, so fail rather than aggregate
-    // against the wrong teams.
-    let t1 = source.generate(stream_seed(shard.match_seed, Stream::Teams))?;
-    let t2 = source.generate(stream_seed(shard.match_seed ^ 0x5eed, Stream::Teams))?;
-    let teams = if shard.swapped { [t2, t1] } else { [t1, t2] };
+struct Example {
+    request: u32,
+    side: SideId,
+    slot: u8,
+    features: Features,
+    counterfactuals: [u8; 4],
+}
+
+fn replay(source: &Teams, record: &Shard, totals: &mut Evidence) -> Result<Vec<Example>, String> {
+    let seed = record.match_seed;
+    let mut teams = [source.generate(stream_seed(seed, Stream::Teams))?,
+        source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?];
+    if record.swapped {
+        teams.swap(0, 1);
+    }
     let format = Format::gen9_ou();
-    let mut battle = Battle::new(
-        format.clone(),
-        teams,
-        BattleOptions::new(Seed::fast(stream_seed(shard.match_seed, Stream::Battle))),
-    )
-    .map_err(|e| format!("start: {e}"))?;
+    let options = BattleOptions::new(Seed::fast(stream_seed(seed, Stream::Battle)));
+    let mut battle = Battle::new(format.clone(), teams, options).map_err(|e| e.to_string())?;
     let mut tracker = PublicTracker::for_format(&format);
-    let mut cursor = 0usize;
-    while !battle.is_over() {
-        tracker.apply_all(battle.events());
-        let pending = SideId::BOTH.map(|side| battle.request(side) != Request::Wait);
-        let required = pending.iter().filter(|&&p| p).count();
-        if required == 0 {
-            return Err("nonterminal battle without a requesting side".into());
+    let mut events = Attribution::default();
+    let mut examples = Vec::new();
+    let mut decisions = record.decisions.iter();
+    for request in 1..=crate::engine::MAX_REQUESTS + 1 {
+        for event in battle.drain_events() {
+            events.observe(&event, totals);
+            tracker.apply(&event);
         }
-        // Attribute moves before submitting: (attacker side, attack
-        // type, defend type, foe HP before).
-        let mut attributed: Vec<(SideId, u8, u8, u16, u16)> = Vec::new();
-        let mut submitted = 0usize;
-        for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
-            let record = shard
-                .decisions
-                .get(cursor)
-                .ok_or("shard decisions exhausted")?;
-            let legal = *battle.legal_actions(side);
-            let choice = pikapro_protocol::parse_choice_for(&battle, side, &record.choice, &[])
-                .map_err(|e| format!("decode choice: {e:?}"))?;
-            if !legal.is_legal(&choice) {
-                return Err("shard decision is illegal on replay".into());
+        if let Some(result) = battle.result() {
+            let outcome = match result.winner {
+                Some(SideId::P1) => Outcome::P1,
+                Some(SideId::P2) => Outcome::P2,
+                None => Outcome::Draw,
+            };
+            if decisions.next().is_some() || result.turns != record.turns || outcome != record.outcome {
+                return Err(format!("terminal replay drift at seed {seed}"));
             }
-            if let Choice::Actions(actions) = choice {
-                for action in actions {
-                    if let SlotAction::Move { index, .. } = action {
-                        let Some((_, mon)) = tracker.side(side).active(0) else { continue };
-                        let Some(move_id) = mon.moves.get(index as usize).map(|m| m.id) else { continue };
-                        let Some(foe_types) = tracker.types(side.foe(), 0) else { continue };
-                        let Some((_, foe)) = tracker.side(side.foe()).active(0) else { continue };
-                        attributed.push((side, format.dex.move_(move_id).ty as u8, foe_types.primary as u8, foe.hp.hp, foe.hp.max));
+            return Ok(examples);
+        }
+        let pending = SideId::BOTH.map(|side| battle.request(side) != Request::Wait);
+        for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
+            let decision = decisions.next().ok_or("incomplete decision tape")?;
+            if (decision.side, decision.request) != (side, request) {
+                return Err("decision belongs to another side or request".into());
+            }
+            let choice = pikapro_protocol::parse_choice_for(&battle, side, &decision.choice, &[])
+                .map_err(|e| format!("decode: {e:?}"))?;
+            if let Choice::Actions(actions) = choice
+                && let SlotAction::Move { index, gimmick, .. } = actions[0] {
+                let own = OwnOverlay::from_request(&battle.request_data(side));
+                let view = PlayerView::new(side, &tracker, &own);
+                totals.selected += 1;
+                if let Some(mon) = own.mons.first()
+                    && let Some(id) = crate::agents::selected_move(&view, index) {
+                    events.pending[side.index()] = Some((mon.id, id));
+                    if gimmick.is_none() && let Some(features) = Features::new(&view, id) {
+                        let legal = pikapro::legal::shown_actions(&battle, side, &own.revealed());
+                        let mut rng = pikapro::BattleRng::new(Seed::fast(
+                            stream_seed(seed, Stream::AgentP1) ^ (u64::from(request) << 1) ^ side.index() as u64
+                        ));
+                        let mut counterfactuals = [255; 4];
+                        if let Some(values) = crate::Search::default().values(&view, &legal, &mut rng) {
+                            for (candidate, value) in values {
+                                if let Choice::Actions(slots) = candidate
+                                    && let SlotAction::Move { index, .. } = slots[0] {
+                                    counterfactuals[index as usize] = ((1.0 + value) * 127.0).round() as u8;
+                                }
+                            }
+                        }
+                        examples.push(Example { request, side, slot: index, features, counterfactuals });
                     }
                 }
             }
-            let progress = battle
-                .submit(side, choice)
-                .map_err(|e| format!("submit: {e:?}"))?;
-            cursor += 1;
-            submitted += 1;
-            let expected = if submitted == required {
-                pikapro::Progress::Resolved
-            } else {
-                pikapro::Progress::Waiting
-            };
-            if progress != expected {
-                return Err("unexpected advancement".into());
-            }
-        }
-        // After resolution, measure the foe's HP delta for each
-        // attributed move. Singles only: the foe is the attacker's
-        // opponent's slot 0. Residual damage and multi-hit moves
-        // are included — this is an aggregate, not a damage
-        // calculation.
-        if !attributed.is_empty() {
-            tracker.apply_all(battle.events());
-            for (attacker, atk, def, before_hp, before_max) in attributed {
-                let entry = agg.entry((atk, def)).or_default();
-                entry.0 += 1;
-                if before_max == 0 {
-                    continue;
-                }
-                let Some((_, foe)) = tracker.side(attacker.foe()).active(0) else {
-                    continue;
-                };
-                let now_hp = foe.hp.hp;
-                let now_max = foe.hp.max.max(1);
-                // Fraction of max HP lost, in hundredths.
-                let before_frac = before_hp as u32 * 100 / before_max as u32;
-                let now_frac = now_hp as u32 * 100 / now_max as u32;
-                entry.2 += before_frac.saturating_sub(now_frac);
-                if foe.is_fainted() {
-                    entry.1 += 1;
-                }
-            }
+            battle.submit(side, choice).map_err(|e| format!("submit: {e:?}"))?;
         }
     }
-    if cursor != shard.decisions.len() {
-        return Err("shard decisions not fully consumed".into());
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn aggregate_empty_dir_is_empty() {
-        let dir = std::env::temp_dir().join("porygon-kb-empty-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let rows = build_from_shards(&dir, "sets").unwrap();
-        assert!(rows.is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+    Err("replay exceeded request limit".into())
 }

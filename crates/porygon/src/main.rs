@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use porygon::{
-    agents::{Heuristic, Knowledge, KnowledgeTable, Random},
+    agents::{Heuristic, Random},
     contract::{Manifest, Outcome, stream_seed, Stream},
     engine::{play_verified, Runner},
     search::Search,
@@ -30,30 +30,11 @@ fn agent_by_name(name: &str) -> Result<Box<dyn porygon::agent::Agent>, String> {
             }
             Ok(Box::new(Search { branch, horizon }))
         }
-        "knowledge" => Ok(Box::new(Knowledge::default())),
         other if let Some(path) = other.strip_prefix("knowledge:") => {
-            let text = std::fs::read_to_string(path).map_err(|e| format!("knowledge table {path}: {e}"))?;
-            let mut rows = Vec::new();
-            // {"rows":[[a,d,seen,kos,dmg],...]} — parse the inner arrays.
-            for chunk in text.split("]]").next().into_iter().flat_map(|s| s.split("],")) {
-                let chunk = chunk.trim().trim_start_matches("{\"rows\":[[");
-                if chunk.is_empty() {
-                    continue;
-                }
-                let nums: Vec<u32> = chunk
-                    .split(',')
-                    .filter_map(|n| n.trim().parse().ok())
-                    .collect();
-                if nums.len() == 5 {
-                    rows.push((nums[0] as u8, nums[1] as u8, nums[2], nums[3], nums[4]));
-                }
-            }
-            if rows.is_empty() {
-                return Err(format!("knowledge table {path}: no rows"));
-            }
-            Ok(Box::new(Knowledge { table: KnowledgeTable::from_rows(rows) }))
+            let bytes = std::fs::read(path).map_err(|e| format!("value model {path}: {e}"))?;
+            Ok(Box::new(porygon::kb::Model::decode(&bytes)?))
         }
-        other => Err(format!("unknown agent {other:?}; expected random, heuristic, or knowledge[:FILE]")),
+        other => Err(format!("unknown agent {other:?}; expected random, heuristic, search or knowledge:FILE")),
     }
 }
 
@@ -207,17 +188,25 @@ fn cmd_eval(a: &str, b: &str, first_seed: &str, count: &str, dir: &str) -> Resul
 }
 
 fn cmd_kb(shards: &str, mode: &str, out: &str) -> Result<(), String> {
-    let rows = porygon::kb::build_from_shards(std::path::Path::new(shards), mode)?;
-    let mut json = String::from("{\"rows\":[");
-    for (i, (a, d, seen, kos, dmg)) in rows.iter().enumerate() {
-        if i > 0 {
-            json.push(',');
+    use std::io::Write;
+    let examples = format!("{out}.examples");
+    let tmp = format!("{examples}.{}.tmp", std::process::id());
+    let file = std::fs::File::create_new(&tmp).map_err(|e| format!("create examples: {e}"))?;
+    let mut writer = std::io::BufWriter::new(file);
+    let result = porygon::kb::train(std::path::Path::new(shards), mode, &mut writer)
+        .and_then(|trained| {
+            writer.flush().and_then(|_| writer.get_ref().sync_all())
+                .and_then(|_| std::fs::rename(&tmp, &examples)).map_err(|e| e.to_string())?;
+            Ok(trained)
+        });
+    let (model, evidence) = result.map_err(|e| {
+        if let Err(cleanup) = std::fs::remove_file(&tmp) {
+            return format!("{e}, cleanup: {cleanup}");
         }
-        json.push_str(&format!("[{a},{d},{seen},{kos},{dmg}]"));
-    }
-    json.push_str("]}");
-    std::fs::write(out, json).map_err(|e| format!("write {out}: {e}"))?;
-    println!("wrote {out}: {} typed aggregates", rows.len());
+        e
+    })?;
+    std::fs::write(out, model).map_err(|e| format!("write {out}: {e}"))?;
+    println!("experimental model {out}, {evidence:?}");
     Ok(())
 }
 

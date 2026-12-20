@@ -104,6 +104,10 @@ impl Duel {
 
 impl Search {
     fn attack(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        self.values(view, legal, rng)?.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|(choice, _)| choice)
+    }
+
+    pub(crate) fn values(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Vec<(Choice, f64)>> {
         if legal.request() != Request::Move || !(1..=16).contains(&self.horizon) {
             return None;
         }
@@ -114,10 +118,9 @@ impl Search {
         if sets.is_empty() {
             return None;
         }
-        let own = view.own.mons.first()?;
         let actions: Vec<_> = legal.slot(0).iter().filter_map(|&action| {
             let SlotAction::Move { index, gimmick: None, .. } = action else { return None };
-            let hit = strike(view, me, *own.moves.get(index as usize)?)?;
+            let hit = strike(view, me, crate::agents::selected_move(view, index)?)?;
             (hit.damage.eff > 0).then_some((Choice::single(action), hit))
         }).take(self.branch).collect();
         if actions.len() < 2 {
@@ -140,7 +143,7 @@ impl Search {
                 *score += worst;
             }
         }
-        actions.into_iter().zip(scores).max_by(|a, b| a.1.total_cmp(&b.1)).map(|((choice, _), _)| choice)
+        Some(actions.into_iter().zip(scores).map(|((choice, _), sum)| (choice, sum / 32.0)).collect())
     }
 }
 
