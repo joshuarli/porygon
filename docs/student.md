@@ -5,6 +5,58 @@ synthetic Sets population. Epoch 64 remains the external learned control.
 The nonlinear model passed the three [lab screens](laboratory.md). Its
 gain did not transfer to the uniform generator or to Foul Play v3.
 
+## Learning from the v4 development population
+
+At 8182089 the larger teacher corpus beat the first 288 games in
+all three development screens. That comparison changes the policy mix.
+With the mix held fixed, all three gains were inconclusive. Fine-tuning
+recovered some of the deficit against Student32. Keep Student32.
+No inference about Foul Play transfer follows from these tests.
+
+The [teaching archive](../probes/search/evidence/teacher-v4.tar.gz)
+contains the 60 original development blocks (1440 synthetic action
+tapes and their paired receipts) from the [projection screens](projection.md).
+It excludes qualification and advice games. Reserve all these draws
+for development. The archive reproduced the full model byte for byte.
+The short, balanced and full fits saw respectively 7198, 5790 and
+36167 eligible external decisions. Balanced uses worker zero from
+each screen, retaining all teacher opponent proportions.
+
+| Challenger vs control | First seed | Simple | Duel | Heuristic |
+| --- | ---: | ---: | ---: | ---: |
+| Full vs short | 271974400 | +3.85 A | +6.09 A | +5.23 A |
+| Full vs balanced | 275251200 | +1.76 | +1.90 | +2.78 |
+| Full vs Student32 | 278528000 | −4.41 R | −6.54 R | −4.83 R |
+| Tuned vs full | 281804800 | +2.64 | +7.23 A | +5.40 A |
+| Tuned vs Student32 | 285081600 | −0.44 | −1.03 | +1.12 |
+
+Entries are percentage point differences at the [lab](laboratory.md)
+stop. A and R indicate advance and reject. All other comparisons
+exhausted 1024 pairs without a decision. These 51200 replayed games
+are development screens, with error control per screen only.
+
+Build the release examples at 8182089 and use a fresh DATA directory.
+Run from the repository root with release examples on PATH.
+
+```sh
+export LC_ALL=C
+mkdir "$DATA"
+tar -xzf probes/search/evidence/teacher-v4.tar.gz -C "$DATA"
+(
+    cd "$DATA" || exit 1
+    channel train mlp deep? values? visits? >short
+    channel train mlp deep0 values0 visits0 race/broad0 race/race0 race/visits0 strata/0/?-? >balanced
+    channel train mlp deep? values? visits? race/broad? race/race? race/visits? strata/?/?-? >full
+    evolve tune full 32 1 >head
+)
+old=crates/porygon/tests/fixtures/student32.txt
+lab round student:"$DATA/full" student:"$DATA/short" 271974400 128 8 "$DATA/size"
+lab round student:"$DATA/full" student:"$DATA/balanced" 275251200 128 8 "$DATA/mix"
+lab round student:"$DATA/full" student:"$old" 278528000 128 8 "$DATA/frozen"
+lab round student:"$DATA/head" student:"$DATA/full" 281804800 128 8 "$DATA/tuned"
+lab round student:"$DATA/head" student:"$old" 285081600 128 8 "$DATA/next"
+```
+
 ## Reproduce the decision models
 
 Build the release examples and verifier as in the [arena guide](arena.md).

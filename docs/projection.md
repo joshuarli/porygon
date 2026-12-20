@@ -116,6 +116,20 @@ if test "$((i%2))" = 1; then a=projection:visits; b=projection:stratified; fi
 lab "$a" "$b" "v4:$PRIOR" 5 250 "$((262144000+i*24))" 12 2 "$out" 2>"$out.log"
 ```
 
+At 8182089 the advice arm permitted Exchange48 to override visits
+on non-preview decisions only when its suggested action had at least
+80% of the leader's pooled visit share. The [ledger](../probes/search/evidence/advice.tsv)
+records 557 overrides against v4 and 320 against Simple. Results were
+85 vs 94 wins against v4 (123.758 vs 128.055 native CPU seconds,
+122.282 vs 126.419 rival CPU seconds) and 170 vs 168 against Simple
+(80.084 vs 81.233 native CPU seconds, rival time here is **wall**
+time). Each arm played 192 games per opponent. All 768 replayed.
+Every individual screen was inconclusive. Retain visits. Repeat the
+b7e02aa recipe with advice instead of stratified, 8 pairs per block,
+16 seeds per worker and starts 265420800 for v4 and 268697600 for
+`simple` (sample argument 1). Only the preceding 1440 development
+games entered the [teacher study](student.md).
+
 ## First trial protocol
 
 Use the standalone Rust search probe, native arm64 macOS, Gen 9 OU
