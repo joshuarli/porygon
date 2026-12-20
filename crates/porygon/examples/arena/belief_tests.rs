@@ -63,7 +63,7 @@ fn hidden_bench_does_not_change_choices_or_consumption() {
         let fallback = Method::Epoch(Role::Fallback);
         assert_eq!(opening(side, false, &empty, fallback), opening(side, true, &empty, fallback));
     }
-    for method in [Method::Guided, Method::Mixed, Method::Uct, Method::Rescue, Method::Refresh, Method::Reuse,
+    for method in [Method::Guided, Method::Mixed, Method::Uct, Method::Rescue, Method::Refresh, Method::Reuse, Method::Seeds,
                    Method::Epoch(Role::Order), Method::Epoch(Role::Prior), Method::Epoch(Role::Rollout),
                    Method::Epoch(Role::Opponent), Method::Epoch(Role::Combined)] {
         for side in SideId::BOTH {

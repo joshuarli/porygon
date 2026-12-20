@@ -258,7 +258,7 @@ impl<'a> Strategy<'a> {
     pub fn step(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
                 rng: &mut BattleRng) -> Option<Choice> {
         let frame = Frame { lines, overlay: *view.own, played: None,
-            accepted_seed: (self.method == Method::Reuse).then(Default::default) };
+            accepted_seed: matches!(self.method, Method::Reuse | Method::Seeds).then(Default::default) };
         if let Some(last) = self.frames.last() {
             let before = self.particles.len();
             let mut trace = (before > 0 && self.first_loss.is_none()).then(|| Loss {

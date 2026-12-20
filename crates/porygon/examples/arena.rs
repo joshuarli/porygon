@@ -233,7 +233,7 @@ const USAGE: &str = "arena fit MODEL DIR...
 arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
 POLICY is random, heuristic, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
-guided-rescue, guided-refresh, guided-reuse, or guided-{order,prior,rollout,opponent,fallback,combined}
+guided-rescue, guided-refresh, guided-reuse, guided-seeds, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
 OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR or v3:DIR.
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
@@ -283,6 +283,7 @@ fn main() -> Result<()> {
         "guided-rescue" => Some(Method::Rescue),
         "guided-refresh" => Some(Method::Refresh),
         "guided-reuse" => Some(Method::Reuse),
+        "guided-seeds" => Some(Method::Seeds),
         "guided-order" => Some(Method::Epoch(Role::Order)),
         "guided-prior" => Some(Method::Epoch(Role::Prior)),
         "guided-rollout" => Some(Method::Epoch(Role::Rollout)),
