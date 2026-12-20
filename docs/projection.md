@@ -35,3 +35,30 @@ Foul Play code, internal state or decisions are supplied to the
 challenger. Neither the prior nor the learned fallback is trained
 on these schedules. The donor samples chance internally, so exact
 game reproduction requires tapes. Fixed work does not fix decisions.
+
+## First trial at a540bdf
+
+The initial pilot scored 46/96 at 229376000 before stricter move
+and identifier checks. The frozen 3000-iteration trial scored
+159/384 and 153/384. Its combined 312/768 (40.625%) had paired
+95% Hoeffding interval 33.69–47.56%, failing the confidence gate.
+All games replayed. Three output names collided with build logs before
+any game was created. Moving those logs allowed the original three
+blocks to start with their assigned seeds. No game was discarded.
+
+There were 19090 searched and 449 fallback non-preview decisions
+with multiple choices. Searches also covered all 768 previews. The
+arena recorded 223.049 s of challenger decision wall time and 485.699 s
+of rival process CPU time. The adapter emitted 82 inference and one
+protocol warning lines. This evidence does not resolve those warnings.
+
+## Second trial protocol
+
+Increase only the per-sample budget to 7000 iterations. Keep the
+same 3 samples, challenger logic, opponent, prior, timer ceilings,
+two-seat schedule and scoring. Use two fresh windows starting at
+239206400 and 242483200, each with eight 40-pair blocks. Finish both,
+including failures. Evaluate this configuration separately from the
+first. Require at least 35% per window and a combined Hoeffding lower
+bound above 35%, now with radius sqrt(ln(80)/(2 × 640)) to cover
+both fixed tests at 95% family confidence. No pooling across budgets.
