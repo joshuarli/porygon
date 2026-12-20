@@ -103,7 +103,7 @@ impl<'a> Runner<'a> {
                     let view = PlayerView::new(side, &tracker, &own);
                     let agent = &self.agents[side.index()];
                     agent
-                        .decide(&view, &legal, &mut rngs[side.index()])
+                        .decide_fork(&battle, &view, &legal, &mut rngs[side.index()])
                         .ok_or("agent returned no legal choice")?
                 };
                 if !legal.is_legal(&choice) {

@@ -149,7 +149,6 @@ fn aggregate_shard(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn aggregate_empty_dir_is_empty() {

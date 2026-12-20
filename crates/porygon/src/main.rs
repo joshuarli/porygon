@@ -4,6 +4,7 @@ use porygon::{
     agents::{Heuristic, Knowledge, KnowledgeTable, Random},
     contract::{Manifest, Outcome, stream_seed, Stream},
     engine::{play_verified, Runner},
+    search::Search,
     shard::Shard,
     teams::Teams,
 };
@@ -19,6 +20,16 @@ fn agent_by_name(name: &str) -> Result<Box<dyn porygon::agent::Agent>, String> {
     match name {
         "random" => Ok(Box::new(Random)),
         "heuristic" => Ok(Box::new(Heuristic)),
+        "search" => Ok(Box::new(Search::default())),
+        other if let Some(spec) = other.strip_prefix("search:") => {
+            let mut parts = spec.split(',');
+            let branch: usize = parts.next().and_then(|v| v.parse().ok()).ok_or("search:<branch>,<horizon>")?;
+            let horizon: u32 = parts.next().and_then(|v| v.parse().ok()).ok_or("search:<branch>,<horizon>")?;
+            if branch == 0 || horizon == 0 {
+                return Err("search branch and horizon must be >= 1".into());
+            }
+            Ok(Box::new(Search { branch, horizon, ..Search::default() }))
+        }
         "knowledge" => Ok(Box::new(Knowledge::default())),
         other if let Some(path) = other.strip_prefix("knowledge:") => {
             let text = std::fs::read_to_string(path).map_err(|e| format!("knowledge table {path}: {e}"))?;
