@@ -137,6 +137,33 @@ is logged. This rule belongs to the adapter, outside upstream MCTS.
 Ordinary switches still use Foul Play. Missing targets abort the run.
 Run `python3 tools/test_foul_play_match.py` in the isolated environment.
 
+### Frozen independent validation
+
+At c5cb8e6 run guided and heuristic with the revive-first adapter on four
+128-pair blocks each, starting at 29000000, 29000128, 29000256 and
+29000384. Use the same prior, 5 ms per sample and 250 ms ceiling.
+Validate each directory with porygon verify. Check identical receipt
+headers within each challenger, then concatenate rows in increasing
+seed order with just one header. Check 512 pairs per challenger and
+run compare with guided first. All 2,048 games replayed, zero draws.
+The prior, training, development and validation rosters were disjoint.
+
+| Challenger | Wins per 256-game block | Overall | Paired 95% | Decision wall s | FP CPU s |
+|---|---|---:|---:|---:|---:|
+| Guided | 59, 58, 59, 54 | 230/1024 | .1646–.2846 | 71.571 | 694.779 |
+| Heuristic | 35, 32, 32, 40 | 139/1024 | .0757–.1958 | .066 | 648.338 |
+
+The paired gain was +8.89 points [−3.12, +20.89]. This is inconclusive.
+Guided ran 2,479,346 simulations over 11,715 of 26,426 post-preview
+decisions. Its remaining 14,711 decisions used fallback, including
+single-choice requests. The adapter supplied three revival choices, one
+against guided and two against heuristic. Foul Play also warned about
+reverse inference, a Moltres party lookup and 126 conversions truncating
+a fifth move named Throat Chop. Conversions can repeat within a request.
+These are results against the pinned adapter with its tracking limitations.
+Foul Play remains substantially ahead. CPU consumption differs sharply
+under the shared limit.
+
 ## Sparse position model
 
 The arena can replace the nonterminal score in guided rollouts. It fits

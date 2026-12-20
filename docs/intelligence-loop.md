@@ -116,6 +116,38 @@ replay 169.02 ms and block storage including cloning 82.02 ms. Replay
 repeats work from other stages. These timers cannot be added to infer
 throughput.
 
+### Calibrated model ablation
+
+Freeze the 892239c model and run all four variants on the same 10,000
+new pairs from 30000000. The profile tool checks all 20,000 roster slots
+against earlier splits. Field 1 is the version, 2 and 3 bind schema and
+corpus, 4–15 are outcome coefficients and the rest are damage corrections.
+
+```sh
+cut -d ' ' -f1-15 calibrated >logistic
+printf '%s 0 0 0 0 0 0 0 0 0 0 0 0\n' "$(cut -d ' ' -f1-3 calibrated)" >zero
+printf '%s %s\n' "$(cat zero)" "$(cut -d ' ' -f16- calibrated)" >damage
+porygon eval knowledge:calibrated heuristic 30000000 10000 full-eval
+porygon eval knowledge:damage heuristic 30000000 10000 damage-eval
+porygon eval knowledge:logistic heuristic 30000000 10000 logistic-eval
+porygon eval knowledge:zero heuristic 30000000 10000 zero-eval
+target/release/examples/compare full-eval/*.tsv damage-eval/*.tsv
+```
+
+| Terms enabled | Wins / 20000 | Score | Paired 95% |
+|---|---:|---:|---:|
+| Neither | 10000 | .50000 | .4864–.5136 |
+| Logistic only | 9989 | .49945 | .4859–.5130 |
+| Damage only | 10305 | .51525 | .5017–.5288 |
+| Both | 10336 | .51680 | .5032–.5304 |
+
+There were no draws. Damage corrections alone reproduced most of the
+observed advantage. Adding the logistic term changed 430 pair scores and
+gained .155 percentage points [−2.561, +2.871]. Adding damage to logistic
+gained 1.735 points [−.981, +4.451]. Neither incremental comparison
+isolates a statistically clear effect. No generalized learning claim
+follows. See the [full-battle arena](arena.md) for independent results.
+
 ## Experimental storage
 
 At d118dc1 use the same release build, Apple M5 Max, rustc 1.100.1,
