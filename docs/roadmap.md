@@ -23,7 +23,7 @@ the solver reference. The policy has yet to improve the solver.
 
 **Bronze remains open.** The [development lab](laboratory.md) screened
 five separate search roles and one combination, three training replicas,
-one warm-start league and an exact particle recovery experiment. Epoch 64
+one warm-start league and three particle recovery experiments. Epoch 64
 and guided remain the learned and solver references. Independent gains
 replicated on Simple only. The revised Foul Play comparison is still
 experimental. No matched-spending result or 35% milestone is established.
@@ -31,18 +31,19 @@ No autonomous background runs are required to resume.
 
 ## Next acceptance gates in priority order
 
-1. Diagnose the first loss of every surviving particle using the recorded
-   observation, rejected proposal and first differing public event or own
-   request field. Compare unknown-action, damage-roll and set mismatch
-   rates. Keep hidden truth in a separate evaluator. Extra rejection draws
-   recovered some coverage but did not earn promotion. Next compare
-   proposals conditioned on public action order and damage at fixed work.
-2. Qualify v3 on a new schedule. First reproduce the 33 empty reverse
-   damage intersections on the development blocks at 68812800, 68812832,
-   68812864 and 68812896. Capture the move, ordering, public HP precision,
-   spread and damage bounds at the first contradiction. Add Showdown
-   request fixtures for failed switches, Illusion, revival and recharge.
-   Compare fixed work, matched actual CPU and matched deadlines.
+1. Replicate guided-reuse on fresh schedules. It reached 59.7% strategic
+   coverage vs 47.2% against v3 and scored 27.34% vs 22.27%. The interval
+   includes zero. First isolate seed reuse without set retention. Compare
+   against guided and refresh under fixed proposal and rollout budgets.
+   Evaluate posterior calibration separately using synthetic ground truth
+   outside the agent. Do not count correlated hits as independent evidence.
+2. The [channel audit](laboratory.md) reproduced all 33 v3 damage
+   contradictions. Start with 68812810 P1 request 27. Compare conditional
+   Avalanche power against Showdown and the pinned reverse calculator.
+   Check multi-hit aggregation and move order separately. Version any
+   correction and replay all 512 reference games before fresh tournaments.
+   Add Showdown request fixtures for failed switches, Illusion, revival
+   and recharge. Compare fixed work, matched actual CPU and deadlines.
 3. Use the three-opponent development round before independent validation.
    Preserve opponent-specific scores. Find disagreements between the
    solver and epoch 64 and evaluate counterfactual continuations on

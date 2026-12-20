@@ -193,6 +193,38 @@ no protocol warning lines. The upstream handler retains its candidate
 set when the damage filter would discard every option. This discrepancy
 remains open. Treat v3 as an experimental benchmark.
 
+### Replaying damage contradictions
+
+The `channel` example regenerates each v3 game from its receipt and
+checksummed action tapes. It emits only the external seat's requests,
+visible events and recorded choices. It buffers events across waits and
+discards undelivered events at game end. The offline audit reconstructs
+the last selected move and runs the pinned inference updates without
+calling search. Use the same pinned environment and prior as the run.
+Keep this output offline. It contains the external player's private team.
+
+```sh
+cargo build --locked --offline --release --example channel
+target/release/examples/channel external/?-? >channel.txt
+python3 tools/foul_play_audit.py prior <channel.txt >damage.jsonl
+```
+
+Repeat for each of the four 8f831bd v3 rescue screens above. The original
+512 games replayed with 11, 6, 4 and 12 contradictions. The multiset of
+all 33 logged damage amounts matched the live run. Rerunning the timed
+opponent can change the trajectories. The audit emits visible events,
+move, inferred order, fraction lost, number of candidates and distinct
+rejected spreads with raw damage bounds. It relies on the pinned upstream
+debug message format. Never use the absence of messages alone as proof
+of a correct damage model.
+
+Twelve contradictions involved Avalanche. For example, at 68812810,
+P1 request 27, Focus Blast left Avalugg at 1/394 through Sturdy before
+Avalanche knocked out Grumpig. A rejected spread implied a loss of
+156.52 HP against a predicted maximum of 90. The pattern is consistent
+with missing conditional power. It does not establish which component
+is at fault. The other 21 contradictions cover 14 moves. Keep v3 frozen.
+
 ## Independent training replicas
 
 Three additional training streams changed both the perturbation sequence
