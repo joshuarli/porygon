@@ -70,6 +70,7 @@ impl Manifest {
                 include_str!("agents.rs"), include_str!("search.rs"), include_str!("engine.rs"),
                 include_str!("agent.rs"), include_str!("damage.rs"), include_str!("teams.rs"),
                 include_str!("contract.rs"), include_str!("main.rs"), include_str!("kb.rs"),
+                include_str!("archive.rs"), include_str!("shard.rs"), include_str!("../../../Cargo.lock"),
             ] {
                 code.write(&(source.len() as u64).to_be_bytes());
                 code.write(source.as_bytes());

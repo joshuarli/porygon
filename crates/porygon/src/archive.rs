@@ -61,7 +61,7 @@ fn decode(bytes: &[u8]) -> Result<Vec<Shard>, String> {
         }
         let end = 4 + take_size(rest)?;
         let record = Shard::decode(rest.get(4..end).ok_or("truncated record")?)?;
-        if record.swapped || record.match_id != crate::contract::record_id(record.manifest_hash, record.match_seed, false) {
+        if record.swapped {
             return Err("invalid experimental record identity".into());
         }
         if let Some(prev) = records.last() {
@@ -119,19 +119,37 @@ pub fn ensure_block(dir: &Path, manifest: &Manifest, first: u64, count: u64,
     }
 }
 
-/// Merge in deterministic file order, rejecting conflicting record fingerprints.
+fn records(path: &Path) -> Result<Vec<Shard>, String> {
+    match path.extension().and_then(|s| s.to_str()) {
+        Some("pblock") => read(path),
+        Some("shard") => Ok(vec![Shard::read(path)?]),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// Merge by starting seed, rejecting conflicting record fingerprints.
+/// A first pass reads the ranges so renames cannot change training order.
 pub fn visit(dir: &Path, mut consume: impl FnMut(&Shard, bool) -> Result<(), String>) -> Result<u64, String> {
-    let mut paths = fs::read_dir(dir).map_err(|e| e.to_string())?
-        .map(|entry| entry.map(|e| e.path())).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if !entry.file_type().map_err(|e| e.to_string())?.is_file() {
+            continue;
+        }
+        if let Some(first) = records(&path)?.first() {
+            paths.push((first.match_seed, first.match_id, path));
+        }
+    }
     paths.sort();
     let mut seen = BTreeMap::<MatchId, [u8; 32]>::new();
-    for path in paths {
-        let records = match path.extension().and_then(|s| s.to_str()) {
-            Some("pblock") => read(&path)?,
-            Some("shard") => vec![Shard::read(&path)?],
-            _ => continue,
-        };
-        for (i, record) in records.iter().enumerate() {
+    for (seed, id, path) in paths {
+        let records = records(&path)?;
+        if records.first().is_none_or(|r| (r.match_seed, r.match_id) != (seed, id)) {
+            return Err(format!("archive changed during merge: {}", path.display()));
+        }
+        let mut sample = true;
+        for record in &records {
             let hash = digest(&record.encode());
             if let Some(old) = seen.insert(record.match_id, hash) {
                 if old != hash {
@@ -139,7 +157,8 @@ pub fn visit(dir: &Path, mut consume: impl FnMut(&Shard, bool) -> Result<(), Str
                 }
                 continue;
             }
-            consume(record, i == 0)?;
+            consume(record, sample)?;
+            sample = false;
         }
     }
     Ok(seen.len() as u64)
@@ -161,7 +180,12 @@ mod tests {
         ensure_block(&dir, &m, 1, 3, make).unwrap();
         ensure_block(&dir, &m, 1, 3, |_| panic!("regenerated")).unwrap();
         ensure_block(&dir, &m, 3, 2, make).unwrap();
-        assert_eq!(visit(&dir, |_, _| Ok(())).unwrap(), 4);
+        let path = |seed, count| dir.join(format!("experimental-{}-{count}.pblock", match_id(&m, seed, false)));
+        fs::rename(path(1, 3), dir.join("z.pblock")).unwrap();
+        fs::copy(path(3, 2), dir.join("a.pblock")).unwrap();
+        let mut order = Vec::new();
+        assert_eq!(visit(&dir, |r, _| { order.push(r.match_seed); Ok(()) }).unwrap(), 4);
+        assert_eq!(order, [1, 2, 3, 4]);
         let mut bad = make(3).unwrap();
         bad.turns += 1;
         bad.write_atomic(&dir).unwrap();

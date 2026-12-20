@@ -1,23 +1,6 @@
-//! Shard format: one immutable, checksummed file per match.
-//!
-//! Layout (all integers little-endian):
-//!
-//! ```text
-//! magic       "PORYGON-SHARD" (12 bytes)
-//! version     u32   (SHARD_CODEC_VERSION)
-//! header_len  u32
-//! header      JSON bytes: manifest hash, match id, seed, swapped,
-//!             team source, outcome, turns, decision count
-//! payload_len u32
-//! payload     one line per decision: request<TAB>side<TAB>choice
-//! checksum    u32 FNV-1a over header + payload
-//! ```
-//!
-//! Writes are atomic: write to `<name>.tmp`, fsync, rename. A shard
-//! with a bad magic, version, length, or checksum is rejected, never
-//! partially trusted. `verify` replays every shard's decisions and
-//! compares the outcome, so a corrupt-but-checksummed shard is still
-//! caught by replay.
+//! One checksummed trajectory, standalone or length-prefixed inside a block.
+//! New records carry an optional v1 provenance extension. Legacy records
+//! remain replayable but are ineligible for training.
 
 use std::io::Read;
 
@@ -28,6 +11,7 @@ pub const MAGIC: &[u8; 13] = b"PORYGON-SHARD";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shard {
     pub manifest_hash: [u8; 32],
+    policy: Option<String>,
     pub match_id: MatchId,
     pub match_seed: u64,
     pub swapped: bool,
@@ -47,6 +31,7 @@ impl Shard {
     ) -> Self {
         Self {
             manifest_hash: manifest.hash(),
+            policy: Some(manifest.policy.clone()),
             match_id: crate::contract::match_id(manifest, match_seed, swapped),
             match_seed,
             swapped,
@@ -56,8 +41,14 @@ impl Shard {
         }
     }
 
+    pub fn matches_source(&self, mode: &str) -> bool {
+        self.policy.as_ref().is_some_and(|policy| {
+            Manifest::gen9ou(format!("pikapro-teams:{mode}"), policy).hash() == self.manifest_hash
+        })
+    }
+
     pub fn encode(&self) -> Vec<u8> {
-        let header = format!(
+        let mut header = format!(
             "{{\"contract\":{},\"format\":\"{}\",\"donor\":\"{}\",\"oracle\":\"{}\",\"codec\":{},\"manifest_hash\":\"{}\",\"match_id\":\"{}\",\"seed\":{},\"swapped\":{},\"outcome\":\"{}\",\"turns\":{},\"decisions\":{}}}",
             crate::contract::CONTRACT_VERSION,
             "gen9ou",
@@ -72,6 +63,10 @@ impl Shard {
             self.turns,
             self.decisions.len(),
         );
+        if let Some(policy) = &self.policy {
+            header.pop();
+            header.push_str(&format!(",\"experimental_policy_hex\":\"{}\"}}", hex(policy.as_bytes())));
+        }
         let mut payload = String::new();
         for d in &self.decisions {
             payload.push_str(&format!(
@@ -141,17 +136,23 @@ impl Shard {
             }
         };
         let manifest_hash = parse_hex32(&field("manifest_hash")?)?;
-        let mut match_id_bytes = [0u8; 32];
-        let id_hex = field("match_id")?;
-        if id_hex.len() != 64 {
-            return Err("bad match_id".into());
+        let match_id = MatchId(parse_hex32(&field("match_id")?)?);
+        let match_seed = field("seed")?.parse().map_err(|_| "bad seed")?;
+        let swapped = field("swapped")?.parse().map_err(|_| "bad seat flag")?;
+        if match_id != crate::contract::record_id(manifest_hash, match_seed, swapped) {
+            return Err("record identity mismatch".into());
         }
-        for (i, pair) in id_hex.as_bytes().chunks(2).enumerate() {
-            match u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16) {
-                Ok(b) => match_id_bytes[i] = b,
-                Err(_) => return Err("bad match_id hex".into()),
+        let policy = if header.contains("\"experimental_policy_hex\":") {
+            let value = field("experimental_policy_hex")?;
+            if value.len() % 2 != 0 || !value.is_ascii() {
+                return Err("bad policy".into());
             }
-        }
+            let bytes = (0..value.len()).step_by(2).map(|i| u8::from_str_radix(&value[i..i+2], 16))
+                .collect::<Result<Vec<_>, _>>().map_err(|_| "bad policy encoding")?;
+            Some(String::from_utf8(bytes).map_err(|_| "policy not utf-8")?)
+        } else {
+            None
+        };
         let mut decisions = Vec::new();
         for line in payload.lines() {
             if line.is_empty() {
@@ -167,11 +168,12 @@ impl Shard {
             let choice = parts.next().ok_or("bad choice")?.to_string();
             decisions.push(Decision { request, side, choice });
         }
-        Ok(Shard {
+        let record = Shard {
             manifest_hash,
-            match_id: MatchId(match_id_bytes),
-            match_seed: field("seed")?.parse().map_err(|_| "bad seed".to_string())?,
-            swapped: field("swapped")? == "true",
+            policy,
+            match_id,
+            match_seed,
+            swapped,
             outcome: match field("outcome")?.as_str() {
                 "p1" => Outcome::P1,
                 "p2" => Outcome::P2,
@@ -180,7 +182,11 @@ impl Shard {
             },
             turns: field("turns")?.parse().map_err(|_| "bad turns".to_string())?,
             decisions,
-        })
+        };
+        if record.encode() != bytes {
+            return Err("noncanonical record or mismatched donor metadata".into());
+        }
+        Ok(record)
     }
 
     /// Atomic write: tmp file, fsync, rename.
@@ -211,7 +217,7 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 pub fn parse_hex32(text: &str) -> Result<[u8; 32], String> {
-    if text.len() != 64 {
+    if text.len() != 64 || !text.is_ascii() {
         return Err("bad hash length".into());
     }
     let mut out = [0u8; 32];
@@ -239,7 +245,7 @@ mod tests {
 
     #[test]
     fn round_trip_and_tamper_rejected() {
-        let m = Manifest::gen9ou("test", "random");
+        let m = Manifest::gen9ou("pikapro-teams:sets", "random");
         let shard = Shard::new(
             &m,
             42,
@@ -248,6 +254,11 @@ mod tests {
             12,
             vec![Decision { request: 1, side: SideId::P1, choice: "team 123456".into() }],
         );
+        assert!(shard.matches_source("sets"));
+        assert!(!shard.matches_source("uniform"));
+        let mut legacy = shard.clone();
+        legacy.policy = None;
+        assert!(!Shard::decode(&legacy.encode()).unwrap().matches_source("sets"));
         let encoded = shard.encode();
         assert_eq!(Shard::decode(&encoded).unwrap(), shard);
         let mut bad = encoded.clone();

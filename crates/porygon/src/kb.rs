@@ -15,7 +15,7 @@ use crate::contract::{Fnv1a, Manifest, Outcome, Stream, stream_seed};
 use crate::shard::{Shard, hex};
 use crate::teams::Teams;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Model {
     pub(crate) identity: String,
     weights: [f64; WIDTH],
@@ -134,6 +134,9 @@ pub fn train(dir: &Path, team_mode: &str, examples: &mut impl std::io::Write) ->
     let mut manifest = None;
     examples.write_all(format!("porygon-examples-1 {}\n", schema()).as_bytes()).map_err(|e| e.to_string())?;
     crate::archive::visit(dir, |record, _| {
+        if !record.matches_source(team_mode) {
+            return Err(format!("unknown or incompatible training provenance at {}", record.match_id));
+        }
         if manifest.replace(record.manifest_hash).is_some_and(|old| old != record.manifest_hash) {
             return Err("mixed training manifests".into());
         }

@@ -170,42 +170,59 @@ fn cmd_eval(a: &str, b: &str, first_seed: &str, count: &str, dir: &str) -> Resul
     let agent_a = agent_by_name(a)?;
     let agent_b = agent_by_name(b)?;
     let mut evaluation = Evaluation::default();
+    let policy_a = policy_identity(a, agent_a.as_ref());
+    let policy_b = policy_identity(b, agent_b.as_ref());
+    let manifest = Manifest::gen9ou("pikapro-teams:sets", format!("{policy_a}/{policy_b}"));
+    let identity = porygon::shard::hex(&manifest.hash());
+    let mut receipt = format!("experimental-pairs-1\t{identity}\t{policy_a}\t{policy_b}\nseed\tA_as_p1\tA_as_p2\n");
     for i in 0..count {
         let seed = first.checked_add(i).ok_or("seed overflow")?;
         let t1 = source.generate(stream_seed(seed, Stream::Teams))?;
         let t2 = source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?;
+        receipt.push_str(&seed.to_string());
         evaluation.pair([agent_a.as_ref(), agent_b.as_ref()], |agents| {
             let record = play_verified(&Runner::new(agents), [t1.clone(), t2.clone()], seed)?;
+            receipt.push('\t');
+            receipt.push_str(record.outcome.as_str());
             Ok(record.outcome)
         }).map_err(|e| format!("pair {seed}: {e}"))?;
+        receipt.push('\n');
     }
     let [wins_a, wins_b] = evaluation.wins;
     let (mean, low, high) = evaluation.score_interval();
+    let dir = std::path::Path::new(dir);
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("eval-{identity}-{first}-{count}.tsv"));
+    publish(&path, |w| w.write_all(receipt.as_bytes()).map_err(|e| e.to_string()))?;
     println!("experimental {a} vs {b}: {wins_a} - {wins_b}, {} draws", evaluation.draws);
     println!("{a} score {mean:.4}, paired Hoeffding 95% [{low:.4}, {high:.4}], {count} pairs from {first}");
-    let _ = dir;
+    println!("receipt {}", path.display());
     Ok(())
 }
 
-fn cmd_kb(shards: &str, mode: &str, out: &str) -> Result<(), String> {
+fn publish<T>(path: &std::path::Path, write: impl FnOnce(&mut dyn std::io::Write) -> Result<T, String>) -> Result<T, String> {
     use std::io::Write;
-    let examples = format!("{out}.examples");
-    let tmp = format!("{examples}.{}.tmp", std::process::id());
-    let file = std::fs::File::create_new(&tmp).map_err(|e| format!("create examples: {e}"))?;
+    let mut name = path.as_os_str().to_owned();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let file = std::fs::File::create_new(&name).map_err(|e| format!("create {name:?}: {e}"))?;
     let mut writer = std::io::BufWriter::new(file);
-    let result = porygon::kb::train(std::path::Path::new(shards), mode, &mut writer)
-        .and_then(|trained| {
-            writer.flush().and_then(|_| writer.get_ref().sync_all())
-                .and_then(|_| std::fs::rename(&tmp, &examples)).map_err(|e| e.to_string())?;
-            Ok(trained)
-        });
-    let (model, evidence) = result.map_err(|e| {
-        if let Err(cleanup) = std::fs::remove_file(&tmp) {
-            return format!("{e}, cleanup: {cleanup}");
-        }
-        e
+    let result = write(&mut writer).and_then(|value| {
+        writer.flush().and_then(|_| writer.get_ref().sync_all())
+            .and_then(|_| std::fs::rename(&name, path)).map_err(|e| format!("publish {path:?}: {e}"))?;
+        Ok(value)
+    });
+    if let Err(error) = &result && let Err(cleanup) = std::fs::remove_file(&name) {
+        return Err(format!("{error}, cleanup {name:?}: {cleanup}"));
+    }
+    result
+}
+
+fn cmd_kb(shards: &str, mode: &str, out: &str) -> Result<(), String> {
+    let examples = format!("{out}.examples");
+    let (model, evidence) = publish(std::path::Path::new(&examples), |mut writer| {
+        porygon::kb::train(std::path::Path::new(shards), mode, &mut writer)
     })?;
-    std::fs::write(out, model).map_err(|e| format!("write {out}: {e}"))?;
+    publish(std::path::Path::new(out), |w| w.write_all(model.as_bytes()).map_err(|e| e.to_string()))?;
     println!("experimental model {out}, {evidence:?}");
     Ok(())
 }
