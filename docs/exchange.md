@@ -95,3 +95,21 @@ weights on Student32. Test the six paired differences against Exchange48
 using threshold 120 for simultaneous one-sided 95% bounds. Require all
 six positive. This tests a new composition of familiar set sources.
 Simple is the only external implementation in these six endpoints.
+
+Run `transfer hybrid "$f/exchange48.txt"`. The first three members of
+the Uniform draw use the team stream with seed bit 48 toggled. The
+test completed 196608 verified games over 323500 audited rosters.
+Four of six comparisons passed. The command returns a failed gate.
+
+| Opponent | Control | Exchange48 / 24576 | Control / 24576 | Gain, pp | Lower, pp |
+|---|---|---:|---:|---:|---:|
+| Simple | Epoch 64 | 14383 | 13179 | 4.90 | 3.47 |
+| Simple | Student32 | 14383 | 14000 | 1.56 | 0.14 |
+| Simple | Initial | 14383 | 14023 | 1.46 | 0.25 |
+| Duel | Epoch 64 | 16032 | 15941 | 0.37 | −0.98 |
+| Duel | Student32 | 16032 | 16159 | −0.52 | −1.82 |
+| Duel | Initial | 16032 | 15609 | 1.72 | 0.58 |
+
+The learned head improved over initialization against both opponents
+under the mixture test. Conservative Hoeffding intervals cross zero for
+both of these comparisons. The duel results prevent a broader claim.

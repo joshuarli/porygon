@@ -179,7 +179,18 @@ fn replicas(dir: &Path) -> Result<(), String> {
 mod simple;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Trial { Student, Mixed, Screen, Initial, Tuned, Frozen }
+enum Trial { Student, Mixed, Screen, Initial, Tuned, Frozen, Hybrid }
+
+fn compose(sets: &Teams, uniform: &Teams, seed: u64) -> Result<Option<Team>, String> {
+    use pikapro_validate::{SetInfo, check_preset};
+    let a = sets.generate(stream_seed(seed, Stream::Teams))?;
+    let b = uniform.generate(stream_seed(seed ^ (1 << 48), Stream::Teams))?;
+    let team = Team::new(a.sets.iter().zip(&b.sets).take(3)
+        .flat_map(|(x,y)| [x.clone(), y.clone()]).collect());
+    let info: Vec<_> = team.sets.iter().map(|s| SetInfo::new(s, "", false)).collect();
+    let check = check_preset(&Format::gen9_ou(), &team, &info);
+    Ok((check.messages.is_empty() && check.team == team).then_some(team))
+}
 
 fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     use porygon::{agent::Agent, student::Student, policy::Policy, Runner, play_verified};
@@ -188,7 +199,7 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     let screen = matches!(trial, Trial::Screen | Trial::Initial | Trial::Tuned);
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let model: Box<dyn Agent> = match trial {
-        Trial::Tuned | Trial::Frozen => Box::new(Exchange::decode(&text)?),
+        Trial::Tuned | Trial::Frozen | Trial::Hybrid => Box::new(Exchange::decode(&text)?),
         Trial::Initial => Box::new(Exchange::new(Student::decode(&text)?, INITIAL)),
         _ => Box::new(Student::decode(&text)?),
     };
@@ -197,7 +208,8 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     if fields.next() != Some(FINAL) { return Err("wrong checkpoint".into()); }
     let weights = fields.map(str::parse::<f64>).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     let control = Policy::new(weights.try_into().map_err(|_| "wrong epoch width")?);
-    let frozen = trial == Trial::Frozen;
+    let hybrid = trial == Trial::Hybrid;
+    let frozen = trial == Trial::Frozen || hybrid;
     let expected = if frozen {
         "exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7"
     } else if mixed {
@@ -257,6 +269,19 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
             }
         }
     }
+    if hybrid {
+        for i in 0..4 {
+            let first = 199884800 + i * 32768;
+            let source = if i < 2 { &sets } else { &uniform };
+            for seed in first..first+16384 {
+                for team in pair(source, seed)? { seen.insert(roster(&team)); }
+            }
+        }
+    }
+    let parent = Student::decode(include_str!("../tests/fixtures/student32.txt"))?;
+    let initial = Exchange::new(parent.clone(), INITIAL);
+    let mut arms = vec![candidate, &control as &dyn Agent];
+    if hybrid { arms.extend([&parent as &dyn Agent, &initial]); }
     let duel = porygon::Search::default();
     let simple = simple::Simple;
     let passed = std::thread::scope(|scope| {
@@ -265,7 +290,10 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
             ("sets/simple", &sets, &simple as &dyn Agent), ("sets/duel", &sets, &duel),
             ("uniform/simple", &uniform, &simple), ("uniform/duel", &uniform, &duel),
         ].into_iter().enumerate() {
+            if hybrid && i >= 2 { break; }
+            let label = if hybrid { ["hybrid/simple", "hybrid/duel"][i] } else { label };
             let (start, size) = match trial {
+                Trial::Hybrid => (203161600, 12288),
                 Trial::Student => (170393600, 4096),
                 Trial::Mixed => (176947200, 4096),
                 Trial::Frozen => (199884800, 16384),
@@ -273,18 +301,24 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
             };
             let first = start + i as u64 * 32768;
             let mut games = Vec::new();
-            for seed in first..first+size {
-                let teams = pair(source, seed)?;
+            for seed in first..first+16384 {
+                let teams = if hybrid {
+                    let Some(a) = compose(&sets, &uniform, seed)? else { continue };
+                    let Some(b) = compose(&sets, &uniform, seed ^ OPPONENT_MASK)? else { continue };
+                    [a, b]
+                } else { pair(source, seed)? };
                 for team in &teams {
                     if !seen.insert(roster(team)) { return Err(format!("repeated roster at {seed}")); }
                 }
                 games.push((seed, teams));
+                if games.len() == size { break; }
             }
-            let control = &control;
+            if games.len() != size { return Err("insufficient valid pairs".into()); }
+            let arms = arms.as_slice();
             jobs.push(scope.spawn(move || {
-                let mut results = [Vec::new(), Vec::new()];
+                let mut results = vec![Vec::new(); arms.len()];
                 for (seed, teams) in games {
-                    for (scores, agent) in results.iter_mut().zip([candidate, control]) {
+                    for (scores, &agent) in results.iter_mut().zip(arms) {
                         let mut sum = 0.;
                         for seat in SideId::BOTH {
                             let mut agents = [agent, opponent];
@@ -302,7 +336,10 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
         let mut passed = true;
         for job in jobs {
             let (label, results) = job.join().map_err(|_| "evaluation worker failed")??;
-            passed &= test(label, &results[0], &results[1], |_| true, 0.);
+            for (scores, base) in results[1..].iter().zip(["epoch64", "student32", "initial"]) {
+                let endpoint = if hybrid { format!("{label}/{base}") } else { label.to_string() };
+                passed &= report(&endpoint, &results[0], scores, |_| true, 0., hybrid);
+            }
         }
         Ok::<_, String>(passed)
     })?;
@@ -310,7 +347,8 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
         println!("exploratory only {}", candidate.name());
         return Ok(());
     }
-    println!("distinct_rosters={} all_four_pass={passed}", seen.len());
+    let gate = if hybrid { "all_six_pass" } else { "all_four_pass" };
+    println!("distinct_rosters={} {gate}={passed}", seen.len());
     if !passed { return Err("student transfer gate not met".into()); }
     Ok(())
 }
@@ -322,6 +360,7 @@ fn main() -> Result<(), String> {
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),
             Some("exchange") => Some(Trial::Initial),
+            Some("hybrid") => Some(Trial::Hybrid),
             Some("frozen") => Some(Trial::Frozen),
             Some("tuned") => Some(Trial::Tuned),
             _ => None,
@@ -368,4 +407,20 @@ fn bounds_respect_null_direction_and_sample_size() {
     assert!(lower(&h) > 0.95);
     h[0] = 1024;
     assert!(lower(&h) < 0.);
+}
+
+#[test]
+fn hybrid_draws_interleave_independent_sources() {
+    let sets = Teams::gen9ou_sets().unwrap();
+    let uniform = Teams::gen9ou_uniform().unwrap();
+    let (seed, team) = (1..100).find_map(|seed| {
+        compose(&sets, &uniform, seed).unwrap().map(|team| (seed, team))
+    }).unwrap();
+    let a = sets.generate(stream_seed(seed, Stream::Teams)).unwrap();
+    let b = uniform.generate(stream_seed(seed ^ (1 << 48), Stream::Teams)).unwrap();
+    assert_eq!(team.sets.len(), 6);
+    for i in 0..3 {
+        assert_eq!(team.sets[2*i], a.sets[i]);
+        assert_eq!(team.sets[2*i+1], b.sets[i]);
+    }
 }
