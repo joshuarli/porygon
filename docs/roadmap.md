@@ -80,9 +80,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Target parity at matched process CPU. Preserve v4 and v5. Qualify
-   persistent effects after failed repeated moves on the two v5
-   counterexamples. Train action values from alternative continuations
+1. Target parity at matched process CPU. Preserve v4 and v5. V6 fixed
+   the two repeated-move cases on replay. Investigate the remaining
+   16 damage contradictions before independent qualification.
+   Train action values from alternative continuations
    of close decisions instead of choosing teachers by final winner.
    Ablate the prior, search and fallback on common draws
    and test transfer to a second independent opponent. Retire all

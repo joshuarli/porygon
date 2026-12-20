@@ -1,4 +1,4 @@
-"""Replay verified v3 channels from stdin and emit reverse damage contradictions as JSON lines."""
+"""Replay verified channels and emit reverse damage contradictions as JSON lines."""
 
 import argparse
 from importlib.metadata import version
@@ -17,6 +17,8 @@ from fp.config import FoulPlayConfig
 from foul_play_match import REVISION, load_prior, preview, revival_target
 from foul_play_v2 import normalize_events
 from foul_play_v3 import cure_by_identity, end_effect
+import foul_play_v5
+import foul_play_v6
 
 
 class Audit(logging.Handler):
@@ -48,8 +50,7 @@ def selected(battle: Battle, request: dict, text: str) -> None:
             raise ValueError("unexpected revival target")
         return
     if fields[0] == "move":
-        move = request["active"][0]["moves"][int(fields[1]) - 1]["id"]
-        action = "No Move" if move == "recharge" else move
+        action = request["active"][0]["moves"][int(fields[1]) - 1]["id"]
     elif fields[0] in {"switch", "team"}:
         index = int(fields[1][0])
         name = request["side"]["pokemon"][index - 1]["details"].split(",")[0]
@@ -60,7 +61,8 @@ def selected(battle: Battle, request: dict, text: str) -> None:
     battle.user.last_selected_move = LastUsedMove(who, action, battle.turn)
 
 
-def replay(stream: TextIO, pool: dict, audit: Audit) -> None:
+def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False) -> None:
+    normalize = foul_play_v5.normalize_events if dancer else normalize_events
     battle = None
     lines = []
     games = 0
@@ -86,7 +88,7 @@ def replay(stream: TextIO, pool: dict, audit: Audit) -> None:
         if battle is None:
             raise ValueError("missing preview")
         audit.context.update(request=request["rqid"], events=lines[:-1])
-        if not protocol.update_battle(battle, "\n".join(normalize_events(battle, lines))):
+        if not protocol.update_battle(battle, "\n".join(normalize(battle, lines))):
             raise ValueError("unexpected wait")
         lines.clear()
         choice = next(stream, "")
@@ -101,6 +103,8 @@ def replay(stream: TextIO, pool: dict, audit: Audit) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prior", type=Path)
+    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6"), default="v3",
+                        help="replay protocol handling, without invoking search (default v3)")
     args = parser.parse_args()
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
@@ -112,9 +116,10 @@ def main() -> None:
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
     with patch.object(inference, "_do_check", audit.check), \
+         patch.object(protocol, "move", foul_play_v6.move if args.adapter == "v6" else protocol.move), \
          patch.object(protocol, "curestatus", cure_by_identity), \
          patch.object(protocol, "end_volatile_status", end_effect):
-        replay(sys.stdin, load_prior(args.prior), audit)
+        replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter in {"v5", "v6"})
 
 
 if __name__ == "__main__":

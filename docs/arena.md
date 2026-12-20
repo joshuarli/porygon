@@ -1,5 +1,34 @@
 # Offline Gen 9 OU arena
 
+## V6 protocol replay
+
+The `v6:DIR` peer keeps v5 and restores an already active Magnet Rise or
+Substitute when the pinned move handler clears it on another attempt.
+The handler still records the move and spends PP. Explicit end events
+clear the effect. The offline audit uses the request ID `recharge`
+for the selected move, since a forced slot can be recorded even if the
+user faints before acting. Treat this as a reconstruction of observed
+actions. A tape does not record the internal search token.
+
+Replaying all 512 v5 games through both protocol implementations
+reproduced four Magnet Rise and two Substitute warnings on v5. All
+six were absent on v6. The same 16 damage contradictions remained
+byte-identical across both runs. Three involve critical Body Press
+and two involve Avalanche. Eight live v6 smoke games from 301465600
+completed and replayed. This evidence covers those cases only.
+
+Use the pinned environment below. The following audit is offline.
+Keep the channel and diagnostic output local to protect private team data.
+
+```sh
+v4 v5 verify probes/search/evidence/v5
+channel blocks probes/search/evidence/v5 >"$RAW/channel"
+for adapter in v5 v6; do
+    python3 tools/foul_play_audit.py --adapter "$adapter" "$PRIOR" <"$RAW/channel" >"$RAW/$adapter.jsonl"
+done
+cmp "$RAW/v5.jsonl" "$RAW/v6.jsonl"
+```
+
 ## V5 development baseline
 
 The optional `v5:DIR` peer retains the pinned v4 selector, request

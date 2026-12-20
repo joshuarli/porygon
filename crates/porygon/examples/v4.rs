@@ -77,6 +77,7 @@ fn manifests(trial: &Trial) -> Result<[Manifest;2], String> {
 
 fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<(), String> {
     std::fs::create_dir(out).map_err(|e| e.to_string())?;
+    let mut receipt = String::new();
     for (window, start) in ["a", "b"].into_iter().zip(trial.first) {
         let mut tapes = Vec::new();
         for i in 0..8 {
@@ -86,6 +87,9 @@ fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<
             let header = format!("experimental-pairs-1\t{}\t{}\t{}", trial.id, trial.policy, trial.benchmark.rival());
             if lines.next() != Some(header.as_str()) || lines.next() != Some("seed\tA_as_p1\tA_as_p2") {
                 return Err(format!("unexpected receipt {dir:?}"));
+            }
+            if receipt.is_empty() {
+                receipt.push_str(&format!("{header}\nseed\tA_as_p1\tA_as_p2\n"));
             }
             for seed in start+i*trial.block..start+(i+1)*trial.block {
                 let mut row = seed.to_string();
@@ -97,6 +101,8 @@ fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<
                     tapes.push(tape);
                 }
                 if lines.next() != Some(row.as_str()) { return Err(format!("receipt mismatch {seed}")); }
+                receipt.push_str(&row);
+                receipt.push('\n');
             }
             if lines.next().is_some() { return Err("extra rows".into()); }
         }
@@ -108,6 +114,7 @@ fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<
         }
     }
     if trial.benchmark == Benchmark::V5Cpu {
+        std::fs::write(out.join("pairs.tsv"), receipt).map_err(|e| e.to_string())?;
         std::fs::copy(root.join("cpu.tsv"), out.join("cpu.tsv")).map_err(|e| e.to_string())?;
     }
     Ok(())

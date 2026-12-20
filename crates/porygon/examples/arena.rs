@@ -39,18 +39,12 @@ impl Drop for Peer {
 
 impl Peer {
     fn start(prior: &str, ms: u32) -> Result<(Self, String)> {
-        let (script, greeting_prefix, prior) = if let Some(path) = prior.strip_prefix("v5:") {
-            ("tools/foul_play_v5.py", "porygon-fp-2 ", path)
-        } else if let Some(path) = prior.strip_prefix("v4:") {
-            ("tools/foul_play_v4.py", "porygon-fp-2 ", path)
-        } else if let Some(path) = prior.strip_prefix("v3:") {
-            ("tools/foul_play_v3.py", "porygon-fp-2 ", path)
-        } else if let Some(path) = prior.strip_prefix("v2:") {
-            ("tools/foul_play_v2.py", "porygon-fp-2 ", path)
-        } else {
-            ("tools/foul_play_match.py", "porygon-fp-1 ", prior)
+        let (script, greeting_prefix, prior) = match prior.split_once(':') {
+            Some((ver @ ("v2" | "v3" | "v4" | "v5" | "v6"), path)) =>
+                (format!("tools/foul_play_{ver}.py"), "porygon-fp-2 ", path),
+            _ => ("tools/foul_play_match.py".to_string(), "porygon-fp-1 ", prior),
         };
-        let mut child = Command::new("python3").args([script, prior, &ms.to_string()])
+        let mut child = Command::new("python3").args([&script, prior, &ms.to_string()])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
         let output = BufReader::new(child.stdout.take().ok_or("missing pipe")?);
         let mut peer = Self { child, output };
@@ -234,7 +228,7 @@ arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 POLICY is random, heuristic, lead:FILE, exchange:FILE, student:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, guided-refresh, guided-reuse, guided-seeds, guided-strata, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
-OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR or v5:DIR.
+OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR or v6:DIR.
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
 Use a fresh OUT. Only a complete run publishes pairs.tsv.
@@ -339,9 +333,9 @@ pub fn run(extra: Option<Box<dyn Agent>>) -> Result<()> {
         "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
         _ => {
             let (process, fingerprint) = Peer::start(prior, ms)?;
-            let version = if let Some((ver @ ("v3" | "v4" | "v5"), _)) = prior.split_once(':') {
+            let version = if let Some((ver @ ("v3" | "v4" | "v5" | "v6"), _)) = prior.split_once(':') {
                 let mut source = porygon::contract::Fnv1a::new();
-                for layer in ["v3", "v4", "v5"] {
+                for layer in ["v3", "v4", "v5", "v6"] {
                     source.write(&std::fs::read(format!("tools/foul_play_{layer}.py"))?);
                     if layer == ver { break; }
                 }

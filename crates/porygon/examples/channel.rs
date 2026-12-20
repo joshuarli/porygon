@@ -186,7 +186,8 @@ fn teacher_selection_is_seat_relative_and_draws_have_no_winner() {
 fn main() -> Result<()> {
     let mut dirs: Vec<_> = env::args_os().skip(1).collect();
     if dirs.iter().any(|s| s == "--help" || s == "-h") {
-        println!("channel ARENA_DIR...\nEmit verified Foul Play v3/v4/v5 player logs and choices to stdout.
+        println!("channel ARENA_DIR...\nEmit verified Foul Play v3/v4/v5/v6 player logs and choices to stdout.
+channel blocks DIR   Read a compact replay archive and its paired receipt (audit only).
 channel train linear|mlp ARENA_DIR...   Fit a policy to recorded external actions on stdout.
 channel train native|winner ARENA_DIR...   Fit an MLP to the native side or the winner (skip drawn targets).
 channel train visits|matched LABELS ARENA_DIR...   Fit to ordered probability rows
@@ -195,10 +196,15 @@ Provide one or more arena directories containing pairs.tsv and its shards.
 Example: channel external/0-0 >channel.txt");
         return Ok(());
     }
+    let blocks = dirs.first().is_some_and(|s| s == "blocks");
+    if blocks {
+        if dirs.len() != 2 { return Err("expected blocks DIR".into()); }
+        dirs.remove(0);
+    }
     let mut teacher = Teacher::External;
     let mut soft = None;
     let visits = dirs.get(1).is_some_and(|s| s == "visits");
-    let training = if dirs.first().is_some_and(|s| s == "train") {
+    let training = if !blocks && dirs.first().is_some_and(|s| s == "train") {
         dirs.remove(0);
         let mlp = match dirs.first().and_then(|s| s.to_str()) {
             Some("mlp") => true, Some("linear") => false,
@@ -235,17 +241,31 @@ Example: channel external/0-0 >channel.txt");
         let header: Vec<_> = lines.next().ok_or("missing header")?.split('\t').collect();
         let ["experimental-pairs-1", hash, policy, rival] = header.as_slice() else { return Err("bad header".into()); };
         let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-        if !["fp-v3-", "fp-v4-", "fp-v5-"].iter().any(|prefix| rival.starts_with(prefix))
+        if !["fp-v3-", "fp-v4-", "fp-v5-", "fp-v6-"].iter().any(|prefix| rival.starts_with(prefix))
             || *hash != hex(&manifest(format!("{policy}/{rival}")).hash())
-            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3/v4/v5 pairs".into()); }
+            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3/v4/v5/v6 pairs".into()); }
         if lines.clone().next().is_none() { return Err("empty receipt".into()); }
+        let mut archived = std::collections::HashMap::new();
+        if blocks {
+            let count = lines.clone().count() * 2;
+            porygon::archive::visit(root, |record, _| {
+                if archived.len() >= count { return Err("extra archived game".into()); }
+                archived.insert(record.match_id, record.clone());
+                Ok(())
+            })?;
+        }
         for line in lines {
             let mut fields = line.split('\t');
             let seed = fields.next().ok_or("missing seed")?.parse()?;
             for seat in SideId::BOTH {
                 let id = match_id(&manifest(format!("{policy}/{rival}/{seat:?}")), seed, false);
-                let shard = Shard::read(&root.join(format!("{id}.shard")))?;
-                if shard.match_id != id || fields.next() != Some(shard.outcome.as_str()) {
+                let shard = if blocks {
+                    archived.remove(&id).ok_or("missing archived game")?
+                } else {
+                    Shard::read(&root.join(format!("{id}.shard")))?
+                };
+                if shard.match_id != id || shard.match_seed != seed || shard.swapped
+                    || fields.next() != Some(shard.outcome.as_str()) {
                     return Err("mismatched receipt".into());
                 }
                 if training.is_some() {

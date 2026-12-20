@@ -24,6 +24,14 @@ class ChannelTests(unittest.TestCase):
         self.assertEqual(battle.user.last_selected_move.move, "surf")
         self.assertEqual(battle.user.last_selected_move.turn, 8)
 
+    def test_knockout_before_recharge_keeps_a_known_move_for_speed_inference(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.user.active = Pokemon("slaking", 100)
+        request = {"active": [{"moves": [{"id": "recharge"}], "trapped": True}]}
+        selected(battle, request, "move 1")
+        self.assertEqual(battle.user.last_selected_move.move, "recharge")
+
     def test_capture_only_empty_intersection(self):
         import logging
         handler = Audit()
