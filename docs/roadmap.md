@@ -86,8 +86,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 1. Target parity at matched process CPU. Preserve v4 through v7.
    [V7](arena.md) resolved three critical Body Press contradictions
-   on replay. Next isolate Avalanche after direct hits at 298188926
-   in both seats, then address the other eleven contradictions.
+   on replay. [Avalanche](arena.md#known-avalanche-discrepancy) lacks
+   preceding damage in the donor roll API. Test a public-hit-conditioned
+   calculation at 298188926 in both seats with misses, immunity and
+   substitutes as controls, then address the other eleven contradictions.
    Retire v7 smoke seed pairs 321126400–321126403.
    Sample close root choices from visits search across the whole game.
    Estimate action values with multiple paired continuations under fresh

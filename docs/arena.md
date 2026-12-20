@@ -1,5 +1,20 @@
 # Offline Gen 9 OU arena
 
+## Known Avalanche discrepancy
+
+Both v7 contradictions at 298188926 follow direct hits on Avalugg.
+The 0.0.48 Python damage interface creates a state with empty damage
+history. In `src/genx/generate_instructions.rs`, `calculate_both_damage_rolls`
+computes the two moves on independent clones. The Avalanche power check
+in `choice_effects.rs` requires prior damage. In the synthetic Mew
+control, `calculate_damage` reports maxima 28 ordinary and 42 critical
+after Splash, Thunderbolt and Horn Leech alike. The most probable
+full-turn branch deals 25 after Splash and 49 after either attack.
+Run `python3 tools/test_foul_play_audit.py` in the pinned environment.
+The test characterizes the upstream discrepancy. Update it when
+qualifying a corrected dependency. A selected attack alone cannot
+establish a hit. Misses, immunity and substitutes need separate controls.
+
 ## V7 critical Body Press
 
 The pinned poke-engine 0.0.48 critical Body Press path in

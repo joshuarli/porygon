@@ -3,6 +3,7 @@ import json
 import unittest
 from contextlib import redirect_stdout
 
+import poke_engine
 from fp import constants
 from fp.battle.state import Battle, Pokemon
 from fp.config import FoulPlayConfig
@@ -11,6 +12,22 @@ from foul_play_v7 import boosted_press
 
 
 class ChannelTests(unittest.TestCase):
+    def test_pinned_avalanche_rolls_omit_the_preceding_hit(self):
+        def side(move):
+            return poke_engine.Side(pokemon=[poke_engine.Pokemon(
+                id="mew", types=("psychic", "typeless"), hp=300, maxhp=300,
+                moves=[poke_engine.Move(id=move)],
+            )])
+
+        for move, expected in (("splash", 25), ("thunderbolt", 49), ("hornleech", 49)):
+            state = poke_engine.State(side_one=side(move), side_two=side("avalanche"))
+            _, rolls = poke_engine.calculate_damage(state, move, "avalanche", True)
+            self.assertEqual(rolls, [28, 42])
+            branches = poke_engine.generate_instructions(state, move, "avalanche")
+            branch = max(branches, key=lambda b: b.percentage)
+            after = state.apply_instructions(branch)
+            self.assertEqual(300 - after.side_one.pokemon[0].hp, expected)
+
     def test_critical_press_probe_is_directional_and_does_not_change_inputs(self):
         FoulPlayConfig.pokemon_format = "gen9ou"
         battle = Battle("audit")
