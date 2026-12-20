@@ -141,3 +141,82 @@ bound positive for a clean sweep. Separately report whether all six
 epoch 64 contrasts and all six Student32 contrasts passed within this
 same family. This is a native comparison. It cannot establish strength
 against Foul Play.
+
+## Reproducing the controls
+
+At 5f5189d, `evolve synthetic >synthetic` clones epoch 64 decisions on
+1024 games against heuristic, alternating Uniform and Sets from
+183500800. This yielded 26593 eligible decisions. Run
+`evolve mixed synthetic 32 >s32` for the same 73728-game terminal
+budget as the mixed student. Use the original revision for identical
+training provenance. At 75845ce, `evolve exchange s32 48 >sx48`
+repeats exchange training with this synthetic base. Neither training
+run uses teacher labels from Foul Play. This control changes the
+imitation corpus as well as the teacher, so it cannot isolate the
+teacher effect alone.
+
+Development points out of 1536 per arm, in endpoint order Sets
+Simple, Sets duel, Uniform Simple, Uniform duel, from the
+`transfer screen`, `transfer exchange` and `transfer tuned` commands
+above. These shared draws were used for selection.
+
+| Model | Sets S | Sets D | Uniform S | Uniform D |
+|---|---:|---:|---:|---:|
+| Epoch 64 | 848 | 1057 | 779 | 881 |
+| Student32 | 913 | 1115 | 733 | 786 |
+| Mixed32 | 914 | 1100 | 780 | 843 |
+| Synthetic imitation | 838 | 1049 | 800 | 858 |
+| Synthetic tuned | 856 | 1061 | 815 | 864 |
+| Student32 initial exchange | 920 | 1048 | 812 | 869 |
+| Mixed32 initial exchange | 921 | 1042 | 825 | 859 |
+| Synthetic initial exchange | 905 | 1048 | 829 | 878 |
+| Synthetic trained exchange | 885 | 1071 | 861 | 890 |
+| Exchange48 | 948 | 1087 | 863 | 914 |
+
+For the lead experiments use the same paths and environment.
+
+```sh
+evolve leads "$f/exchange48.txt" >leads
+cmp leads "$f/lead48.txt"
+lab round lead:leads exchange:ex48 209715200 128 12 lead-round
+lab round lead:leads student:"$f/student32.txt" 216268800 128 32 challenge
+lab lead:leads linear:"$f/epoch64.txt" v4:prior 5 250 212992000 16 2 leadfp0
+transfer leads leads
+```
+
+Against Exchange48 the lead policy gained 2.25 points on Simple
+(inconclusive at 1536 pairs), 3.61 on duel and 3.66 on heuristic
+(both advanced at 1024 pairs). Against Student32 all three were
+inconclusive at 4096 pairs (+2.19, +0.40 and +1.93). In four v4
+pilot screens with the same offsets as before, Lead48 scored 46 vs
+42 points out of 256 (+1.56 pp, paired ±2 SE −4.30 to +7.43).
+The external pilots use different schedules and cannot compare
+Lead48 directly with Exchange48. Preserve the lab incumbent.
+
+## Lead replication results
+
+The frozen comparison completed 589824 replay-verified battles. The
+audit counted 553319 distinct rosters including exclusion sets.
+Each cell below gives the gain in percentage points followed by the
+simultaneous lower bound in parentheses. Each row has 24576 games per
+policy. The raw paired histograms are in commit 59c6dc4.
+
+| Teams | Opponent | Lead48 points | vs Epoch 64 | vs Student32 | vs Exchange48 |
+|---|---|---:|---:|---:|---:|
+| Sets | Simple | 15483 | +8.00 (+6.38) | +2.62 (+1.01) | +1.30 (−0.08) |
+| Sets | Duel | 18030 | +4.67 (+3.21) | +1.14 (−0.30) | +2.94 (+1.65) |
+| Uniform | Simple | 14100 | +5.03 (+3.67) | +9.19 (+7.84) | +0.66 (−0.45) |
+| Uniform | Duel | 15177 | +5.04 (+3.75) | +10.09 (+8.80) | +2.11 (+1.04) |
+| Hybrid | Simple | 14490 | +5.42 (+3.82) | +2.01 (+0.43) | +0.92 (−0.37) |
+| Hybrid | Duel | 16810 | +3.50 (+2.02) | +2.27 (+0.82) | +2.69 (+1.48) |
+
+All six epoch 64 contrasts passed. Five of six Student32 contrasts
+passed. All three duel comparisons with Exchange48 passed but none
+of the three Simple comparisons did. The 18-comparison command exits
+nonzero as specified. The lead intervention changes the reserve order
+as well as the lead, which can affect tie breaking. No claim isolates
+lead choice alone. The Simple and duel opponents are distinct from
+training, but duel shares Porygon code. Keep external qualification
+separate. All inference assumes independent seed pairs and uses the
+declared family for each protocol. Repeated experiments across the
+campaign do not share an error budget.

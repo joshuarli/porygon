@@ -9,32 +9,39 @@ and [differential matrix](qualification.md).
 ## Grandmaster campaign status
 
 **Bronze and the 35% Foul Play milestone remain open.** The
-[student](student.md) replaced epoch 64 only in the Sets development
-league. The two fixed cross-generator tests failed. Keep
-[epoch 64](transfer.md) as the external learned control and guided as
-the solver control. The [offline arena](arena.md) supports full matches.
-The v4 root correction is experimental. No matched-spending result
-or independent student promotion is established.
+[Lead48 counterfactual policy](exchange.md) cleared all six paired
+comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
+It cleared five of six against Student32. The full test passed 14 of
+18 comparisons. The lab retained [Student32](student.md) as the Sets
+development incumbent. Keep [epoch 64](transfer.md) as the external
+learned control and guided as the solver control. The [v4 pilot](arena.md)
+was inconclusive and compute was unmatched.
 
-Resume from a clean checkout. No jobs are running. These frozen
-[lab](laboratory.md) checkpoints need no teacher installation. Run
-the two historical checks separately. Both should print four rows
-and exit nonzero on the transfer gate.
+The three frozen [exchange experiments](exchange.md) completed 1048576
+replay-verified evaluation games in total. They are experimental.
+Rebuilding both training stages from Student32 reproduced the committed
+weights byte for byte on the development host. No jobs remain active.
+To reproduce, run each command separately. The hybrid and lead commands
+exit nonzero after printing their failed gates.
 
 ```sh
 cargo build --release --offline --locked -p porygon --bins --examples
-target/release/examples/transfer student crates/porygon/tests/fixtures/student32.txt
-target/release/examples/transfer mixed crates/porygon/tests/fixtures/mixed32.txt
+f=crates/porygon/tests/fixtures
+target/release/examples/transfer frozen "$f/exchange48.txt"
+target/release/examples/transfer hybrid "$f/exchange48.txt"
+target/release/examples/transfer leads "$f/lead48.txt"
 ```
 
 ## Next acceptance gates in priority order
 
-1. Separate teacher initialization from model capacity. Train a synthetic
-   control with the same nonlinear architecture and outcome budget.
-   Compare passive examples with paired counterfactual continuations on
-   student vs guided disagreements. Run the three-opponent development
-   round before spending new independent or structural holdouts. Retire
-   both completed transfer schedules from selection.
+1. Separate lead choice from reserve ordering with a stable-order
+   ablation. Measure the effect of leading against a fast opponent
+   versus an unknown opening. Compare lead policies trained on diverse
+   opponent responses, then extend paired counterfactual training to
+   the first voluntary switch. Use only observation-conditioned
+   proposals at decision time. Keep all existing test draws retired.
+   Replicate on fresh archetypes and a second independent opponent
+   before any external promotion.
 2. Extend the [preview benchmark](reconstruction.md) to conditional
    continuations after the first observed turn. Measure true-set survival,
    predictive loss and search availability separately. Test guided-seeds
