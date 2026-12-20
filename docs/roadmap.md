@@ -59,6 +59,13 @@ used 65536 paired trials. Neither cleared a development screen.
 Retire evaluation schedules 308019200, 311296000, 314572800 and
 317849600 including all three opponent windows in each.
 
+The [paired Visits experiment](paired-search.md) at 5f6af6d trained
+on 2251 close decisions. Eight continuations scored 95/192 against
+v7 versus 93 for Visits and 97 for one continuation. Against Simple
+it scored 157/192 versus 164 for both controls. All paired intervals
+include zero. Preserve Visits. Retire the 96 seed pairs starting at
+324403200 and 327680000 from qualification.
+
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
 It cleared five of six against Student32. The full test passed 14 of
@@ -91,10 +98,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    calculation at 298188926 in both seats with misses, immunity and
    substitutes as controls, then address the other eleven contradictions.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Sample close root choices from visits search across the whole game.
-   Estimate action values with multiple paired continuations under fresh
-   chance and compatible hidden sets. Compare with the single-outcome
-   preference control and test the learned choice inside visits search.
+   Test whether Student32 continuation values predict the sign of
+   advantages under actual Visits play. On fresh reconstructed roots
+   compare both policies using the same actions, root replies and
+   seeds. Stratify by turn and surviving particle count. Check label
+   transfer before scaling beyond eight trials or retraining the judge.
    Ablate the prior, search and fallback on common draws
    and test transfer to a second independent opponent. Retire all
    projection trial and pilot draws, including the invalid 7k schedule.

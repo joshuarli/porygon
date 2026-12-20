@@ -1,0 +1,181 @@
+# Learning from repeated continuations
+
+## Decision rule and ablation
+
+At 5f6af6d the offline probe uses [Visits](projection.md) for every
+decision. On ordinary move requests it offers a learned judge the two
+highest ranked actions when the runner-up has at least 80% of the
+leader's pooled visit fraction. Switches and Tera actions compete with
+moves. The later action in search order wins equal visit counts, as in
+Visits. The judge resolves equal logits in favor of the leader.
+Unencodable pairs retain the leader. Other decisions, sampling,
+fallback and search budgets stay fixed.
+
+The [training archive](../probes/search/evidence/teacher-v4.tar.gz)
+provides 576 historical Visits games against v4 across three development
+screens. Only the Visits player's requests are training positions.
+The replay driver reconstructs the game to check its tape. The belief
+filter receives our registration, our request, public events and our
+past selections. It reuses compatible hypothetical seeds and retains
+at most three particles. Each particle starts with independently drawn
+opposing sets. Only a surviving particle can be forked. The historical
+game winner, opponent's private team and true future luck provide no
+training labels.
+
+Run Visits again at each supported decision. For each close pair, draw
+eight particles with replacement, each time with a fresh hypothetical
+battle seed. Within one pair both actions face the same root reply,
+battle seed and policy stream. Frozen Student32 controls both sides from
+their own observations, including the opponent's root reply. Stop at
+a terminal result. Drop the whole row on an invalid or unfinished
+branch. Chance streams can diverge after different actions consume
+different draws. This estimates continuation value under Student32
+and a limited belief distribution. The search engine playing both
+sides would induce a different distribution.
+
+Score a win, draw or loss as 1, 0.5 or 0 from the Visits player's
+perspective. For K trials train on the soft target
+`(1 + mean(score_leader − score_runner_up)) / 2` and its complement.
+One uses only trial one. Eight uses all trials. Fit the same native
+16-unit student for 12 epochs in both arms. Both models see every
+position, including ties. This is a paired advantage estimate.
+Neither judge estimates a calibrated absolute win probability.
+
+## Reproduction
+
+Build the pinned probe and root runner on macOS arm64. Use a fresh
+scratch directory for the archive and set the prior and isolated
+Foul Play environment as in [arena](arena.md).
+
+```sh
+cargo build --offline --locked --release --manifest-path probes/search/Cargo.toml --target-dir target/search
+cargo build --offline --locked --release -p porygon --bins
+s=target/search/release/porygon-search
+e=probes/search/evidence/paired
+r="$TMPDIR/paired-input"
+mkdir "$r"
+tar -xzf probes/search/evidence/teacher-v4.tar.gz -C "$r"
+gzip -dc "$e/paired.txt.gz" > "$r/labels"
+set --
+for i in 0 1 2 3 4 5; do
+    j=$((1-i%2))
+    set -- "$@" "$r/visits$i" "$r/race/visits$i" "$r/strata/$i/0-$j" "$r/strata/$i/1-$j"
+done
+for mode in one eight; do
+    "$s" fit-pairs "$mode" "$r/labels" "$@" > "$r/$mode"
+    cmp "$r/$mode" "$e/$mode.txt"
+done
+```
+
+Each frozen row records match ID and request, two zero-based visible
+action indices and eight pairs of doubled scores in leader-first order.
+Fit replays all tapes and regenerates all 16 terminal scores per row,
+including the unused trials for One. To sample a new dataset run
+`"$s" collect "$@" > "$r/new"`. The original collection used one worker
+per four directories in the loop and concatenated in worker order.
+The donor search uses internal random draws and a wall-clock cutoff.
+The frozen rows preserve the sampled shortlist for exact refitting.
+
+## Collected evidence
+
+Of 12208 move requests with multiple options, 6589 had surviving
+hypotheses. Search produced 2251 close pairs, all completed. Both
+fits reproduced all 36016 terminal branch outcomes. Of 18008 paired
+trials, the leader won 1717 comparisons, the alternative 1606 and
+14685 were tied. At one trial 1840 positions tied. Eight trials
+broke 632 of those ties and reversed 47 first-trial preferences.
+Across the eight-trial means, 518 favored the leader, 476 favored
+the alternative and 1257 tied. The eight trials can reuse sets and
+multiple positions come from the same game. These counts describe
+the training signal only.
+
+## Development screen
+
+Use six workers numbered i = 0 through 5, running each opponent
+separately. For each worker rotate visits, one, eight left by i
+positions and run each arm once. Use v7 with start 324403200 and
+SimpleHeuristics with start 327680000. Each block uses both seats
+on 16 consecutive seeds. The primary contrast is Eight minus Visits
+against v7. One controls for repeated sampling and Simple checks
+transfer. Reserve all draws for development.
+
+```sh
+mode=visits
+if test "$arm" != visits; then mode="paired:$e/$arm.txt"; fi
+PORYGON_SEARCH="$mode" "$s" projection "$peer" 5 250 "$((start+16*i))" 16 "$out" 2>"$out.log"
+target/release/porygon verify "$out"
+```
+
+Use `peer=v7:$PRIOR` or `peer=simple` and a fresh output path per
+block. Each arm gets up to five 4000-iteration samples per decision
+with the existing 60 ms start cutoff and 250 ms native wall ceiling.
+Foul Play gets 5 ms per sample and a 250 ms CPU ceiling. The host
+was busy. Process CPU is descriptive, with no speed or matched
+compute claim. The arena replays every game before writing its shard.
+
+The [ledger](../probes/search/evidence/paired/games.tsv) records the
+winner by seat. For each opponent and seed, score the two seats
+together, then subtract the control's two-seat score on that seed.
+The descriptive 95% intervals use the sample standard error of the
+96 paired differences and a t multiplier of 1.985. They assume
+independent team draws. There is no across-screen multiplicity
+correction. A distribution-free two-sided 95% Hoeffding interval
+on an individual difference extends 27.72 points either way.
+This screen can detect large changes. It cannot resolve small gains.
+
+Recompute the primary estimate and t interval in score units.
+
+```sh
+jaq --from tsv -s '
+  map(select(.[0] == "v7")) | group_by(.[1]) |
+  map(map((if .[4] == "Draw" then 0.5 elif .[2] == .[4] then 1 else 0 end)
+          * (if .[3] == "eight" then 1 elif .[3] == "visits" then -1 else 0 end))
+      | add / 2) |
+  length as $n | add / $n as $m |
+  (map((. - $m) * (. - $m)) | add / ($n * ($n-1)) | sqrt) as $se |
+  [$n, $m, $m - 1.985*$se, $m + 1.985*$se]
+' "$e/games.tsv"
+```
+
+In the ledger, native_ns sums the process clock around projection
+decisions. rival_us is process CPU for Foul Play and elapsed wall
+time for the native Simple opponent. Samples counts completed search
+samples at successful roots. Eligible and overrides count paired
+judge calls and changes to the visit leader. The control has no judge.
+Contradictions counts Foul Play's empty reverse damage intersections.
+No games are removed for warnings. Replaying a shard verifies its game
+and outcome. It cannot reconstruct clocks, donor randomness or warnings.
+
+| Opponent | Arm | Wins / 192 | Native CPU s | Opponent s | Changes / eligible | Contradictions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Foul Play v7 | Visits | 93 | 129.23 | 126.64 | — | 7 |
+| Foul Play v7 | One | 97 | 134.79 | 128.14 | 732 / 1584 | 11 |
+| Foul Play v7 | Eight | 95 | 130.33 | 124.59 | 742 / 1454 | 11 |
+| Simple | Visits | 164 | 98.08 | 0.011 | — | 0 |
+| Simple | One | 164 | 98.35 | 0.008 | 494 / 1057 | 0 |
+| Simple | Eight | 157 | 97.91 | 0.010 | 591 / 1114 | 0 |
+
+All 1152 games were decisive. Each of 36 blocks passed full replay
+after extraction from the [match archive](../probes/search/evidence/paired/matches.tar.gz).
+Every logged seat and winner matched its published pair receipt.
+
+```sh
+mkdir "$r/matches"
+tar -xzf "$e/matches.tar.gz" -C "$r/matches"
+for block in "$r"/matches/*; do target/release/porygon verify "$block" || exit 1; done
+```
+
+| Paired change in percentage points | Foul Play v7 | Simple |
+| --- | ---: | ---: |
+| Eight minus Visits | +1.04 [−7.01, +9.09] | −3.65 [−9.19, +1.90] |
+| Eight minus One | −1.04 [−8.09, +6.00] | −3.65 [−8.99, +1.70] |
+| One minus Visits | +2.08 [−4.95, +9.12] | 0.00 [−5.69, +5.69] |
+
+**Retain Visits.** Repeating the continuations produced more non-tied
+targets. It did not establish better play. Eight changed the root
+decision in 180 of 192 games against v7 and 168 against Simple. Low
+deployment coverage is therefore unlikely to explain the result.
+The filter selected just 54% of the multi-option training positions,
+and Student32 plays a different continuation policy from Visits.
+Either can bias labels. The descriptive v7 scores cannot establish
+parity or be pooled with the historical v5 CPU baseline.
