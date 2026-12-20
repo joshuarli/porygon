@@ -302,3 +302,28 @@ lab round arbiter:net arbiter:"$e/external.txt" 311296000 128 32 imitation
 
 All six percentage point differences were inconclusive at 4096 pairs
 each. All 384 blocks of 256 games replayed. Retain Student32.
+
+### Two-action preference training
+
+At 39d589d, restrict both the loss and decision to the two tested
+actions in Student32, Exchange48 order. The first action wins a tie.
+The trial counts and all 19641 winning actions came from the same
+interventions. Two fits across a source simplification produced
+identical coefficients. The second fit is
+`student-b741360bfc626a16fbea51af0fc8ed76cf98c2b79b43e94b951e591b52af13cb`.
+
+```sh
+evolve preference > pref
+lab round preference:pref student:crates/porygon/tests/fixtures/student32.txt 314572800 128 8 pbase
+lab round preference:pref arbiter:probes/search/evidence/contrast.txt 317849600 128 8 pmask
+```
+
+| Control | Simple | Duel | Heuristic |
+| --- | ---: | ---: | ---: |
+| Student32 | +2.49 | −0.29 | +1.27 |
+| Full-mask arbiter | +0.29 | −0.20 | +0.49 |
+
+All 24576 games replayed. No comparison passed at 1024 pairs.
+Restricting the action space at both stages did little on these
+draws. The second comparison changes training and inference together.
+Neither experiment measures transfer against Foul Play.
