@@ -59,6 +59,7 @@ struct Frame {
     lines: Vec<String>,
     overlay: OwnOverlay,
     played: Option<Choice>,
+    accepted_seed: Option<std::cell::Cell<Option<Seed>>>,
 }
 
 pub(super) struct Particle {
@@ -176,16 +177,23 @@ impl Particle {
             }
         }
         if reply != Request::Wait && proposal.is_none() { counts.unknown_reply += 1; }
-        for _ in 0..attempts {
+        for attempt in 0..attempts {
             counts.proposals += 1;
             let answer = (reply != Request::Wait).then(|| proposal.unwrap_or_else(||
                 self.battle.legal_actions(foe).sample(rng)));
-            let mut child = self.fork(rng);
+            let cached = next.accepted_seed.as_ref().and_then(|s| s.get()).filter(|_| attempt == 0);
+            let branch = cached.unwrap_or_else(|| seed(rng));
+            if cached.is_some() { counts.reused += 1; }
+            let mut child = Self { battle: self.battle.fork(branch), public: self.public };
             if !child.advance(me, last.played, answer) {
                 counts.invalid_joint += 1;
                 continue;
             }
-            if child.accept(next) { return Some(child); }
+            if child.accept(next) {
+                if let Some(cache) = &next.accepted_seed { cache.set(Some(branch)); }
+                if cached.is_some() { counts.reuse_hits += 1; }
+                return Some(child);
+            }
             if let Some(trace) = loss.as_deref_mut() { trace.compare(&child, next); }
             counts.observation_mismatch += 1;
         }
@@ -211,6 +219,8 @@ pub struct Counts {
     pub rescued: usize,
     pub refresh_attempts: usize,
     pub refreshed: usize,
+    pub reused: usize,
+    pub reuse_hits: usize,
     pub proposals: usize,
     pub invalid_joint: usize,
     pub unknown_reply: usize,
@@ -232,7 +242,8 @@ pub struct Strategy<'a> {
 impl<'a> Strategy<'a> {
     pub fn new(own: Team, prior: &'a Prior, method: Method<'a>) -> Self {
         Self { own, prior, method, frames: Vec::new(), particles: Vec::new(),
-            counts: Counts::default(), first_loss: None, anchor: None }
+            counts: Counts::default(),
+            first_loss: None, anchor: None }
     }
 
     pub fn retry(&mut self, view: &PlayerView<'_>, shown: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
@@ -246,7 +257,8 @@ impl<'a> Strategy<'a> {
 
     pub fn step(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
                 rng: &mut BattleRng) -> Option<Choice> {
-        let frame = Frame { lines, overlay: *view.own, played: None };
+        let frame = Frame { lines, overlay: *view.own, played: None,
+            accepted_seed: (self.method == Method::Reuse).then(Default::default) };
         if let Some(last) = self.frames.last() {
             let before = self.particles.len();
             let mut trace = (before > 0 && self.first_loss.is_none()).then(|| Loss {
@@ -287,7 +299,7 @@ impl<'a> Strategy<'a> {
                     self.counts.prior_draw_failure += 1;
                     continue;
                 };
-                let candidate = (self.method == Method::Refresh).then(|| team.clone());
+                let candidate = matches!(self.method, Method::Refresh | Method::Reuse).then(|| team.clone());
                 let Some(initial) = Particle::start(&self.own, team, &self.frames[0], rng) else {
                     self.counts.initial_failure += 1;
                     continue;

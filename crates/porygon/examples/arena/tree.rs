@@ -5,7 +5,7 @@ use porygon::{agent::Agent, agents::Heuristic};
 use super::belief::Particle;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Method<'a> { Guided, Rescue, Refresh, Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
+pub enum Method<'a> { Guided, Rescue, Refresh, Reuse, Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Role { Order, Prior, Rollout, Opponent, Fallback, Combined }
@@ -196,7 +196,7 @@ pub fn select(particles: &[Particle], view: &PlayerView<'_>, shown: &LegalAction
                     total[i] += f64::from(*visits) / budget as f64;
                 }
             }
-            Method::Mixed | Method::Guided | Method::Rescue | Method::Refresh | Method::Learned(_) | Method::Epoch(_) => {
+            Method::Mixed | Method::Guided | Method::Rescue | Method::Refresh | Method::Reuse | Method::Learned(_) | Method::Epoch(_) => {
                 let mut matrix = vec![vec![0.0; replies.len()]; actions.len()];
                 for j in 0..replies.len() {
                     let reply = if method == Method::Mixed { replies[j] } else {
