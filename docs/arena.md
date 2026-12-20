@@ -1,5 +1,25 @@
 # Offline Gen 9 OU arena
 
+## V5 development baseline
+
+The optional `v5:DIR` peer retains the pinned v4 selector, request
+restrictions and inference code. It annotates an adjacent same-actor
+`[still]` move following Dancer activation with its ability source.
+This preserves the executed move and keeps a copied move out of
+the registered moveset. The [Gardevoir fixture](projection.md) fails
+under the old normalization. Existing adapters stay available.
+The arena source digest changes for all new runs. Never merge different
+manifest identities or use a v5 rematch to replace v4 history.
+
+Freeze a descriptive baseline for visits on two new Sets windows at
+294912000 and 298188800, each eight blocks of 16 pairs. One thread,
+5 ms per Foul Play sample and 250 ms ceiling. Run all 512 games,
+verify both seats and every replay, discard no draws and report
+per-window process CPU ratios. Treat a native/rival decision CPU ratio
+outside 0.95–1.05 in either window as unmatched. Compute a pooled
+two-sided 95% Hoeffding interval across 256 seed pairs. This is a
+development measurement. V5 still needs independent qualification.
+
 At 811da16 the frozen population consists of random-v0, heuristic-v2, the 892239c
 calibrated model, search-duel-v1 (4,2) and the separate GPL-3.0
 [Foul Play checkout](https://github.com/pmariglia/foul-play/tree/8f541f80f91f960603673796559f796b10ccf0fb).
