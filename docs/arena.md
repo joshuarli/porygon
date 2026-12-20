@@ -117,3 +117,22 @@ beat the heuristic head-to-head. Its paired advantage over UCT against
 the heuristic was +14.26 points [−2.72, +31.23]. The heuristic scored
 3/48 against Foul Play. Guided gained 12.50 points [−42.94, +67.94]
 on that schedule. This comparison selected guided for fresh validation.
+
+### Transfer and adapter limits
+
+At 9a11151 repeat with guided and heuristic as challengers and
+`search 1 250 22000000 256`. Against duel, guided scored 413/512 and
+heuristic 287/512, a paired difference of +24.61 points [+7.63, +41.59].
+Duel shares the heuristic continuation policy on unsupported positions.
+
+The Foul Play schedule of four contiguous 128-pair ranges from 21000000
+at 5 ms with a 250 ms ceiling is invalid. On seed 21000439 with heuristic
+in P1 the opponent chose a live switch target during Revival Blessing.
+Pikapro rejected it. No pooled estimate is valid.
+
+The separately identified revive-first adapter handles this unsupported
+choice by selecting the first fainted Pokémon in the player's request
+when the active slot is reviving and a switch is forced. Each such action
+is logged. This rule belongs to the adapter, outside upstream MCTS.
+Ordinary switches still use Foul Play. Missing targets abort the run.
+Run `python3 tools/test_foul_play_match.py` in the isolated environment.

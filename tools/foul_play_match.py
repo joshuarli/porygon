@@ -64,6 +64,18 @@ def preview(lines: list[str], request: dict, pool: dict[str, list[PredictedPokem
     return battle
 
 
+def revival_target(request: dict) -> str | None:
+    if request.get("forceSwitch") != [True]:
+        return None
+    party = request["side"]["pokemon"]
+    if not any(mon["active"] and mon.get("reviving") for mon in party):
+        return None
+    for slot, mon in enumerate(party, 1):
+        if mon["condition"] == "0 fnt":
+            return f"switch {slot}"
+    raise ValueError("revival request has no fainted target")
+
+
 def choose(battle: Battle, initial: bool) -> str:
     sample = deepcopy(battle)
     if initial:
@@ -130,7 +142,11 @@ def main() -> None:
         if not update_battle(battle, "\n".join(lines)):
             raise ValueError("unexpected wait")
         lines.clear()
-        choice = choose(battle, initial)
+        choice = revival_target(request)
+        if choice is None:
+            choice = choose(battle, initial)
+        else:
+            print(f"adapter revival target rqid={battle.rqid} {choice}", file=sys.stderr)
         print(request["rqid"], process_time_ns() - start, choice, sep="\t", flush=True)
         signal.alarm(0)
 

@@ -194,7 +194,7 @@ fn main() -> Result<()> {
         "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
         _ => {
             let (process, fingerprint) = Peer::start(prior, ms)?;
-            (Rival::FoulPlay(process), format!("fp-8f541f80-{ms}ms-{fingerprint}"))
+            (Rival::FoulPlay(process), format!("fp-8f541f80-revive-first-{ms}ms-{fingerprint}"))
         }
     };
     std::fs::create_dir(dir)?;
