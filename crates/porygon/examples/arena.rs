@@ -1,4 +1,6 @@
 //! Offline paired arena. Foul Play receives only its own Showdown channel.
+#[path = "arena/arbiter.rs"]
+mod arbiter;
 #[path = "arena/belief.rs"]
 mod belief;
 #[path = "arena/lead.rs"]
@@ -225,7 +227,7 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
 const USAGE: &str = "arena fit MODEL DIR...
 arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
-POLICY is random, heuristic, lead:FILE, exchange:FILE, student:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
+POLICY is random, heuristic, lead:FILE, exchange:FILE, student:FILE, arbiter:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, guided-refresh, guided-reuse, guided-seeds, guided-strata, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
 OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR or v6:DIR.
@@ -308,6 +310,7 @@ pub fn run(extra: Option<Box<dyn Agent>>) -> Result<()> {
         name if name.starts_with("lead:") => Box::new(lead::Lead::decode(&std::fs::read_to_string(&name[5..])?)?),
         name if name.starts_with("exchange:") => Box::new(porygon::exchange::Exchange::decode(&std::fs::read_to_string(&name[9..])?)?),
         name if name.starts_with("student:") => Box::new(porygon::student::Student::decode(&std::fs::read_to_string(&name[8..])?)?),
+        name if name.starts_with("arbiter:") => Box::new(arbiter::Arbiter::decode(&std::fs::read_to_string(&name[8..])?)?),
         name if name.starts_with("linear:") => Box::new(linear(&std::fs::read_to_string(&name[7..])?)?),
         "random" => Box::new(Random),
         "heuristic" => Box::new(Heuristic),

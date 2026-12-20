@@ -204,6 +204,7 @@ fn main() -> Result<(), String> {
         println!("evolve                         Train the original 64 epochs
 evolve tune MODEL EPOCHS [STREAM]  Optimize the student head for 1..64 epochs.
 evolve leads MODEL                Fit lead values from six paired continuations per team.
+evolve contrast                   Fit choices that flipped the outcome at the first disagreement.
 evolve synthetic                  Fit epoch 64 on 512 mixed pairs and print the model.
 evolve exchange MODEL EPOCHS      Fit exchange weights on mixed pairs, 1..64 epochs.
 evolve mixed MODEL EPOCHS [STREAM] Alternate sets and uniform generators, 1..64 epochs.
@@ -216,6 +217,7 @@ Each successful run prints all completed model lines, including resumed epochs."
         return Ok(());
     }
     if let [mode, path] = args.as_slice() && mode == "leads" { return train_leads(path); }
+    if args == ["contrast"] { return contrast::fit(); }
     if args == ["synthetic"] { return synthetic(); }
     if let [mode, path, count] = args.as_slice() && mode == "exchange" {
         return exchange(path, count.parse().map_err(|_| "invalid epoch count")?);
@@ -386,6 +388,8 @@ fn interrupted_replica_matches_fresh_training() {
 
 #[path = "arena/lead.rs"]
 mod lead;
+#[path = "arena/contrast.rs"]
+mod contrast;
 
 struct ForcedLead<'a> {
     policy: &'a dyn Agent,

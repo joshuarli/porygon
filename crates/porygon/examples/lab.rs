@@ -57,7 +57,7 @@ fn round(candidate: &str, control: &str, first: u64, block: &str, count: &str, r
     if first % 32768 != 0 { return Err("round start must be a multiple of 32768".into()); }
     fs::create_dir_all(root)?;
     let freeze = |policy: &str, name: &str| -> ResultBox<String> {
-        if let Some((kind @ ("linear" | "lead" | "exchange" | "student" | "hybrid" | "opponent"), path)) = policy.split_once(':') {
+        if let Some((kind @ ("linear" | "lead" | "exchange" | "student" | "hybrid" | "opponent" | "arbiter"), path)) = policy.split_once(':') {
             let snapshot = root.join(name);
             publish(&snapshot, &fs::read(path)?)?;
             return Ok(format!("{kind}:{}", snapshot.to_str().ok_or("invalid path")?));
