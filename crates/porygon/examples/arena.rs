@@ -232,7 +232,7 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
 const USAGE: &str = "arena fit MODEL DIR...
 arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
-POLICY is random, heuristic, student:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
+POLICY is random, heuristic, student:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, guided-refresh, guided-reuse, guided-seeds, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
 OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR or v3:DIR.
@@ -277,13 +277,15 @@ fn main() -> Result<()> {
         let (net, id) = value::Net::decode(&std::fs::read(path)?)?;
         Ok((net, format!("guided-value-{id}")))
     }).transpose()?;
-    let opponent_model = policy.strip_prefix("opponent:").map(|path| -> Result<_> {
+    let search_model = policy.split_once(':').filter(|(role, _)| matches!(*role, "hybrid" | "opponent"))
+        .map(|(role, path)| -> Result<_> {
         let model = porygon::student::Student::decode(&std::fs::read_to_string(path)?)?;
-        let id = format!("reuse-opponent-{}", model.name());
+        let id = format!("reuse-{role}-{}", model.name());
         Ok((model, id))
     }).transpose()?;
     let method = match policy.as_str() {
-        name if name.starts_with("opponent:") => opponent_model.as_ref().map(|(net, _)| Method::Opponent(net)),
+        name if name.starts_with("hybrid:") => search_model.as_ref().map(|(net, _)| Method::Hybrid(net)),
+        name if name.starts_with("opponent:") => search_model.as_ref().map(|(net, _)| Method::Opponent(net)),
         name if name.starts_with("value:") => learned.as_ref().map(|(net, _)| Method::Learned(net)),
         "guided" => Some(Method::Guided),
         "guided-rescue" => Some(Method::Rescue),
@@ -343,7 +345,7 @@ fn main() -> Result<()> {
     let rival_id = format!("{opponent}-{cap}ns-{}", hex(&code.digest()));
     let a = match &learned {
         Some((_, name)) => name.as_str(),
-        None if method.is_some() => opponent_model.as_ref().map(|(_, id)| id.as_str())
+        None if method.is_some() => search_model.as_ref().map(|(_, id)| id.as_str())
             .or(epoch.as_deref()).unwrap_or(policy.as_str()),
         None => agent.baseline.name(),
     };

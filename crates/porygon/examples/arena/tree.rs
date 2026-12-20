@@ -5,7 +5,7 @@ use porygon::{agent::Agent, agents::Heuristic};
 use super::belief::Particle;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Method<'a> { Guided, Rescue, Refresh, Reuse, Seeds, Opponent(&'a porygon::student::Student), Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
+pub enum Method<'a> { Guided, Rescue, Refresh, Reuse, Seeds, Hybrid(&'a porygon::student::Student), Opponent(&'a porygon::student::Student), Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Role { Order, Prior, Rollout, Opponent, Fallback, Combined }
@@ -13,8 +13,9 @@ pub enum Role { Order, Prior, Rollout, Opponent, Fallback, Combined }
 pub static EPOCH: std::sync::LazyLock<porygon::policy::Policy> = std::sync::LazyLock::new(||
     super::linear(include_str!("../../tests/fixtures/epoch64.txt")).expect("frozen epoch 64"));
 
-impl Method<'_> {
-    pub fn fallback(self) -> &'static dyn Agent {
+impl<'a> Method<'a> {
+    pub fn fallback(self) -> &'a dyn Agent {
+        if let Self::Hybrid(student) = self { return student; }
         if matches!(self, Self::Epoch(Role::Fallback | Role::Combined)) { &*EPOCH } else { &Heuristic }
     }
 
@@ -196,7 +197,7 @@ pub fn select(particles: &[Particle], view: &PlayerView<'_>, shown: &LegalAction
                     total[i] += f64::from(*visits) / budget as f64;
                 }
             }
-            Method::Mixed | Method::Guided | Method::Rescue | Method::Refresh | Method::Reuse | Method::Seeds | Method::Opponent(_) | Method::Learned(_) | Method::Epoch(_) => {
+            Method::Mixed | Method::Guided | Method::Rescue | Method::Refresh | Method::Reuse | Method::Seeds | Method::Hybrid(_) | Method::Opponent(_) | Method::Learned(_) | Method::Epoch(_) => {
                 let mut matrix = vec![vec![0.0; replies.len()]; actions.len()];
                 for j in 0..replies.len() {
                     let reply = if method == Method::Mixed { replies[j] } else {
