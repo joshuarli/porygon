@@ -149,6 +149,39 @@ fn cmd_batch(first_seed: &str, count: &str, workers: &str, policy: &str, dir: &s
     Ok(())
 }
 
+#[derive(Default)]
+struct Evaluation {
+    wins: [u64; 2],
+    draws: u64,
+    pairs: u64,
+}
+
+impl Evaluation {
+    fn pair<T: Copy>(&mut self, agents: [T; 2], mut play: impl FnMut([T; 2]) -> Result<Outcome, String>) -> Result<(), String> {
+        let mut wins = [0; 2];
+        for seats in [[0, 1], [1, 0]] {
+            match play(seats.map(|i| agents[i]))? {
+                Outcome::P1 => wins[seats[0]] += 1,
+                Outcome::P2 => wins[seats[1]] += 1,
+                Outcome::Draw => {}
+                Outcome::Aborted => return Err("aborted evaluation pair".into()),
+            }
+        }
+        self.pairs += 1;
+        self.draws += 2 - wins[0] - wins[1];
+        self.wins[0] += wins[0];
+        self.wins[1] += wins[1];
+        Ok(())
+    }
+
+    fn score_interval(&self) -> (f64, f64, f64) {
+        let n = self.pairs as f64;
+        let score = (self.wins[0] as f64 + 0.5 * self.draws as f64) / (2.0 * n);
+        let radius = (40f64.ln() / (2.0 * n)).sqrt();
+        (score, (score - radius).max(0.0), (score + radius).min(1.0))
+    }
+}
+
 fn cmd_eval(a: &str, b: &str, first_seed: &str, count: &str, dir: &str) -> Result<(), String> {
     let first = parse_u64(first_seed, "first seed")?;
     let count = parse_u64(count, "count")?;
@@ -158,36 +191,20 @@ fn cmd_eval(a: &str, b: &str, first_seed: &str, count: &str, dir: &str) -> Resul
     let source = Teams::gen9ou_sets()?;
     let agent_a = agent_by_name(a)?;
     let agent_b = agent_by_name(b)?;
-    let mut wins_a = 0u64;
-    let mut wins_b = 0u64;
-    let mut draws = 0u64;
+    let mut evaluation = Evaluation::default();
     for i in 0..count {
         let seed = first.checked_add(i).ok_or("seed overflow")?;
         let t1 = source.generate(stream_seed(seed, Stream::Teams))?;
         let t2 = source.generate(stream_seed(seed ^ 0x5eed, Stream::Teams))?;
-        // Both orders, so side advantage cancels.
-        for (teams, swapped) in [([t1.clone(), t2.clone()], false), ([t2.clone(), t1.clone()], true)] {
-            let runner = Runner::new([agent_a.as_ref(), agent_b.as_ref()]);
-            let record = play_verified(&runner, teams, seed)?;
-            let winner = if swapped {
-                match record.outcome {
-                    Outcome::P1 => Outcome::P2,
-                    Outcome::P2 => Outcome::P1,
-                    other => other,
-                }
-            } else {
-                record.outcome
-            };
-            match winner {
-                Outcome::P1 => wins_a += 1,
-                Outcome::P2 => wins_b += 1,
-                Outcome::Draw | Outcome::Aborted => draws += 1,
-            }
-        }
+        evaluation.pair([agent_a.as_ref(), agent_b.as_ref()], |agents| {
+            let record = play_verified(&Runner::new(agents), [t1.clone(), t2.clone()], seed)?;
+            Ok(record.outcome)
+        }).map_err(|e| format!("pair {seed}: {e}"))?;
     }
-    let total = wins_a + wins_b + draws;
-    println!("eval {a} vs {b}: {wins_a} - {wins_b} (draws {draws}, total {total})");
-    println!("{a} win rate: {:.4} (n={total})", if total > 0 { wins_a as f64 / total as f64 } else { 0.0 });
+    let [wins_a, wins_b] = evaluation.wins;
+    let (mean, low, high) = evaluation.score_interval();
+    println!("experimental {a} vs {b}: {wins_a} - {wins_b}, {} draws", evaluation.draws);
+    println!("{a} score {mean:.4}, paired Hoeffding 95% [{low:.4}, {high:.4}], {count} pairs from {first}");
     let _ = dir;
     Ok(())
 }
@@ -229,6 +246,36 @@ fn cmd_verify(dir: &str) -> Result<(), String> {
         return Err(format!("{failed} shards failed verification"));
     }
     Ok(())
+}
+
+#[test]
+fn scripted_agent_results_follow_seats() {
+    for (agents, expected) in [([true, false], [2, 0]), ([false, true], [0, 2])] {
+        let mut eval = Evaluation::default();
+        eval.pair(agents, |[first, _]| Ok(if first { Outcome::P1 } else { Outcome::P2 })).unwrap();
+        assert_eq!(eval.wins, expected);
+    }
+}
+
+#[test]
+fn symmetric_agents_cancel_seat_advantage() {
+    let mut eval = Evaluation::default();
+    for _ in 0..200 {
+        eval.pair([7, 7], |_| Ok(Outcome::P2)).unwrap();
+    }
+    assert_eq!(eval.wins, [200, 200]);
+    let (mean, lo, hi) = eval.score_interval();
+    assert_eq!(mean, 0.5);
+    assert!((lo - 0.404).abs() < 0.001 && (hi - 0.596).abs() < 0.001);
+}
+
+#[test]
+fn failed_pair_is_atomic_and_draws_split() {
+    let mut eval = Evaluation::default();
+    eval.pair([0, 1], |_| Ok(Outcome::Draw)).unwrap();
+    assert!(eval.pair([0, 1], |[first, _]| Ok(if first == 0 { Outcome::P1 } else { Outcome::Aborted })).is_err());
+    assert_eq!((eval.pairs, eval.draws, eval.wins), (1, 2, [0, 0]));
+    assert_eq!(eval.score_interval(), (0.5, 0.0, 1.0));
 }
 
 fn main() -> ExitCode {

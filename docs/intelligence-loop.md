@@ -19,66 +19,20 @@ counts 1/2/4/8 all produced 2,000 shards for 2,000 requested
 matches. `verify` replays the decision tapes and re-checks every
 shard's checksum: 1,000/1,000 passed.
 
-## Strength (paired, both seats, generated teams)
+## Evaluation reset
 
-| Matchup | Result | n |
-|---|---:|---:|
-| random vs heuristic | heuristic 104–96 | 200 |
-| random vs heuristic | random 41–39 | 80 |
-| random vs heuristic | heuristic 47–33 | 80 |
-| random vs heuristic | heuristic 205–195 | 400 |
-| random vs random | 210–190 | 400 |
+All strength results through 60e5aae are invalid, including held-out
+intervals and knowledge and search comparisons. The second result was
+credited to the opposite agent without moving the agents. Damage estimates
+also mis-scaled resistance and weakness, and search accessed hidden state.
+The old KB aggregates are unverified associations pending event attribution.
 
-The heuristic's edge over uniform random is real but small
-(about 52–59% across samples; the first 80-game sample was
-essentially a tie). That is expected: the heuristic scores only
-direct damage, with a base-stat estimate of foe defence and no
-switching strategy beyond type resistance. It is a floor, not a
-result.
-
-## Knowledge table (first loop, measured)
-
-`porygon kb` replays each shard, reads the public tracker at every
-decision, and aggregates per (attacking type, defending type):
-seen, KOs, and HP-fraction lost. From the 1,000-match corpus:
-331 aggregates, 54,288 observations, 3,957 KOs. Fire averages
-13.0% HP lost per use and 11.9% KO rate; Normal averages 5.7% and
-5.0% — plausible, and the ordering is driven by super-effective
-matchups in the generating corpus.
-
-| Matchup | Result | n |
-|---|---:|---:|
-| knowledge vs random | random 114–86 | 200 |
-| heuristic vs knowledge | knowledge 103–97 | 200 |
-
-**Negative result, recorded honestly:** the knowledge bonus (KO
-rate × 20 + damage × 10 added to the expected-damage score) does
-not move the agent. The damage score already encodes type
-effectiveness, so the aggregate mostly re-weights what the
-heuristic knows, and the bonus is small next to the damage term.
-
-## Held-out evaluation (powered, 2026-12-20)
-
-Training corpus: seeds 10000–10999 (1,000 heuristic-vs-heuristic
-matches, 54,637 observations). Evaluation seeds 50000+ were never
-used for training. Both seats played, so side advantage cancels.
-Wilson 95% intervals; every interval includes 0.50.
-
-| Matchup (held-out, n=400) | Result | Win rate | 95% CI |
-|---|---:|---:|---|
-| search:4,2 vs heuristic | 189–211 | 0.4725 | [0.4241, 0.5215] |
-| knowledge vs heuristic | 197–203 | 0.4925 | [0.4438, 0.5413] |
-| heuristic vs random | 200–200 | 0.5000 | [0.4512, 0.5488] |
-
-Nothing here beats anything else measurably. The earlier small
-samples (heuristic 104–96 vs random, n=200) were noise; at n=400
-the heuristic ties random exactly. The loop is wired end to end —
-corpus → table → agent → paired eval — but no current signal
-improves decisions. The next lever is a search that looks further
-than one ply with a better continuation (search vs search), plus
-a heuristic that actually switches instead of always attacking.
-Until a matchup separates from 0.50 outside its interval, the
-corpus is infrastructure, not evidence of learning.
+For each seed, keep teams and RNG streams in their seats and swap agents.
+Score wins as one and draws as half. Abort on any incomplete pair. Average
+the two scores per seed and apply the two-sided Hoeffding bound to independent
+seed pairs, with radius sqrt(log(40)/(2 × pairs)). This conservative 95%
+interval allows arbitrary dependence within a pair. Freeze the seed range
+before evaluation and keep training teams and opponents separate.
 
 ## What is still missing
 
