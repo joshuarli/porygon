@@ -4,32 +4,52 @@ use pikapro::{SideId, Team};
 use porygon::{Manifest, Outcome, Runner, Shard, Teams, agents::Random, archive,
     contract::{Stream, match_id, stream_seed}, shard::hex, teams::OPPONENT_MASK};
 
-const FIRST: [u64;2] = [232652800, 235929600];
-const PAIRS: u64 = 192;
-const POLICY: &str = "projection-7810562e51b015d412a86d64c7ec3255d01f8aea23990da0660897609f5af763";
-const RIVAL: &str = "fp-v4-0348cd39809c8d54339d2d1cfc2de09b4184ae1c38addb18a4605ce6c9afe3ab-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256-250000000ns-b0e09ba4d764ba26e74269e242a81ff75a8d9de1e7ff97a7462189d162cb3e33";
-const ID: &str = "05dc5ffba9957b4ccd138e9b369110cb670bc95d1e2c100cdc4b0eac88aedec7";
+struct Trial {
+    first: [u64; 2],
+    block: u64,
+    policy: &'static str,
+    id: &'static str,
+    factor: f64,
+}
 
-fn manifests() -> Result<[Manifest;2], String> {
+const PILOT: Trial = Trial {
+    first: [232652800, 235929600],
+    block: 24,
+    policy: "projection-7810562e51b015d412a86d64c7ec3255d01f8aea23990da0660897609f5af763",
+    id: "05dc5ffba9957b4ccd138e9b369110cb670bc95d1e2c100cdc4b0eac88aedec7",
+    factor: 40.,
+};
+
+const DEEP: Trial = Trial {
+    first: [239206400, 242483200],
+    block: 40,
+    policy: "projection-7810562e51b015d4dc6deaa0a563c519d01f8aea23990da0660897609f5af763",
+    id: "1467933aa205b55f0311261530d31b1c9077f9bd2ef5b180d5ca378e0beb4835",
+    factor: 80.,
+};
+
+const RIVAL: &str = "fp-v4-0348cd39809c8d54339d2d1cfc2de09b4184ae1c38addb18a4605ce6c9afe3ab-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256-250000000ns-b0e09ba4d764ba26e74269e242a81ff75a8d9de1e7ff97a7462189d162cb3e33";
+
+fn manifests(trial: &Trial) -> Result<[Manifest;2], String> {
     let make = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-    let label = format!("{POLICY}/{RIVAL}");
-    if hex(&make(label.clone()).hash()) != ID { return Err("frozen manifest drift".into()); }
+    let label = format!("{}/{RIVAL}", trial.policy);
+    if hex(&make(label.clone()).hash()) != trial.id { return Err("frozen manifest drift".into()); }
     Ok(SideId::BOTH.map(|side| make(format!("{label}/{side:?}"))))
 }
 
-fn pack(root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<(), String> {
+fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<(), String> {
     std::fs::create_dir(out).map_err(|e| e.to_string())?;
-    for (window, start) in ["a", "b"].into_iter().zip(FIRST) {
+    for (window, start) in ["a", "b"].into_iter().zip(trial.first) {
         let mut tapes = Vec::new();
         for i in 0..8 {
             let dir = root.join(format!("{window}{i}"));
             let text = std::fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| format!("{dir:?}: {e}"))?;
             let mut lines = text.lines();
-            let header = format!("experimental-pairs-1\t{ID}\t{POLICY}\t{RIVAL}");
+            let header = format!("experimental-pairs-1\t{}\t{}\t{RIVAL}", trial.id, trial.policy);
             if lines.next() != Some(header.as_str()) || lines.next() != Some("seed\tA_as_p1\tA_as_p2") {
                 return Err(format!("unexpected receipt {dir:?}"));
             }
-            for seed in start+i*24..start+(i+1)*24 {
+            for seed in start+i*trial.block..start+(i+1)*trial.block {
                 let mut row = seed.to_string();
                 for m in seats {
                     let key = match_id(m, seed, false);
@@ -43,8 +63,9 @@ fn pack(root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<(), String> {
             if lines.next().is_some() { return Err("extra rows".into()); }
         }
         for (i,m) in seats.iter().enumerate() {
-            for first in [start, start+96] {
-                archive::ensure_block(out, m, first, 96, |seed| Ok(tapes[2*(seed-start) as usize+i].clone()))?;
+            for j in 0..4 {
+                let first = start + 2*j*trial.block;
+                archive::ensure_block(out, m, first, 2*trial.block, |seed| Ok(tapes[2*(seed-start) as usize+i].clone()))?;
             }
         }
     }
@@ -66,10 +87,11 @@ fn roster(team: &Team) -> Vec<pikapro::data::SpeciesId> {
     ids
 }
 
-fn verify(dir: &Path, seats: &[Manifest;2]) -> Result<(), String> {
+fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String> {
+    let pairs = trial.block * 8;
     let mut games = HashMap::new();
     archive::visit(dir, |record, _| {
-        if games.len() >= 768 { return Err("extra games".into()); }
+        if games.len() as u64 >= pairs * 4 { return Err("extra games".into()); }
         games.insert(record.match_id, record.clone());
         Ok(())
     })?;
@@ -79,7 +101,7 @@ fn verify(dir: &Path, seats: &[Manifest;2]) -> Result<(), String> {
     let mut seen = HashSet::new();
     for key in 72000..76096 { seen.insert(roster(&sets.generate(key)?)); }
     for (first,n) in [(32768000,4235), (68812800,128), (98304000,128), (134348800,2100),
-                      (190054400,2849), (226099200,12), (229376000,48)] {
+                      (190054400,2849), (226099200,14), (229376000,48)] {
         for seed in first..first+n {
             for key in [seed, seed ^ OPPONENT_MASK] {
                 seen.insert(roster(&draw(&sets,key)?));
@@ -87,14 +109,21 @@ fn verify(dir: &Path, seats: &[Manifest;2]) -> Result<(), String> {
             }
         }
     }
+    if trial.first == DEEP.first {
+        for start in PILOT.first {
+            for seed in start..start+8*PILOT.block {
+                for key in [seed, seed ^ OPPONENT_MASK] { seen.insert(roster(&draw(&sets, key)?)); }
+            }
+        }
+    }
     let runner = Runner::new([&Random, &Random]);
     let mut total = 0.;
     let mut pass = true;
     let mut keys = HashSet::new();
-    for first in FIRST {
+    for first in trial.first {
         let mut scores = [0.;2];
         let mut hist = [0;5];
-        for seed in first..first+PAIRS {
+        for seed in first..first+pairs {
             let mut teams = Vec::new();
             for key in [seed, seed ^ OPPONENT_MASK] {
                 let team = draw(&sets,key)?;
@@ -119,38 +148,44 @@ fn verify(dir: &Path, seats: &[Manifest;2]) -> Result<(), String> {
             hist[(sum*2.) as usize] += 1;
         }
         let points = scores[0] + scores[1];
-        let score = points/(2*PAIRS) as f64;
+        let score = points/(2*pairs) as f64;
         pass &= score >= 0.35;
         total += points;
         println!("first={first} seats={scores:?} pair_histogram={hist:?} score={score:.6}");
     }
     if !games.is_empty() { return Err("unexpected games".into()); }
-    let n = (PAIRS*2) as f64;
-    let radius = (40f64.ln()/(2.*n)).sqrt();
+    let n = (pairs*2) as f64;
+    let radius = (trial.factor.ln()/(2.*n)).sqrt();
     let mean = total/(2.*n);
-    println!("pairs={n} points={total} score={mean:.6} paired95=[{:.6},{:.6}]", mean-radius, mean+radius);
+    println!("pairs={n} points={total} score={mean:.6} paired_interval=[{:.6},{:.6}]", mean-radius, mean+radius);
     if !pass || mean-radius <= 0.35 { return Err("v4 score gate not met".into()); }
     Ok(())
 }
 
 fn main() -> Result<(), String> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let help = "v4 pack RAW NEW_DIR | v4 verify DIR\nReplay both frozen v4 windows and check the 35% gate. See docs/projection.md.";
+    let help = "v4 3k|7k pack RAW NEW_DIR | v4 3k|7k verify DIR\nReplay both frozen v4 windows and check the 35% gate. See docs/projection.md.";
     if args.iter().any(|a| a == "--help" || a == "-h") { println!("{help}"); return Ok(()); }
-    let seats = manifests()?;
-    match args.as_slice() {
+    let trial = match args.first().and_then(|x| x.to_str()) {
+        Some("3k") => &PILOT,
+        Some("7k") => &DEEP,
+        _ => return Err(help.into()),
+    };
+    let seats = manifests(trial)?;
+    match &args[1..] {
         [mode, root, out] if mode == "pack" => {
-            pack(Path::new(root), Path::new(out), &seats)?;
-            verify(Path::new(out), &seats)
+            pack(trial, Path::new(root), Path::new(out), &seats)?;
+            verify(trial, Path::new(out), &seats)
         }
-        [mode, dir] if mode == "verify" => verify(Path::new(dir), &seats),
+        [mode, dir] if mode == "verify" => verify(trial, Path::new(dir), &seats),
         _ => Err(help.into()),
     }
 }
 
 #[test]
 fn score_by_seat_and_reject_invalid_records() {
-    assert!(manifests().is_ok());
+    assert!(manifests(&PILOT).is_ok());
+    assert!(manifests(&DEEP).is_ok());
     for (seat, win, loss) in [(SideId::P1,Outcome::P1,Outcome::P2), (SideId::P2,Outcome::P2,Outcome::P1)] {
         assert_eq!(points(win,seat), Ok(1.));
         assert_eq!(points(loss,seat), Ok(0.));

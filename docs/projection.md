@@ -62,3 +62,102 @@ including failures. Evaluate this configuration separately from the
 first. Require at least 35% per window and a combined Hoeffding lower
 bound above 35%, now with radius sqrt(ln(80)/(2 × 640)) to cover
 both fixed tests at 95% family confidence. No pooling across budgets.
+
+## Replay and rerun
+
+The standalone probe has its own workspace and lock so production
+builds and historical corpus hashes stay unchanged. The search
+dependency is MIT licensed. Its license is in
+`probes/search/LICENSE.poke-engine`. Only synthetic decision tapes
+are archived, with no external team assets, code or weights in the
+blocks. The archive is experimental and excluded from training.
+The verifier needs the root Cargo dependencies only. The 3k check
+prints the original results and exits nonzero on the confidence gate.
+
+```sh
+cargo build --locked --offline --release -p porygon --example v4
+target/release/examples/v4 3k verify probes/search/evidence/3k
+target/release/examples/v4 bounded verify probes/search/evidence/bounded
+```
+
+For new simulations use the [isolated arena setup](arena.md) on
+the repository root with the pinned virtual environment on PATH,
+PYTHONPATH pointing at the clean Foul Play checkout, PYTHONHASHSEED=1
+and the same directory of 4096 generated prior teams. Fetch the
+standalone lock once with `cargo fetch --locked --manifest-path probes/search/Cargo.toml`.
+The 7k challenger source was frozen at 156f52a. Use a540bdf to build
+the original 3k challenger and the current verifier to check it.
+The second schedule is invalid. At seed 239206507 P1 the native
+decision exceeded the 250 ms wall ceiling and terminated block a2.
+No aggregate or qualification result is valid for that schedule.
+The following reproduces its configuration. Use a fresh RAW path.
+
+```sh
+cargo build --manifest-path probes/search/Cargo.toml --target-dir target/search --locked --offline --release
+cargo build --locked --offline --release -p porygon --bins --example v4
+export PATH="$PWD/target/release:$PATH"
+mkdir "$RAW"
+for window in a b; do
+    case "$window" in
+        a) first=239206400 ;;
+        b) first=242483200 ;;
+    esac
+    for i in 0 1 2 3 4 5 6 7; do
+        dir="$RAW/$window$i"
+        (target/search/release/porygon-search projection v4:prior 5 250 \
+            "$((first+i*40))" 40 "$dir" 2>"$dir.log" &&
+            porygon verify "$dir" >"$dir.verify") &
+    done
+    wait
+done
+target/release/examples/v4 7k pack "$RAW" "$RAW/blocks"
+```
+
+The verifier requires the frozen agent and opponent identities,
+ordered seat receipts, replayed outcomes, turn counts and tapes.
+It regenerates both rosters, checks species sets independently of
+order and rejects duplicates within the draw or against the prior,
+the fallback training ranges, pilot games and preceding qualification
+windows. Checksums detect corruption. This is local provenance, with
+no independent attestation of who selected an action.
+
+## Interpretation limits
+
+The agent sees only the public tracker, own overlay, own shown
+actions and a separate agent RNG. Its sampled hypothesis is an
+approximation. It draws species independently, with empirical frequency
+and compatibility filters. It does not calibrate likelihoods using
+damage, speed order or team correlations. Public HP is converted to
+a point estimate. The search estimates durations and Substitute HP.
+It omits some volatiles, transformations, item effects, PP history,
+pending mid-turn actions and hidden locks. Light Clay, Scope Lens and
+Leppa Berry can map to the donor's unknown item. Unsupported requests
+and missing prior support use the frozen tactical fallback. The root
+mapping intersects donor actions with the shown menu. Pikapro handles
+hidden refusals, legal transitions, termination and verification.
+
+The projection test changes private opposing sets and future chance
+seeds on both seats, then compares serialized search states, offered
+actions and agent RNG consumption. It cannot establish bit-identical
+final choices with the donor's unseeded internal MCTS. The replay
+contract is deterministic for captured actions. V4 is the versioned
+experimental benchmark. Passing a score test against it does not
+qualify all external mechanics, earlier adapter versions, other
+formats, a matched-CPU comparison or a learned strength improvement.
+
+## Bounded search protocol
+
+Keep the same external v4 prior and budgets. Allow up to five independent
+samples of 4000 iterations each. Do not launch another after 60 ms of
+decision wall time. Keep the 250 ms hard gate on completed decisions.
+Account for public Choice lock evidence on sampled Choice items, known
+Disable and Encore, changed types, recharge, and hazard and screen
+durations. The published result must include work counts.
+
+Use two new windows from 245760000 and 249036800, each eight blocks
+of 64 pairs. Run all blocks with no score-based stopping. No replacement
+seeds. Require each score ≥35% and the pooled 1024-pair Hoeffding lower
+bound to exceed 35%, using radius sqrt(ln(120)/(2 × 1024)). Allocate
+the same 1/3 of the 5% family error budget to each of the three attempts,
+including the invalidated one. Use only the third schedule for this
+decision. Do not infer an effect of budget alone.
