@@ -12,6 +12,11 @@ const ARENA: &str = "60301648637e7d5fe028ece9dec710808850b2f39e7569221d8746ab578
 
 fn read_block(dir: &Path, first: u64, size: usize, policy: &str, rival: &str)
     -> Result<Vec<f64>, String> {
+    read_frozen(dir, first, size, policy, rival, ARENA)
+}
+
+fn read_frozen(dir: &Path, first: u64, size: usize, policy: &str, rival: &str, arena: &str)
+    -> Result<Vec<f64>, String> {
     let text = std::fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| format!("{dir:?}: {e}"))?;
     let mut lines = text.lines();
     let fields: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
@@ -23,7 +28,7 @@ fn read_block(dir: &Path, first: u64, size: usize, policy: &str, rival: &str)
         || lines.next() != Some("seed\tA_as_p1\tA_as_p2") {
         return Err("wrong policy, source or columns".into());
     }
-    if *opponent != format!("{rival}-250000000ns-{ARENA}") {
+    if *opponent != format!("{rival}-250000000ns-{arena}") {
         return Err("unexpected opponent, budget or adapter".into());
     }
     let roles = SideId::BOTH.map(|s| manifest(format!("{policy}/{opponent}/{s:?}")));
@@ -52,7 +57,7 @@ fn read_block(dir: &Path, first: u64, size: usize, policy: &str, rival: &str)
     Ok(scores)
 }
 
-fn audit() -> Result<Vec<bool>, String> {
+fn audit(replication: bool) -> Result<Vec<bool>, String> {
     let source = Teams::gen9ou_sets()?;
     let roster = |t: &Team| {
         let mut ids: Vec<_> = t.sets.iter().map(|s| s.species).collect();
@@ -63,7 +68,14 @@ fn audit() -> Result<Vec<bool>, String> {
     for seed in 72000..76096 { seen.insert(roster(&source.generate(seed)?)); }
     let mut fast = Vec::new();
     let mut training = 0;
-    for (start, count) in [(32768000, 4235), (36044800, 4096), (39321600, 1024)] {
+    let mut ranges = vec![(32768000, 4235), (36044800, 4096), (39321600, 1024)];
+    if replication {
+        ranges.extend([(42598400,4268), (42631168,4264), (42663936,4266),
+                       (45875200,128), (49152000,64), (52428800,2048),
+                       (55705600,32), (58982400,128), (62259200,256)]);
+    }
+    for (start, count) in ranges {
+        let mut eligible = 0;
         for seed in start..start+count {
             let mut held_out = false;
             for s in [seed, seed ^ OPPONENT_MASK] {
@@ -75,6 +87,10 @@ fn audit() -> Result<Vec<bool>, String> {
             }
             if start == 36044800 { fast.push(held_out); }
             if start == 32768000 && !held_out { training += 1; }
+            if !held_out { eligible += 1; }
+        }
+        if matches!(start, 42598400 | 42631168 | 42663936) && eligible != 3072 {
+            return Err("replica split drift".into());
         }
     }
     if training != 3072 { return Err("training split drift".into()); }
@@ -83,6 +99,10 @@ fn audit() -> Result<Vec<bool>, String> {
 }
 
 fn lower(hist: &[usize; 9]) -> f64 {
+    lower_at(hist, 80.)
+}
+
+fn lower_at(hist: &[usize; 9], threshold: f64) -> f64 {
     let mut low = -1.;
     let mut high = 1.;
     for _ in 0..48 {
@@ -96,13 +116,18 @@ fn lower(hist: &[usize; 9]) -> f64 {
             }).sum::<f64>();
             sum += log_product.exp();
         }
-        if sum >= 99. * 80. { low = d; } else { high = d; }
+        if sum >= 99. * threshold { low = d; } else { high = d; }
     }
     low
 }
 
 fn test(label: &str, scores: &[f64], base: &[f64], include: impl Fn(usize) -> bool, minimum: f64)
     -> bool {
+    report(label, scores, base, include, minimum, false)
+}
+
+fn report(label: &str, scores: &[f64], base: &[f64], include: impl Fn(usize) -> bool,
+          minimum: f64, replication: bool) -> bool {
     let mut hist = [0; 9];
     let (mut a, mut b) = (0., 0.);
     for (i, (&x, &y)) in scores.iter().zip(base).enumerate() {
@@ -113,7 +138,7 @@ fn test(label: &str, scores: &[f64], base: &[f64], include: impl Fn(usize) -> bo
         }
     }
     let n = hist.iter().sum::<usize>() as f64;
-    let bound = lower(&hist);
+    let bound = if replication { lower_at(&hist, 120.) } else { lower(&hist) };
     let delta = (a-b)/n;
     let radius = (2. * 40f64.ln() / n).sqrt();
     println!("{label} n={n} points={} vs {} delta={delta:.5} lower={bound:.5} Hoeffding=[{:.5},{:.5}] {hist:?}",
@@ -121,10 +146,45 @@ fn test(label: &str, scores: &[f64], base: &[f64], include: impl Fn(usize) -> bo
     bound > 0. && delta >= minimum
 }
 
+fn replicas(dir: &Path) -> Result<(), String> {
+    const FP_BUILD: &str = "07a009594b57d1fc6432153391d27ea0d664c607000f133353b68f85c489baed";
+    const BRIDGE: &str = "fp-v2-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
+    let policies = [
+        ("r1.final", "linear-bdd84073efd119858443705ca27f1bf1d334d9f3c15c80185f7e79e924e6d7f9"),
+        ("r2.final", "linear-3972cc1e8208b103df28521300b9ca2e7af28c0976f63e405bea50b027096ff9"),
+        ("r3.final", "linear-dd83a2a38eed4ff55bfd2ea78838e8e63debe3da389134fa67d0977b15429eea"),
+    ];
+    for simple in [true, false] {
+        let read = |label: &str, id: &str| -> Result<Vec<f64>, String> {
+            if simple {
+                return read_frozen(&dir.join(format!("simple-{label}")), 52428800, 2048, id, SIMPLE, FP_BUILD);
+            }
+            let mut scores = Vec::new();
+            for i in 0..8 {
+                scores.extend(read_frozen(&dir.join(format!("rf{i}-{label}")), 62259200+i*32,
+                    32, id, BRIDGE, FP_BUILD)?);
+            }
+            Ok(scores)
+        };
+        let baseline = read("heuristic", "heuristic-v2")?;
+        println!("{}", if simple { "simple" } else { "fp-v2" });
+        for (name, id) in policies {
+            report(name, &read(name, id)?, &baseline, |_| true, 0., true);
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let root = std::env::args_os().nth(1).ok_or("expected transfer directory")?;
     let dir = Path::new(&root);
-    let fast = audit()?;
+    let replication = match std::env::args().nth(2).as_deref() {
+        None => false,
+        Some("replicas") => true,
+        _ => return Err("expected transfer DIRECTORY [replicas]".into()),
+    };
+    let fast = audit(replication)?;
+    if replication { return replicas(dir); }
     let simple = |name, id| read_block(&dir.join(name), 36044800, 4096, id, SIMPLE);
     let candidate = simple("simplefinal", FINAL)?;
     let baseline = simple("simpleheuristic", "heuristic-v2")?;
