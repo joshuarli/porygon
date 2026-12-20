@@ -34,6 +34,41 @@ fn execution_and_lethal_source_follow_identity() {
 }
 
 #[test]
+fn interrupted_sequence_does_not_assign_late_hits_to_replacements() {
+    let team = pikapro::testing::sample_team(&Format::gen9_ou());
+    let actor = |side, id| Actor {
+        pos: Position::new(side, 0), species: team.sets[id as usize].species, id, active: true,
+    };
+    let user = actor(SideId::P1, 0);
+    let target = actor(SideId::P2, 0);
+    let replacement = actor(SideId::P2, 1);
+    let move_id = team.sets[0].moves[0];
+    let mut events = Attribution::default();
+    let mut totals = Evidence::default();
+    events.pending[0] = Some((user.id, move_id));
+    events.selected[0] = Some(7);
+    events.observe(&BattleEvent::Move { user, move_id, target: Some(target), from: None }, &mut totals);
+    let damage = |target, hp, source| BattleEvent::Damage { target, hp, max_hp: 100, status: Status::None, source };
+    for hp in [70, 40] {
+        events.observe(&damage(target, hp, DamageSource::Move), &mut totals);
+        assert_eq!(events.executing, Some(7));
+    }
+    events.observe(&damage(user, 90, DamageSource::MoveRecoil), &mut totals);
+    events.observe(&BattleEvent::Switch {
+        actor: replacement, team_index: 1, level: 100, hp: 100, max_hp: 100,
+        status: Status::None, tera: None, from: None, shown: None, gender: Default::default(),
+    }, &mut totals);
+    events.observe(&damage(replacement, 80, DamageSource::Move), &mut totals);
+    events.observe(&BattleEvent::Turn { turn: 2 }, &mut totals);
+    assert_eq!(events.executing, None);
+    events.observe(&damage(replacement, 0, DamageSource::Move), &mut totals);
+    events.observe(&BattleEvent::Faint { actor: replacement }, &mut totals);
+    assert_eq!((totals.matched, totals.executed), (1, 1));
+    assert_eq!((totals.direct_hits, totals.indirect_hits, totals.unattributed_hits), (2, 1, 2));
+    assert_eq!((totals.direct_faints, totals.other_faints), (0, 1));
+}
+
+#[test]
 fn contextual_update_and_schema_rejection() {
     let mut model = Model::default();
     let mut features = Features([0.0; WIDTH]);
