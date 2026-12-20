@@ -15,13 +15,29 @@ from time import process_time_ns
 from fp import __file__ as fp_file
 from fp.battle.protocol import update_battle
 from fp.config import FoulPlayConfig
+from fp.battle.state import Pokemon
 from foul_play_match import REVISION, choose, load_prior, preview, revival_target
 
 
-def normalize_failed_actions(lines: list[str]) -> list[str]:
+def normalize_events(battle, lines: list[str]) -> list[str]:
     result = []
+    illusion_end = None
     for line in lines:
+        if line == illusion_end:
+            illusion_end = None
+            continue
+        illusion_end = None
         fields = line.split("|")
+        if len(fields) == 4 and fields[1] == "replace":
+            revealed = Pokemon.from_switch_string(fields[3], nickname=fields[2])
+            if revealed.name in {"zoroark", "zoroarkhisui"}:
+                if fields[2].startswith(battle.opponent.name + "a:"):
+                    party = [battle.opponent.active, *battle.opponent.reserve]
+                    matches = [p for p in party if p is not None and p.name == revealed.name]
+                    if len(matches) != 1:
+                        raise ValueError("ambiguous Illusion identity")
+                    matches[0].nickname = revealed.nickname
+                illusion_end = f"|-end|{fields[2]}|Illusion"
         if len(fields) == 4 and fields[1] == "cant" and fields[3] == "move: Throat Chop":
             fields[3] = "Throat Chop"
         result.append("|".join(fields))
@@ -67,7 +83,7 @@ def main() -> None:
         if battle is None:
             raise ValueError("missing team preview")
         lines.append(line.rstrip("\n"))
-        if not update_battle(battle, "\n".join(normalize_failed_actions(lines))):
+        if not update_battle(battle, "\n".join(normalize_events(battle, lines))):
             raise ValueError("unexpected wait")
         lines.clear()
         choice = revival_target(request)
