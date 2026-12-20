@@ -1,5 +1,6 @@
 """Run the pinned v2 bridge with event-time singles status attribution."""
 
+import foul_play_match
 from fp.battle import protocol
 from fp.battle.helpers import normalize_name
 from fp.battle.state import Battle, Pokemon
@@ -7,6 +8,21 @@ from foul_play_v2 import main
 
 upstream_cure = protocol.curestatus
 upstream_end = protocol.end_volatile_status
+upstream_format = foul_play_match.format_decision
+
+
+def format_action(battle: Battle, action: str) -> list[str]:
+    if action == "No Move":
+        match battle.request_json.get("active"):
+            case [{"moves": [{"id": "recharge"}], "trapped": True}]:
+                return ["/choose move 1", str(battle.rqid)]
+            case _:
+                raise ValueError("No Move outside a forced recharge")
+    move = action.removesuffix("-tera")
+    if not action.startswith("switch ") and battle.user.active.get_move(move) is None:
+        raise ValueError(f"unmapped selection {action!r} for {battle.user.active.name}: "
+                         f"{battle.request_json.get('active')!r}")
+    return upstream_format(battle, action)
 
 
 def end_effect(battle: Battle, fields: list[str]) -> None:
@@ -38,6 +54,7 @@ def cure_by_identity(battle: Battle, fields: list[str]) -> None:
 
 
 if __name__ == "__main__":
+    foul_play_match.format_decision = format_action
     protocol.curestatus = cure_by_identity
     protocol.end_volatile_status = end_effect
     main()

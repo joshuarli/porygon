@@ -1,0 +1,163 @@
+# Offline development laboratory
+
+The laboratory is experimental. The frozen learned reference is still
+[epoch 64](transfer.md), and guided remains the solver control. Development
+screens advance a hypothesis to replication or reject it. They have no
+authority to replace an external champion.
+
+## Run a paired screen
+
+Build from the primary checkout. Use the [isolated environment and prior](arena.md)
+for Foul Play. The production binary has no Python dependency.
+
+```sh
+cargo build --locked --offline --release -p porygon --bins --examples
+export PATH="$PWD/target/release/examples:$PWD/target/release:$PATH"
+lab heuristic random simple 1 250 55705600 32 4 control
+lab guided-rescue guided simple 1 250 58982400 32 4 rescue
+lab guided-rescue guided v3:prior 5 250 68812800 16 2 external
+```
+
+Use new seeds and output directories for new hypotheses. These examples
+reproduce development schedules. Identical arguments resume a screen with
+the same executables and model identities. Preserve those binaries before
+rebuilding. The lab binds the candidate and control manifest hashes, seed
+range, block shape and executable digest. Blocks alternate execution order.
+Each policy plays both seats on the same teams. The verifier replays every
+game, then the lab checks the receipt against each seat's checksummed shard.
+Completed directories are published by rename. Interrupts can leave hidden
+pending directories. They are excluded from scoring and a rerun creates a
+fresh attempt. Use one coordinator per output directory.
+
+The design follows the [paired-game motivation in Fishtest](https://github.com/official-stockfish/fishtest/issues/348).
+A sample here is the difference of two seat-averaged scores against a
+common opponent, in [−1,1]. The lab rejects schedules containing a
+team-seed mirror. It computes the [mixture betting statistic](transfer.md)
+at zero in both directions, using log space. For independent draws with
+conditional mean at most zero, the positive statistic is a nonnegative
+supermartingale starting at one. Ville's inequality bounds the probability
+of ever crossing 40 by 2.5%. Apply the same test to negated differences.
+The error budget is per screen, with at most 5% across both directions
+under equality. It does not cover repeated candidate selection or searches
+over many screens. Never promote on a development result. Reserve fresh
+teams and control multiplicity for qualification. Parallel exploratory
+blocks are separate screens. Do not combine selected early stops.
+
+### Search controls
+
+All guided variants use the same Pikapro mechanics. Simulated native
+continuations see their own request and shown actions. A refused choice
+can reveal a restriction. At the real root a refusal updates the played
+action in history and filters sampled particles before the next request.
+
+* `guided-order` tries the epoch 64 choice first and favors it on exact
+  ties. Guided still enumerates every root action.
+* `guided-prior` adds 0.05 per particle to that choice.
+* `guided-rollout` changes only our continuation policy.
+* `guided-opponent` changes the rival response and rival continuations.
+* `guided-fallback` changes the choice when search returns no answer.
+* `guided-combined` changes our continuation and fallback together.
+* `guided-rescue` retains heuristic guidance and retries only when no
+  existing hypothesis survives. Each lost particle gets up to 336 extra
+  draws after the usual 48, stopping on the first exact match. These are
+  alternative chance histories, not independent posterior samples.
+
+Per-game Counts diagnostics distinguish strategic requests from single
+choices. Coverage is searched divided by strategic. Draw, initial and
+replay failures count proposals. Unknown replies count conditioning
+calls. Retained counts sum across decisions. None of these is calibrated
+posterior mass. Exact matching can still discard the true set.
+
+On the 231a25b development screen against SimpleHeuristics, starting
+45875200 with 128 pairs, guided scored 176/256. Order, prior, rollout,
+opponent, fallback and combined scored 177, 179, 170, 154, 168 and 177.
+No variant earned promotion. On the 1297e40 rescue screen, strategic
+coverage rose from 2763/5223 to 3106/5295. The extra work increased
+conditioning attempts from 1,148,987 to 1,462,770. The 180 to 176 score
+was inconclusive. The retry budget remains opt-in.
+
+### External bridge versions
+
+The unprefixed prior uses the historical adapter. `v2:prior` distinguishes
+a Throat Chop failure reason from an executed move. It binds an Illusion
+reveal to the public nickname for later Revival Blessing lookup and
+consumes the adjacent end marker already handled by replace. `v3:prior`
+also resolves cure events by singles slot or party identity and clears
+Future Sight on the sender when it lands on the target. It installs
+callbacks only inside the separate pinned Python process. Its identity
+includes the wrapper and v2 driver fingerprint.
+
+A discarded pilot stopped on an illegal action at 49152005. The old
+diagnostic omitted the acting side. A separate failure at 49152021
+reached a missing reserve during Revival Blessing. Preserve incomplete
+runs separately. The corrected 8969a3e v2 development run at 49152000
+used two blocks of 32 pairs per policy, 5 ms per sample and a 250 ms
+ceiling. Guided scored 26/128, prior 30, fallback 31 and combined 32.
+These samples do not support promotion. The clock ceiling is common,
+actual spending differs and the upstream timed search can vary.
+
+## Independent training replicas
+
+Three additional training streams changed both the perturbation sequence
+and the training teams. Each used 147,456 replay-verified training games.
+All three used the same test seeds within each opponent. The comparisons
+therefore share controls. Never count them as three independent test sets.
+
+| Training stream | Simple epoch 1 | Simple epoch 64 | Foul Play v2 epoch 64 |
+|---|---:|---:|---:|
+| Heuristic control | 1917 | 1917 | 85 |
+| 1 | 1913 | 2231 | 93 |
+| 2 | 1995 | 2331 | 95 |
+| 3 | 1869 | 2377 | 92 |
+| Points available per policy | 4096 | 4096 | 512 |
+
+The final checkpoints improved over heuristic by 7.67, 10.11 and
+11.23 percentage points on Simple. The simultaneous lower bounds were
++4.31, +6.82 and +8.23 points. Against v2 the gains were 1.56, 1.95
+and 1.37 points with lower bounds −5.53, −5.08 and −5.45.
+These are exploratory six-contrast intervals using a threshold of 120
+in the existing one-sided mixture test. Only Simple replicated clearly.
+The v2 run logged 160 damage-inference and 42 protocol warning lines,
+including 29 party lookup warnings. The audit checked 53,714 distinct
+rosters across prior, training draws, earlier transfer and development
+schedules enumerated in the reader. All 30,720 games replayed.
+
+For exact identities build the arena, trainer and verifier from 1297e40.
+Build the transfer reader from cf01fca or later. The reader accepts only
+the frozen experiment. Use the arena environment above with PRIOR set to
+the prior path and READER set to the absolute path to that reader.
+Training resumes from the last complete checkpoint in each directory.
+The checkpoint checksum detects accidental corruption. Preserve the
+trainer executable for resume. A new binary requires a fresh directory.
+
+```sh
+set -eu
+mkdir -p replicas
+for i in 1 2 3; do
+    evolve replica "$i" "replicas/r$i" >"replicas/r$i.models"
+    head -1 "replicas/r$i.models" >"replicas/r$i.early"
+    tail -1 "replicas/r$i.models" >"replicas/r$i.final"
+done
+run_replica() {
+    policy=$1
+    if test "$policy" != heuristic; then policy="linear:replicas/$1"; fi
+    out="replicas/$2-$1"
+    arena "$policy" "$3" "$4" 250 "$5" "$6" "$out"
+    porygon verify "$out"
+}
+for name in heuristic r1.early r1.final r2.early r2.final r3.early r3.final; do
+    run_replica "$name" simple simple 1 52428800 2048
+done
+for i in 0 1 2 3 4 5 6 7; do
+    for j in 0 1 2 3; do
+        k=$(((i+j)%4))
+        if test "$k" = 0; then name=heuristic; else name="r$k.final"; fi
+        run_replica "$name" "rf$i" "v2:$PRIOR" 5 "$((62259200+i*32))" 32
+    done
+done
+"$READER" replicas replicas
+```
+
+The measured v2 schedule ran eight blocks concurrently. External Monte
+Carlo outcomes are stochastic. The reader validates identities and
+recomputes scores from the new receipts.
