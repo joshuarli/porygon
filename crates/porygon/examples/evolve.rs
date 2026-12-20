@@ -50,17 +50,35 @@ fn emit(weights: Weights) {
     println!("{} {}", Policy::new(weights).name(), weights.map(|x| x.to_string()).join(" "));
 }
 
+fn epoch64() -> Result<Weights, String> {
+    let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
+    let name = fields.next().ok_or("missing checkpoint name")?;
+    let mut weights: Weights = [0.; DIM];
+    for w in &mut weights {
+        *w = fields.next().ok_or("missing weight")?.parse().map_err(|_| "bad weight")?;
+    }
+    if fields.next().is_some() || Policy::new(weights).name() != name {
+        return Err("checkpoint drift".into());
+    }
+    Ok(weights)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Track { Replica, League }
+
 fn main() -> Result<(), String> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     if args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
         println!("evolve                         Train the original 64 epochs
 evolve replica INDEX DIRECTORY Resume or start independent stream 1, 2 or 3
+evolve league INDEX DIRECTORY  Continue epoch 64 against historical and current opponents
 evolve moves|tera|switches|all Emit epoch 64 without the named coefficients
 Example: evolve replica 1 replica-1 > models
 Each successful run prints all completed model lines, including resumed epochs.");
         return Ok(());
     }
-    if !args.is_empty() && args[0] != "replica" {
+    let track = if args.first().is_some_and(|s| s == "league") { Track::League } else { Track::Replica };
+    if !args.is_empty() && args[0] != "replica" && track != Track::League {
         let remove = match args.as_slice() {
             [group] => match group.as_str() {
                 "moves" => 0..8,
@@ -71,15 +89,7 @@ Each successful run prints all completed model lines, including resumed epochs."
             },
             _ => return Err("expected one ablation group".into()),
         };
-        let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
-        let name = fields.next().ok_or("missing checkpoint name")?;
-        let mut weights: Weights = [0.; DIM];
-        for w in &mut weights {
-            *w = fields.next().ok_or("missing weight")?.parse().map_err(|_| "bad weight")?;
-        }
-        if fields.next().is_some() || Policy::new(weights).name() != name {
-            return Err("checkpoint drift".into());
-        }
+        let mut weights = epoch64()?;
         weights[remove].fill(0.);
         emit(weights);
         return Ok(());
@@ -90,18 +100,24 @@ Each successful run prints all completed model lines, including resumed epochs."
         if !(1..=3).contains(&index) { return Err("replica index must be 1..3".into()); }
         Some((index, std::path::PathBuf::from(&args[2])))
     };
-    train(replica, EPOCHS, PAIRS)
+    train(replica, EPOCHS, PAIRS, track)
 }
 
-fn train(replica: Option<(u64, std::path::PathBuf)>, epochs: usize, pairs: usize) -> Result<(), String> {
+fn train(replica: Option<(u64, std::path::PathBuf)>, epochs: usize, pairs: usize, track: Track) -> Result<(), String> {
     let start = replica.as_ref().map_or(START, |(index, _)| 42_598_400 + (index - 1) * 32768);
     let rng_seed = replica.as_ref().map_or(79193, |(index, _)| 79193 + index * 32768);
     let source = Teams::gen9ou_sets()?;
     let mut rng = BattleRng::new(Seed::fast(rng_seed));
-    let mut center: Weights = [0.; DIM];
+    let historical = Policy::new(epoch64()?);
+    let mut center = match track {
+        Track::Replica => [0.; DIM],
+        Track::League => epoch64()?,
+    };
     let mut next = start;
     let mut completed = 0;
-    let provenance = if replica.is_some() { executable_fingerprint()? } else { 0 };
+    let provenance = if replica.is_some() {
+        format!("{}-{track:?}", executable_fingerprint()?)
+    } else { String::new() };
     if let Some((index, directory)) = &replica {
         std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
         for epoch in 1..=epochs {
@@ -132,7 +148,11 @@ fn train(replica: Option<(u64, std::path::PathBuf)>, epochs: usize, pairs: usize
     for epoch in completed + 1..=epochs {
         let games = batch(&source, &mut next, pairs, start)?;
         let champion = Policy::new(center);
-        let opponent: &dyn Agent = if epoch % 3 == 1 { &Heuristic } else { &champion };
+        let opponent: &dyn Agent = match (track, epoch % 3) {
+            (_, 1) => &Heuristic,
+            (Track::League, 2) => &historical,
+            _ => &champion,
+        };
         let scale = 0.25 / (1. + epoch as f64 / 32.);
         let mut population = Vec::new();
         for _ in 0..MEMBERS/2 {
@@ -216,17 +236,18 @@ fn interrupted_replica_matches_fresh_training() {
     std::fs::create_dir(&root).unwrap();
     let resumed = root.join("resumed");
     let fresh = root.join("fresh");
-    train(Some((1, resumed.clone())), 1, 1).unwrap();
-    train(Some((1, resumed.clone())), 2, 1).unwrap();
-    train(Some((1, fresh.clone())), 2, 1).unwrap();
+    train(Some((1, resumed.clone())), 1, 1, Track::Replica).unwrap();
+    assert!(train(Some((1, resumed.clone())), 2, 1, Track::League).is_err());
+    train(Some((1, resumed.clone())), 2, 1, Track::Replica).unwrap();
+    train(Some((1, fresh.clone())), 2, 1, Track::Replica).unwrap();
     for epoch in 1..=2 {
         let name = format!("epoch-{epoch:02}.txt");
         assert_eq!(std::fs::read(resumed.join(&name)).unwrap(), std::fs::read(fresh.join(&name)).unwrap());
     }
-    assert!(train(Some((2, resumed)), 2, 1).is_err());
+    assert!(train(Some((2, resumed)), 2, 1, Track::Replica).is_err());
     let checkpoint = fresh.join("epoch-02.txt");
     let data = std::fs::read_to_string(&checkpoint).unwrap();
     std::fs::write(checkpoint, data.replacen(" 0.", " 1.", 1)).unwrap();
-    assert!(train(Some((1, fresh)), 2, 1).is_err());
+    assert!(train(Some((1, fresh)), 2, 1, Track::Replica).is_err());
     std::fs::remove_dir_all(root).unwrap();
 }
