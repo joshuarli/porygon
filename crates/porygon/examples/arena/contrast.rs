@@ -1,4 +1,5 @@
 use std::sync::OnceLock;
+mod pair;
 
 use pikapro::{BattleRng, Choice, LegalActions, Request, SideId};
 use pikapro_view::PlayerView;
@@ -15,6 +16,7 @@ struct Intervention<'a> {
     alternative: &'a Exchange,
     selected: OnceLock<(Choice, Example)>,
     intervene: bool,
+    paired: bool,
 }
 
 impl Agent for Intervention<'_> {
@@ -28,7 +30,8 @@ impl Agent for Intervention<'_> {
             && other != base
         {
             let action = if self.intervene { other } else { base };
-            if let Some(example) = Example::new(view, legal, action) {
+            let mask = if self.paired { Some(pair::candidates(legal, base, other)?) } else { None };
+            if let Some(example) = Example::new(view, mask.as_ref().unwrap_or(legal), action) {
                 self.selected.set((action, example)).ok()?;
                 return Some(action);
             }
@@ -37,13 +40,15 @@ impl Agent for Intervention<'_> {
     }
 }
 
-fn collect(first: u64, count: u64) -> Result<(Vec<Example>, [usize; 4], Fnv1a), String> {
+fn collect(first: u64, count: u64, paired: bool) -> Result<(Vec<Example>, [usize; 4], Fnv1a), String> {
     let base = Student::decode(include_str!("../../tests/fixtures/student32.txt"))?;
     let alternative = Exchange::decode(include_str!("../../tests/fixtures/exchange48.txt"))?;
     let historical = porygon::policy::Policy::new(super::epoch64()?);
     let sets = Teams::gen9ou_sets()?;
     let mut digest = Fnv1a::new();
     digest.write(include_bytes!("contrast.rs"));
+    digest.write(include_bytes!("pair.rs"));
+    digest.write(&[paired as u8]);
     for player in [&base as &dyn Agent, &alternative, &historical, &Heuristic] {
         digest.write(&Manifest::gen9ou("pikapro-teams:sets", player.name()).hash());
     }
@@ -59,7 +64,7 @@ fn collect(first: u64, count: u64) -> Result<(Vec<Example>, [usize; 4], Fnv1a), 
         };
         let run = |intervene| {
             let agent = Intervention { base: &base, alternative: &alternative,
-                selected: OnceLock::new(), intervene };
+                selected: OnceLock::new(), intervene, paired };
             let mut players = [&agent as &dyn Agent, opponent];
             if me == SideId::P2 { players.swap(0,1); }
             let game = porygon::play_verified(&Runner::new(players), teams.clone(), seed)?;
@@ -90,12 +95,12 @@ fn collect(first: u64, count: u64) -> Result<(Vec<Example>, [usize; 4], Fnv1a), 
     Ok((examples, counts, digest))
 }
 
-pub fn fit() -> Result<(), String> {
+pub fn fit(paired: bool) -> Result<(), String> {
     let mut data = Vec::new();
     let mut total = [0; 4];
     let mut digest = Fnv1a::new();
     for i in 0..4 {
-        let (examples, counts, part) = collect(304742400 + 32768*i, 16384)?;
+        let (examples, counts, part) = collect(304742400 + 32768*i, 16384, paired)?;
         for (n,c) in total.iter_mut().zip(counts) { *n += c; }
         digest.write(&part.digest());
         data.extend(examples);
@@ -108,7 +113,8 @@ pub fn fit() -> Result<(), String> {
 
 #[test]
 fn first_difference_is_the_selected_intervention() {
-    let (examples, counts, _) = collect(304742400, 128).unwrap();
+    let (examples, counts, _) = collect(304742400, 128, false).unwrap();
+    assert_eq!(collect(304742400, 128, true).unwrap().1, counts);
     assert_eq!(counts.iter().sum::<usize>(), 128);
     assert_eq!(counts[2]+counts[3], examples.len());
     assert!(counts[2] > 0 && counts[3] > 0 && counts[1] > 0);
