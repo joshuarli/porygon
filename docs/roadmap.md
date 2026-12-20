@@ -34,8 +34,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Separate lead choice from reserve ordering with a stable-order
-   ablation. Measure the effect of leading against a fast opponent
+1. The reserve-order ablation retained the duel gains on Sets and
+   Uniform. Measure the effect of leading against a fast opponent
    versus an unknown opening. Compare lead policies trained on diverse
    opponent responses, then extend paired counterfactual training to
    the first voluntary switch. Use only observation-conditioned

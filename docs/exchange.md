@@ -220,3 +220,24 @@ training, but duel shares Porygon code. Keep external qualification
 separate. All inference assumes independent seed pairs and uses the
 declared family for each protocol. Repeated experiments across the
 campaign do not share an error budget.
+
+## Reserve-order ablation
+
+Run `transfer order "$f/lead48.txt"` on the frozen model. Promote
+the learned lead to the front of Exchange48's speed-sorted preview,
+preserving the relative order of the other five. Compare this variation
+to Exchange48 (lead intervention) and Lead48 (reserve-order intervention).
+Use the same six populations and stride as the lead replication, starting
+at 222822400 with 4096 valid pairs per population. Use threshold 240
+across twelve exploratory paired contrasts. The ablation is a diagnostic
+with no promotion authority.
+
+The 147456 verified games gave the following gains in percentage
+points, in Sets, Uniform and hybrid order. Compared with Exchange48,
+the learned lead with speed-sorted reserves gained +0.60, +0.44 and
++1.49 on Simple and +2.84, +2.28 and +1.55 on duel. Only Sets duel
+and Uniform duel had positive simultaneous lower bounds (+0.78 and
++0.58). Compared with Lead48, changing reserve order alone shifted
+scores by +0.16, −0.13 and −0.11 on Simple and +0.06, +0.18 and +0.02
+on duel. No reserve-order contrast cleared the threshold. This supports
+a lead-selection effect on duel. It does not prove equivalence.

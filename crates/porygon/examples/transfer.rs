@@ -182,7 +182,25 @@ mod lead;
 mod simple;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Trial { Student, Mixed, Screen, Initial, Tuned, Frozen, Hybrid, Leads }
+enum Trial { Student, Mixed, Screen, Initial, Tuned, Frozen, Hybrid, Leads, Order }
+
+struct SpeedReserves<'a>(&'a dyn porygon::agent::Agent);
+
+impl porygon::agent::Agent for SpeedReserves<'_> {
+    fn name(&self) -> &str { "lead48-speed-reserves" }
+    fn decide(&self, v: &pikapro_view::PlayerView<'_>, legal: &pikapro::LegalActions,
+              rng: &mut pikapro::BattleRng) -> Option<pikapro::Choice> {
+        let choice = self.0.decide(v, legal, rng)?;
+        if let pikapro::Choice::Team(order) = choice {
+            let pikapro::Choice::Team(mut original) = porygon::agents::Heuristic.decide(v, legal, rng)?
+                else { return None; };
+            let pos = original.iter().position(|x| *x == order[0])?;
+            original[..=pos].rotate_right(1);
+            return Some(pikapro::Choice::Team(original));
+        }
+        Some(choice)
+    }
+}
 
 fn compose(sets: &Teams, uniform: &Teams, seed: u64) -> Result<Option<Team>, String> {
     use pikapro_validate::{SetInfo, check_preset};
@@ -198,12 +216,13 @@ fn compose(sets: &Teams, uniform: &Teams, seed: u64) -> Result<Option<Team>, Str
 fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     use porygon::{agent::Agent, student::Student, policy::Policy, Runner, play_verified};
     use porygon::exchange::{Exchange, INITIAL};
-    let leads = trial == Trial::Leads;
+    let order = trial == Trial::Order;
+    let leads = trial == Trial::Leads || order;
     let mixed = trial == Trial::Mixed;
     let screen = matches!(trial, Trial::Screen | Trial::Initial | Trial::Tuned);
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let model: Box<dyn Agent> = match trial {
-        Trial::Leads => Box::new(lead::Lead::decode(&text)?),
+        Trial::Leads | Trial::Order => Box::new(lead::Lead::decode(&text)?),
         Trial::Tuned | Trial::Frozen | Trial::Hybrid => Box::new(Exchange::decode(&text)?),
         Trial::Initial => Box::new(Exchange::new(Student::decode(&text)?, INITIAL)),
         _ => Box::new(Student::decode(&text)?),
@@ -307,12 +326,29 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
             }
         }
     }
+    if order {
+        for i in 0..6 {
+            let first = 219545600 + i * 32768;
+            for seed in first..first+16384 {
+                if i < 4 {
+                    let source = if i < 2 { &sets } else { &uniform };
+                    for team in pair(source, seed)? { seen.insert(roster(&team)); }
+                } else {
+                    for key in [seed, seed ^ OPPONENT_MASK] {
+                        if let Some(team) = compose(&sets, &uniform, key)? { seen.insert(roster(&team)); }
+                    }
+                }
+            }
+        }
+    }
     let parent = Student::decode(include_str!("../tests/fixtures/student32.txt"))?;
     let initial = if leads {
         Exchange::decode(include_str!("../tests/fixtures/exchange48.txt"))?
     } else { Exchange::new(parent.clone(), INITIAL) };
     let mut arms = vec![candidate, &control as &dyn Agent];
     if hybrid || leads { arms.extend([&parent as &dyn Agent, &initial]); }
+    let stable = SpeedReserves(candidate);
+    if order { arms = vec![&stable, &initial, candidate]; }
     let duel = porygon::Search::default();
     let simple = simple::Simple;
     let passed = std::thread::scope(|scope| {
@@ -325,6 +361,7 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
             if (hybrid && i >= 2) || (!leads && i >= 4) { break; }
             let label = if hybrid { ["hybrid/simple", "hybrid/duel"][i] } else { label };
             let (start, size) = match trial {
+                Trial::Order => (222822400, 4096),
                 Trial::Leads => (219545600, 12288),
                 Trial::Hybrid => (203161600, 12288),
                 Trial::Student => (170393600, 4096),
@@ -370,15 +407,16 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
         for job in jobs {
             let (label, results) = job.join().map_err(|_| "evaluation worker failed")??;
             let third = if leads { "exchange48" } else { "initial" };
-            for (scores, base) in results[1..].iter().zip(["epoch64", "student32", third]) {
+            let labels = if order { &["exchange48", "lead48"][..] } else { &["epoch64", "student32", third][..] };
+            for (scores, base) in results[1..].iter().zip(labels) {
                 let endpoint = if hybrid || leads { format!("{label}/{base}") } else { label.to_string() };
-                passed &= report(&endpoint, &results[0], scores, |_| true, 0., if leads { 360. } else if hybrid { 120. } else { 80. });
+                passed &= report(&endpoint, &results[0], scores, |_| true, 0., if order { 240. } else if leads { 360. } else if hybrid { 120. } else { 80. });
             }
         }
         Ok::<_, String>(passed)
     })?;
-    if screen {
-        println!("exploratory only {}", candidate.name());
+    if screen || order {
+        println!("exploratory only {}", arms[0].name());
         return Ok(());
     }
     let gate = if leads { "all_eighteen_pass" } else if hybrid { "all_six_pass" } else { "all_four_pass" };
@@ -391,12 +429,12 @@ fn main() -> Result<(), String> {
     if std::env::args_os().skip(1).any(|s| s == "-h" || s == "--help") {
         println!("transfer DIRECTORY [replicas]
 transfer student|mixed|frozen|hybrid|leads MODEL
-transfer screen|exchange|tuned MODEL
+transfer screen|exchange|tuned|order MODEL
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
 the matching checkpoint and exit nonzero on an unmet gate. Screen uses
 a student, exchange uses its initial tactical head and tuned uses a
-trained exchange checkpoint. See docs/exchange.md for budgets.
+trained exchange checkpoint. Order isolates reserve sorting on Lead48. See docs/exchange.md for budgets.
 Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
         return Ok(());
     }
@@ -406,6 +444,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),
             Some("exchange") => Some(Trial::Initial),
+            Some("order") => Some(Trial::Order),
             Some("leads") => Some(Trial::Leads),
             Some("hybrid") => Some(Trial::Hybrid),
             Some("frozen") => Some(Trial::Frozen),
@@ -502,6 +541,11 @@ fn preview_predictions_are_legal_and_ignore_private_sets() {
             let mut rng = BattleRng::new(Seed::fast(9));
             let choice = policy.decide(&view, &shown, &mut rng).unwrap();
             assert!(matches!(choice, Choice::Team(_)) && choices.contains(&choice));
+            let Choice::Team(sorted) = SpeedReserves(&policy).decide(&view, &shown, &mut rng).unwrap()
+                else { panic!("missing team order") };
+            let Choice::Team(original) = choice else { unreachable!() };
+            assert_eq!(sorted[0], original[0]);
+            assert!(sorted[1..].windows(2).all(|p| own.mons[p[0] as usize].stats[4] >= own.mons[p[1] as usize].stats[4]));
             (features, choice, rng.next_u32())
         };
         assert_eq!(decide(false), decide(true));
