@@ -1,2 +1,5 @@
 /.probe-cache/
 /probes/pikapro/target/
+/target/
+__pycache__/
+*.pyc
