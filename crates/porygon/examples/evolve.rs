@@ -73,20 +73,23 @@ fn generation<const N: usize, A: Agent>(
     Ok((std::array::from_fn(|i| ranked[..6].iter().map(|r| r.1[i]).sum::<f64>() / 6.), ranked[0].0))
 }
 
-fn tune(path: &str, epochs: usize) -> Result<(), String> {
+fn tune(path: &str, epochs: usize, stream: u64) -> Result<(), String> {
     use porygon::{student::Student, contract::Fnv1a};
     if !(1..=64).contains(&epochs) { return Err("expected 1..64 epochs".into()); }
     let initial = Student::decode(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)?;
     let source = Teams::gen9ou_sets()?;
     let historical = Policy::new(epoch64()?);
-    let mut rng = BattleRng::new(Seed::fast(82411));
-    let start = 134_348_800;
+    if !(1..=3).contains(&stream) { return Err("expected stream 1..3".into()); }
+    let offset = 32768 * (stream - 1);
+    let mut rng = BattleRng::new(Seed::fast(82411 + offset));
+    let start = 134_348_800 + offset;
     let mut next = start;
     let mut center = initial.head();
     let mut provenance = Fnv1a::new();
     provenance.write(include_bytes!("evolve.rs"));
     provenance.write(initial.name().as_bytes());
     provenance.write(historical.name().as_bytes());
+    provenance.write(&stream.to_be_bytes());
     for epoch in 1..=epochs {
         let games = batch(&source, &mut next, PAIRS, start)?;
         for (seed, _) in &games {
@@ -131,7 +134,8 @@ fn main() -> Result<(), String> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     if args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
         println!("evolve                         Train the original 64 epochs
-evolve tune MODEL EPOCHS       Optimize the student head for 1..64 epochs and print the model
+evolve tune MODEL EPOCHS [STREAM]  Optimize the student head for 1..64 epochs.
+                                  Use stream 1 (default), 2 or 3. Print the model to stdout.
 evolve replica INDEX DIRECTORY Resume or start independent stream 1, 2 or 3
 evolve league INDEX DIRECTORY  Continue epoch 64 against historical and current opponents
 evolve moves|tera|switches|all Emit epoch 64 without the named coefficients
@@ -139,8 +143,13 @@ Example: evolve replica 1 replica-1 > models
 Each successful run prints all completed model lines, including resumed epochs.");
         return Ok(());
     }
-    if let [mode, path, count] = args.as_slice() && mode == "tune" {
-        return tune(path, count.parse().map_err(|_| "invalid epoch count")?);
+    if let [mode, path, count, rest @ ..] = args.as_slice() && mode == "tune" {
+        let stream = match rest {
+            [] => 1,
+            [index] => index.parse().map_err(|_| "invalid stream")?,
+            _ => return Err("expected tune MODEL EPOCHS [STREAM]".into()),
+        };
+        return tune(path, count.parse().map_err(|_| "invalid epoch count")?, stream);
     }
     let track = if args.first().is_some_and(|s| s == "league") { Track::League } else { Track::Replica };
     if !args.is_empty() && args[0] != "replica" && track != Track::League {
