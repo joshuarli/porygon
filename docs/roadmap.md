@@ -11,8 +11,10 @@ Full pinned game-data and mechanics coverage across historical and contemporary 
 The [native Pikapro probe](m0-native-probe.md) exercises two validator-approved
 6v6 rosters, four real headless donor battles and same-donor replay, with
 bounded legal decisions and an opponent-item observation check. It is
-experimental (zero qualified battles). Next: admit the pinned official
-Showdown oracle; run the four exported replay scenarios, validate player
+experimental (zero qualified battles). The bounded paired runner now swaps the
+two rosters at each seed, verifies same-donor replay, and checks that its receipt
+is invariant to worker count. Next: admit the pinned official Showdown oracle;
+run the four exported replay scenarios, validate player
 projections and requests, and investigate the first divergence. Do not
 start bulk self-play before differential qualification.
 

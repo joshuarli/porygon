@@ -7,6 +7,7 @@ use pikapro::{
     SlotAction, Team,
 };
 use pikapro_protocol::{Perspective, Renderer, format_choice, import_sheet, parse_choice_for};
+mod batch;
 #[cfg(feature = "oracle")]
 mod oracle;
 use pikapro_validate::{SetInfo, check_preset};
@@ -90,11 +91,20 @@ fn choose(legal: &[Choice], request: Request, rng: &mut BattleRng) -> Option<Cho
 }
 
 fn run(teams: [Team; 2], value: u16, replay: Option<&[Action]>) -> Fail<Run> {
+    run_with_policy_sides(teams, value, replay, SideId::BOTH)
+}
+
+fn run_with_policy_sides(
+    teams: [Team; 2],
+    value: u16,
+    replay: Option<&[Action]>,
+    policy_sides: [SideId; 2],
+) -> Fail<Run> {
     let mut game = battle(teams, value)?;
     // Separate streams per side and from the simulator; no future chance
     // state is exposed in the policy interface or observation.
     let mut policy = SideId::BOTH.map(|side| {
-        BattleRng::new(Seed::fast(0x50_4f_52 ^ (u64::from(value) << 8) ^ side.index() as u64))
+        BattleRng::new(Seed::fast(0x50_4f_52 ^ (u64::from(value) << 8) ^ policy_sides[side.index()].index() as u64))
     });
     let mut actions = Vec::new();
     for request in 1..=MAX_REQUESTS + 1 {
@@ -184,6 +194,7 @@ fn main() -> ExitCode {
     let result = match args.as_slice() {
         [] => audit(),
         [command] if command == "audit" => audit(),
+        [command, first_seed, pairs, workers] if command == "batch" => batch::command(first_seed, pairs, workers),
         #[cfg(feature = "oracle")]
         [command, seed] if command == "scenario" => {
             seed.parse::<u16>().map_err(|_| "expected a 16-bit unsigned seed".into()).and_then(|value| {
@@ -197,7 +208,7 @@ fn main() -> ExitCode {
             seed.parse::<u16>().map_err(|_| "expected a 16-bit unsigned seed".into())
                 .and_then(|value| oracle::compare_file(value, trace))
         }
-        _ => Err("usage: porygon-pikapro-probe [audit] or enable oracle for scenario SEED / compare SEED TRACE".into()),
+        _ => Err("usage: porygon-pikapro-probe [audit | batch FIRST_SEED PAIRS WORKERS] or enable oracle for scenario SEED / compare SEED TRACE".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

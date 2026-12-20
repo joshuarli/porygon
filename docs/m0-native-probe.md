@@ -34,7 +34,34 @@ donor cache. To run it with an approved Buildlib XSH runner:
 XSH_MODULE_PATH='' XSH_PREPARED_CACHE=off xsh /path/to/buildlib.xsh check dev --json
 ~~~
 
+## Bounded paired native runs
+
+`batch FIRST_SEED PAIRS WORKERS` runs both roster assignments for each seed and
+replays each completed game with the same donor. The policy random streams
+follow their rosters when seats swap. The runner accepts 1–32 pairs and 1–8
+workers (at most one worker per pair), rejects seed overflow or non-decimal
+inputs before work, and retains the existing per-game request cap.
+
+~~~sh
+cargo run --release --locked --offline --manifest-path probes/pikapro/Cargo.toml -- batch 4 8 1 >serial.receipt
+cargo run --release --locked --offline --manifest-path probes/pikapro/Cargo.toml -- batch 4 8 4 >parallel.receipt
+cmp serial.receipt parallel.receipt
+~~~
+
+Receipts are ordered by seed and roster assignment, independent of worker
+count. A failed game or replay emits no partial receipt. The receipts are
+experimental and report `qualified=0`: same-donor replay is not independently
+verified mechanics, production-scale self-play, or a claim about policy strength.
+
 ## Evidence
+
+The paired smoke run completed 16 experimental games on Linux x86-64 GNU,
+using seeds 4–11 in both roster assignments. One and four workers produced
+byte-identical optimized receipts (SHA-256
+`cd1dda69c87a8b1e00f99d3e1da2fbfaf9f79db4266caa1f9893384e4ba25e97`).
+The seed-overflow CLI control failed with empty stdout. Seven Rust tests and
+all three Buildlib dev checks passed. This execution does not qualify Linux
+musl, Apple Silicon, or the independent Showdown oracle.
 
 Five native tests and both Buildlib checks passed. The Buildlib XSH runner
 was the checksum-verified release 7e4ac4b5bb2befca002e2af178f3319c637d27a1
