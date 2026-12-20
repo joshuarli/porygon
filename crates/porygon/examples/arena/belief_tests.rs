@@ -35,6 +35,11 @@ fn opening(me: SideId, change: bool, prior: &Prior, method: Method) -> (Choice, 
     battle.submit(me.foe(), Choice::team(&[0,1,2,3,4,5])).unwrap();
     let choice = decide(&mut battle);
     assert_eq!(strategy.counts.searched, 1);
+    assert_eq!(strategy.counts.strategic, 1);
+    assert_eq!(strategy.counts.forced, 0);
+    assert_eq!(strategy.counts.hidden_restriction_present, 0);
+    assert_eq!(strategy.counts.search_failure, 0);
+    assert_eq!(strategy.counts.particles_survived + strategy.counts.particles_lost, 0);
     assert!(strategy.counts.simulations > 0);
     (choice, rng.next_u32(), strategy.counts.simulations)
 }

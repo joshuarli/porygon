@@ -155,6 +155,15 @@ pub struct Counts {
     pub fallback: usize,
     pub simulations: usize,
     pub retained: usize,
+    pub forced: usize,
+    pub strategic: usize,
+    pub prior_draw_failure: usize,
+    pub initial_failure: usize,
+    pub replay_failure: usize,
+    pub hidden_restriction_present: usize,
+    pub search_failure: usize,
+    pub particles_survived: usize,
+    pub particles_lost: usize,
 }
 
 pub struct Strategy<'a> {
@@ -175,19 +184,33 @@ impl<'a> Strategy<'a> {
                 rng: &mut BattleRng) -> Option<Choice> {
         let frame = Frame { lines, overlay: *view.own, played: None };
         if let Some(last) = self.frames.last() {
+            let before = self.particles.len();
             self.particles = self.particles.iter().filter_map(|p| p.condition(last, &frame, rng)).collect();
+            self.counts.particles_survived += self.particles.len();
+            self.counts.particles_lost += before - self.particles.len();
         }
         self.frames.push(frame);
         if view.own.request == OwnRequest::Wait { return None; }
         let baseline = Heuristic.decide(view, shown, rng)?;
         let mut choice = baseline;
         if !matches!(view.own.request, OwnRequest::TeamPreview { .. }) {
+            let actions = shown.joint();
+            if actions.len() < 2 { self.counts.forced += 1; }
+            else { self.counts.strategic += 1; }
             for _ in 0..4 {
                 if self.particles.len() >= 3 { break; }
-                let Some(team) = self.prior.draw(view, rng) else { continue };
-                let Some(initial) = Particle::start(&self.own, team, &self.frames[0], rng) else { continue };
+                let Some(team) = self.prior.draw(view, rng) else {
+                    self.counts.prior_draw_failure += 1;
+                    continue;
+                };
+                let Some(initial) = Particle::start(&self.own, team, &self.frames[0], rng) else {
+                    self.counts.initial_failure += 1;
+                    continue;
+                };
                 if let Some(p) = self.frames.windows(2).try_fold(initial, |p, f| p.condition(&f[0], &f[1], rng)) {
                     self.particles.push(p);
+                } else {
+                    self.counts.replay_failure += 1;
                 }
             }
             self.counts.retained += self.particles.len();
@@ -197,6 +220,13 @@ impl<'a> Strategy<'a> {
                 choice = c;
             } else {
                 self.counts.fallback += 1;
+                if actions.len() >= 2 && !self.particles.is_empty() {
+                    if self.particles.iter().any(|p| actions.iter().any(|c| !p.battle.legal_actions(view.me).is_legal(c))) {
+                        self.counts.hidden_restriction_present += 1;
+                    } else {
+                        self.counts.search_failure += 1;
+                    }
+                }
             }
         }
         self.frames.last_mut()?.played = Some(choice);
