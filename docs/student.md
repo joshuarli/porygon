@@ -267,3 +267,38 @@ and Struggle (68812862 P2 request 4). Repeat the teacher command with
 zero Tera mismatches remained and 5915 strategic decisions qualified.
 This check establishes root mask compatibility only. The frozen student
 used historical v3 decisions throughout.
+
+## Choosing between two policies by intervening once
+
+At 9e744a8, change only the first encodable move-request disagreement
+between Student32 and Exchange48. Resume Student32 in both games.
+Alternate seats and rotate opponents every two draws through epoch 64,
+heuristic, Student32 and Exchange48. Each of four windows starts at
+304742400 + 32768 × window and uses 16384 seeds. Verify both tapes and
+check the first executed difference against the intervention.
+
+Of 65536 trials, 345 had no divergence and 45550 had equal outcomes.
+Student32 did better in 9725 and Exchange48 in 9916. Train the existing
+16-unit network on these 19641 preferred actions for 12 epochs. A single
+paired realization gives a noisy label. At play time the arbiter uses
+Exchange48 only when the network independently selects its action.
+It can intervene repeatedly, beyond the training distribution.
+
+Use release examples on PATH at 9e744a8. The external control is the
+full v4 imitation fit from 96d9c56. Both fitted inputs are archived.
+
+```sh
+e=probes/search/evidence
+evolve contrast > net
+cmp net "$e/contrast.txt"
+lab round arbiter:net student:crates/porygon/tests/fixtures/student32.txt 308019200 128 32 champion
+lab round arbiter:net arbiter:"$e/external.txt" 311296000 128 32 imitation
+```
+
+| Control | Simple | Duel | Heuristic |
+| --- | ---: | ---: | ---: |
+| Student32 | +1.70 | +0.61 | +0.71 |
+| Imitation arbiter | +0.74 | −0.01 | +0.46 |
+
+All six percentage point differences were inconclusive at 4096 pairs
+each. All 384 blocks of 256 games replayed. Retain Student32.
