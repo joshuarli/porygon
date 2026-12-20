@@ -5,7 +5,7 @@ use porygon::{agent::Agent, agents::Heuristic};
 use super::belief::Particle;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Method<'a> { Guided, Rescue, Refresh, Reuse, Seeds, Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
+pub enum Method<'a> { Guided, Rescue, Refresh, Reuse, Seeds, Opponent(&'a porygon::student::Student), Mixed, Uct, Learned(&'a super::value::Net), Epoch(Role) }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Role { Order, Prior, Rollout, Opponent, Fallback, Combined }
@@ -196,11 +196,15 @@ pub fn select(particles: &[Particle], view: &PlayerView<'_>, shown: &LegalAction
                     total[i] += f64::from(*visits) / budget as f64;
                 }
             }
-            Method::Mixed | Method::Guided | Method::Rescue | Method::Refresh | Method::Reuse | Method::Seeds | Method::Learned(_) | Method::Epoch(_) => {
+            Method::Mixed | Method::Guided | Method::Rescue | Method::Refresh | Method::Reuse | Method::Seeds | Method::Opponent(_) | Method::Learned(_) | Method::Epoch(_) => {
                 let mut matrix = vec![vec![0.0; replies.len()]; actions.len()];
                 for j in 0..replies.len() {
                     let reply = if method == Method::Mixed { replies[j] } else {
-                        policy(p, me.foe(), rng, method.continuation(false))
+                        let model = match method {
+                            Method::Opponent(student) if j % 2 == 0 => student as &dyn Agent,
+                            _ => method.continuation(false),
+                        };
+                        policy(p, me.foe(), rng, model)
                     };
                     let common = p.fork(rng);
                     for (i, &action) in actions.iter().enumerate() {

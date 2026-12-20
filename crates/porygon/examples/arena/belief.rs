@@ -258,7 +258,7 @@ impl<'a> Strategy<'a> {
     pub fn step(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
                 rng: &mut BattleRng) -> Option<Choice> {
         let frame = Frame { lines, overlay: *view.own, played: None,
-            accepted_seed: matches!(self.method, Method::Reuse | Method::Seeds).then(Default::default) };
+            accepted_seed: matches!(self.method, Method::Reuse | Method::Seeds | Method::Opponent(_)).then(Default::default) };
         if let Some(last) = self.frames.last() {
             let before = self.particles.len();
             let mut trace = (before > 0 && self.first_loss.is_none()).then(|| Loss {
@@ -299,7 +299,7 @@ impl<'a> Strategy<'a> {
                     self.counts.prior_draw_failure += 1;
                     continue;
                 };
-                let candidate = matches!(self.method, Method::Refresh | Method::Reuse).then(|| team.clone());
+                let candidate = matches!(self.method, Method::Refresh | Method::Reuse | Method::Opponent(_)).then(|| team.clone());
                 let Some(initial) = Particle::start(&self.own, team, &self.frames[0], rng) else {
                     self.counts.initial_failure += 1;
                     continue;
