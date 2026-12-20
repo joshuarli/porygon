@@ -36,7 +36,16 @@ fn evidence(xs: &[f64], sign: f64) -> f64 {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let args: Vec<String> = env::args_os().skip(1).map(|s|
+        s.into_string().map_err(|_| "arguments must be UTF-8")).collect::<Result<_,_>>()?;
+    if args.is_empty() || args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
+        println!("lab CANDIDATE CONTROL OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS_PER_BLOCK BLOCKS OUT
+Run alternating paired arena blocks. Use the same arguments to resume.
+Example: lab guided-rescue guided simple 1 250 58982400 32 4 development
+Use arena --help for policy and budget choices. Each screen stops at evidence 40
+in either direction or after the final block. Screening never promotes a champion.");
+        return Ok(());
+    }
     let [a,b,opponent,budget,cap,start,block,blocks,root] = args.as_slice() else {
         return Err("lab POLICY POLICY OPPONENT SAMPLE_MS CAP_MS START BLOCK_SIZE BLOCKS OUT".into());
     };

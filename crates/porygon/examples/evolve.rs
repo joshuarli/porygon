@@ -52,6 +52,14 @@ fn emit(weights: Weights) {
 
 fn main() -> Result<(), String> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
+        println!("evolve                         Train the original 64 epochs
+evolve replica INDEX DIRECTORY Resume or start independent stream 1, 2 or 3
+evolve moves|tera|switches|all Emit epoch 64 without the named coefficients
+Example: evolve replica 1 replica-1 > models
+Each successful run prints all completed model lines, including resumed epochs.");
+        return Ok(());
+    }
     if !args.is_empty() && args[0] != "replica" {
         let remove = match args.as_slice() {
             [group] => match group.as_str() {
