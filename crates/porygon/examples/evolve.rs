@@ -113,6 +113,40 @@ fn tune(path: &str, epochs: usize, stream: u64, mixed: bool) -> Result<(), Strin
     Ok(())
 }
 
+fn synthetic() -> Result<(), String> {
+    use porygon::{contract::Fnv1a, student::{Example, Student}};
+    use std::sync::Mutex;
+    struct Teacher(Policy, Mutex<Vec<Example>>);
+    impl Agent for Teacher {
+        fn name(&self) -> &str { self.0.name() }
+        fn decide(&self, v: &pikapro_view::PlayerView<'_>, legal: &pikapro::LegalActions,
+                  rng: &mut BattleRng) -> Option<pikapro::Choice> {
+            let choice = self.0.decide(v, legal, rng)?;
+            if let Some(example) = Example::new(v, legal, choice) {
+                self.1.lock().ok()?.push(example);
+            }
+            Some(choice)
+        }
+    }
+    let teacher = Teacher(Policy::new(epoch64()?), Mutex::default());
+    let sets = Teams::gen9ou_sets()?;
+    let uniform = Teams::gen9ou_uniform()?;
+    let mut provenance = Fnv1a::new();
+    provenance.write(include_bytes!("evolve.rs"));
+    for seed in 183_500_800..183_501_312 {
+        let (source, label) = if seed % 2 == 0 { (&sets, "sets") } else { (&uniform, "uniform") };
+        let teams = [source.generate(stream_seed(seed, Stream::Teams))?,
+            source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?];
+        provenance.write(&porygon::Manifest::gen9ou(label, teacher.name()).hash());
+        provenance.write(&seed.to_be_bytes());
+        fitness(&teacher, &Heuristic, &[(seed, teams)])?;
+    }
+    let mut samples = teacher.1.into_inner().map_err(|_| "teacher lock")?;
+    eprintln!("synthetic decisions={}", samples.len());
+    print!("{}", Student::fit(&mut samples, true, provenance.digest())?);
+    Ok(())
+}
+
 fn emit(weights: Weights) {
     println!("{} {}", Policy::new(weights).name(), weights.map(|x| x.to_string()).join(" "));
 }
@@ -138,6 +172,7 @@ fn main() -> Result<(), String> {
     if args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
         println!("evolve                         Train the original 64 epochs
 evolve tune MODEL EPOCHS [STREAM]  Optimize the student head for 1..64 epochs.
+evolve synthetic                  Fit epoch 64 on 512 mixed pairs and print the model.
 evolve mixed MODEL EPOCHS [STREAM] Alternate sets and uniform generators, 1..64 epochs.
                                   Use stream 1 (default), 2 or 3. Print the model to stdout.
 evolve replica INDEX DIRECTORY Resume or start independent stream 1, 2 or 3
@@ -147,6 +182,7 @@ Example: evolve replica 1 replica-1 > models
 Each successful run prints all completed model lines, including resumed epochs.");
         return Ok(());
     }
+    if args == ["synthetic"] { return synthetic(); }
     if let [mode, path, count, rest @ ..] = args.as_slice() && matches!(mode.as_str(), "tune" | "mixed") {
         let stream = match rest {
             [] => 1,
