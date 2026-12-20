@@ -13,14 +13,15 @@ The [native Pikapro probe](m0-native-probe.md) exercises two validator-approved
 bounded legal decisions and an opponent-item observation check. It is
 experimental (zero qualified battles). The bounded paired runner now swaps the
 two rosters at each seed, verifies same-donor replay, and checks that its receipt
-is invariant to worker count. Next: admit the pinned official Showdown oracle;
-run the four exported replay scenarios, validate player
-projections and requests, and investigate the first divergence. Do not
-start bulk self-play before differential qualification.
+is invariant to worker count. The pinned official Showdown oracle is admitted
+via `probes/pikapro/scripts/provision-oracle.sh` and all four exported replay
+scenarios match on mechanics, requests and all four projections. Next:
+differential-fuzz beyond the four authored fixtures and investigate the first
+divergence. Do not start bulk self-play before differential qualification.
 
 - [ ] Pin upstream commits, licenses, build instructions, supported format/mechanic matrix and known defects. Record code/data/weight license and provenance separately; only incorporate compatible material.
 - [ ] Evaluate [pikapro-engine](https://github.com/spedr/pikapro-engine) as leading modern candidate, [pkmn/engine](https://github.com/pkmn/engine) as compact/performance reference, [poke-engine](https://github.com/pmariglia/poke-engine) and [foul-play](https://github.com/pmariglia/foul-play) for search, [vgc-engine](https://github.com/colefoster/vgc-engine) and [battler](https://github.com/jackson-nestelroad/battler) for alternative mechanics/branching. Verify availability and actual capabilities; no donor chosen on README claims.
-- [ ] Use pinned [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) as executable rules and data oracle; [pkmn/ps](https://github.com/pkmn/ps), [pkmn/smogon](https://github.com/pkmn/smogon), [pkmn/randbats](https://github.com/pkmn/randbats), [pkmn/stats](https://github.com/pkmn/stats), [damage-calc](https://github.com/smogon/damage-calc) for adapters, priors and independent damage tests.
+- [x] Use pinned [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) as executable rules and data oracle (admitted via `probes/pikapro/scripts/provision-oracle.sh`; all four fixture seeds match); [pkmn/ps](https://github.com/pkmn/ps), [pkmn/smogon](https://github.com/pkmn/smogon), [pkmn/randbats](https://github.com/pkmn/randbats), [pkmn/stats](https://github.com/pkmn/stats), [damage-calc](https://github.com/smogon/damage-calc) for adapters, priors and independent damage tests.
 - [ ] Compare identical legal teams, policies, workload, rules and output modes on target platforms; report coverage, divergences, turns/s, decisions/s, battles/s, branch/s, allocations, RSS, bytes/game and scaling. Include realistic lengths, worst cases and instrumentation overhead. Seed-identical only if RNG semantics match; otherwise replay explicit outcomes or compare distributions. Select production backend and fallback; do not maintain redundant engines without benefit.
 - [ ] Implement versioned contract fixtures, Showdown packed team/protocol import/export and native adapter; see battle-contract.md.
 

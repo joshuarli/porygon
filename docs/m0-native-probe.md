@@ -90,43 +90,60 @@ not broad hidden-information qualification (Illusion and trapping remain
 open), snapshot/restore qualification, support evidence for all moves, or
 a performance benchmark.
 
-## Next gate: independent official replay
+## Independent official replay: resolved
 
-Use the official Showdown commit
+The pinned dependency that blocked this gate was `ts-chacha20@1.2.0` (and
+the Showdown Git checkout itself): the owned npm index returned no
+packument for either. The blocker was not in the lock, but in how the
+install was run. `npm ci` with scripts enabled runs the package's
+`postinstall` (`node node_modules/pokemon-showdown/build`), which falls
+back to a fresh `npm ci` whenever `ts-chacha20` is unresolvable — the
+exact failure the old note recorded. Installing with scripts disabled
+first, then building explicitly, works: the owned index serves
+`ts-chacha20 1.2.0` and `esbuild 0.25.12` (both integrity-verified against
+the donor lock), `npm ci --offline` succeeds from cache alone, and
+`node node_modules/pokemon-showdown/build` then transpiles the pinned
+TypeScript into `dist/` with the locked esbuild, never touching the
+network. `oracle.mjs` resolves `pokemon-showdown` relative to its own
+location, so it must sit beside `node_modules`.
+
+`probes/pikapro/scripts/provision-oracle.sh` encodes that sequence
+(frozen `npm ci --ignore-scripts`, explicit build, helper copy, pin and
+`dist/` checks). It installs into the git-ignored `.probe-cache/` and
+vendors nothing. Node >= 22.18 is required.
+
+With the provisioned oracle, all four audit seeds were executed against
+the official Showdown commit
 [7aa073fb2e466ad984fa24619312f87e42543a46](https://github.com/smogon/pokemon-showdown/tree/7aa073fb2e466ad984fa24619312f87e42543a46)
 (tree 4c5179a0fd7ab997152641023848163a1b4d5f1e), as selected by this Pikapro
-revision's [oracle lock](https://github.com/spedr/pikapro-engine/blob/bd86e0728a719207e564e6a3e05baf08c35d5f27/tools/showdown-oracle/package-lock.json).
-The lock's Git blob is 5981f8897b39fa9a034422e929919f1e1d04348c. Current
-Showdown master was fffbaec21d70695badea6bdf6b6c2d2747c56954 at review;
-it is not the comparator and was not substituted.
-
-Provision the exact simulator-only closure using the approved fleet index
-and owned Node. The Git checkout is TypeScript-only. No approved packument
-for pokemon-showdown or ts-chacha20 was found (404 from the owned index;
-esbuild 0.25.12 and its Linux x64 package did match the oracle lock). The
-locked simulator imports ts-chacha20 1.2.0 even with a Gen 5 replay seed.
-Do not run upstream's automatically installing build or switch to the
-public registry. Have the normal admission process provide the exact
-packages and use a frozen offline-build receipt. The raw oracle trace
-has hidden info: treat it as trusted test output, never agent input.
-
-With that admitted closure and the pinned oracle helper, the probe already
-exports an input and compares the captured output. Run all four seeds:
+revision's [oracle lock](https://github.com/spedr/pikapro-engine/blob/bd86e0728a719207e564e6a3e05baf08c35d5f27/tools/showdown-oracle/package-lock.json)
+(Git blob 5981f8897b39fa9a034422e929919f1e1d04348c), on 2026-12-20:
+`scenario`, oracle, and `compare` all exited 0 for seeds 4, 9, 37 and
+105, so the donor matched the independent oracle on mechanics, requests,
+and all four projections for every fixture battle. A re-run of seed 4
+produced a trace identical modulo `|t:|` wall-clock lines, confirming
+the comparison is deterministic apart from timestamps.
 
 ~~~sh
-cargo run --locked --offline --features oracle --manifest-path probes/pikapro/Cargo.toml -- scenario 4 >scenario.json
-PIKAPRO_ORACLE_REQUESTS=1 node /path/to/pinned/tools/showdown-oracle/oracle.mjs scenario.json >showdown.trace
-cargo run --locked --offline --features oracle --manifest-path probes/pikapro/Cargo.toml -- compare 4 showdown.trace
+cargo fetch --locked --manifest-path probes/pikapro/Cargo.toml
+probes/pikapro/scripts/provision-oracle.sh
+for seed in 4 9 37 105; do
+  cargo run --locked --offline --features oracle --manifest-path probes/pikapro/Cargo.toml -- scenario $seed >scenario-$seed.json
+  PIKAPRO_ORACLE_REQUESTS=1 node .probe-cache/showdown-oracle/oracle.mjs scenario-$seed.json >showdown-$seed.trace
+  cargo run --locked --offline --features oracle --manifest-path probes/pikapro/Cargo.toml -- compare $seed showdown-$seed.trace
+done
 ~~~
 
-Require the oracle command itself to exit successfully. The scenario asks
+Require the oracle command itself to exit successfully (2 = choice
+error, 3 = team rejected, 4 = Showdown threw). The scenario asks
 Showdown to validate both teams before play. The Rust comparator reuses
 the donor's normalization, reports the first mechanics divergence,
 compares requests and checks all four projections. A supplied trace has
 caller-provided provenance; matching one is not automatic certification.
-The comparator's self-control and intentionally altered/missing events
-test the comparison code, not the independent oracle. No official trace
-has been executed; no native musl or macOS build was verified.
+The raw oracle trace has hidden info: treat it as trusted test output,
+never agent input. This evidence covers the four authored fixtures on
+macOS arm64 only; no native musl or Linux build of this comparison was
+verified, and it is not a qualification claim for the donor.
 
 ## Donor and rights screen
 
