@@ -19,6 +19,7 @@ from foul_play_v2 import normalize_events
 from foul_play_v3 import cure_by_identity, end_effect
 import foul_play_v5
 import foul_play_v6
+import foul_play_v7
 
 
 class Audit(logging.Handler):
@@ -103,7 +104,7 @@ def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False) ->
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prior", type=Path)
-    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6"), default="v3",
+    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7"), default="v3",
                         help="replay protocol handling, without invoking search (default v3)")
     args = parser.parse_args()
     root = Path(fp_file).resolve().parent.parent
@@ -113,13 +114,15 @@ def main() -> None:
     subprocess.run(["git", "-C", root, "diff", "--quiet", "HEAD", "--", "fp"], check=True)
     FoulPlayConfig.pokemon_format = "gen9ou"
     audit = Audit()
+    if args.adapter == "v7":
+        audit.original = foul_play_v7.check
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
     with patch.object(inference, "_do_check", audit.check), \
-         patch.object(protocol, "move", foul_play_v6.move if args.adapter == "v6" else protocol.move), \
+         patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7"} else protocol.move), \
          patch.object(protocol, "curestatus", cure_by_identity), \
          patch.object(protocol, "end_volatile_status", end_effect):
-        replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter in {"v5", "v6"})
+        replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter in {"v5", "v6", "v7"})
 
 
 if __name__ == "__main__":

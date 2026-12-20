@@ -1,5 +1,35 @@
 # Offline Gen 9 OU arena
 
+## V7 critical Body Press
+
+The pinned poke-engine 0.0.48 critical Body Press path in
+`src/genx/damage_calc.rs` reads the attacker's unboosted Defense.
+For that reverse calculation only, `v7:DIR` folds positive stages
+into a copy of each candidate's Defense after its spread is applied.
+Preserve the donor's Unaware and Mold Breaker check. The live battle,
+ordinary rolls outside this check and forward search are unchanged.
+This is a narrow inference correction. Other abilities and interactions
+remain unqualified.
+
+On the archived v5 channel all three critical Body Press contradictions
+disappeared (294912037 P2, 294912086 P1 and 298188906 P1).
+The other 13 records matched v6 including rejected candidate sets.
+This establishes consistency with at least one hypothesis in those
+three cases. It does not establish that the true set survived.
+Eight live projection games starting at 321126400 replayed under v7.
+Keep v5 as the CPU reference until a new benchmark is qualified.
+
+Using the channel below, compare with the same partitioning for both
+versions. The audit used eight workers of 64 complete games each.
+
+```sh
+python3 tools/foul_play_audit.py --adapter v7 "$PRIOR" <"$RAW/channel" >"$RAW/v7.jsonl"
+jaq -c 'select(.move != "bodypress")' "$RAW/v6.jsonl" >"$RAW/rest"
+jaq -c . "$RAW/v7.jsonl" | cmp - "$RAW/rest"
+PORYGON_SEARCH=visits target/search/release/porygon-search projection "v7:$PRIOR" 5 250 321126400 4 "$RAW/seven"
+porygon verify "$RAW/seven"
+```
+
 ## V6 protocol replay
 
 The `v6:DIR` peer keeps v5 and restores an already active Magnet Rise or

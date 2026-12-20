@@ -54,6 +54,10 @@ on 512 fresh games within the declared process CPU tolerance. The
 paired interval includes parity. Keep visits as search control.
 The [sampling and advice screens](projection.md) and [teacher
 ablations](student.md) did not justify replacing either incumbent.
+The [two intervention models](student.md#choosing-between-two-policies-by-intervening-once)
+used 65536 paired trials. Neither cleared a development screen.
+Retire evaluation schedules 308019200, 311296000, 314572800 and
+317849600 including all three opponent windows in each.
 
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
@@ -80,11 +84,15 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Target parity at matched process CPU. Preserve v4 and v5. V6 fixed
-   the two repeated-move cases on replay. Investigate the remaining
-   16 damage contradictions before independent qualification.
-   Train action values from alternative continuations
-   of close decisions instead of choosing teachers by final winner.
+1. Target parity at matched process CPU. Preserve v4 through v7.
+   [V7](arena.md) resolved three critical Body Press contradictions
+   on replay. Next isolate Avalanche after direct hits at 298188926
+   in both seats, then address the other eleven contradictions.
+   Retire v7 smoke seed pairs 321126400–321126403.
+   Sample close root choices from visits search across the whole game.
+   Estimate action values with multiple paired continuations under fresh
+   chance and compatible hidden sets. Compare with the single-outcome
+   preference control and test the learned choice inside visits search.
    Ablate the prior, search and fallback on common draws
    and test transfer to a second independent opponent. Retire all
    projection trial and pilot draws, including the invalid 7k schedule.

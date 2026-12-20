@@ -3,12 +3,36 @@ import json
 import unittest
 from contextlib import redirect_stdout
 
+from fp import constants
 from fp.battle.state import Battle, Pokemon
 from fp.config import FoulPlayConfig
 from foul_play_audit import Audit, replay, selected
+from foul_play_v7 import boosted_press
 
 
 class ChannelTests(unittest.TestCase):
+    def test_critical_press_probe_is_directional_and_does_not_change_inputs(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.user.active = Pokemon("registeel", 100)
+        battle.opponent.active = Pokemon("bronzong", 100)
+        defense = constants.DEFENSE
+        for kind, side in (("damage_received", "user"), ("damage_dealt", "opponent")):
+            actor = getattr(battle, side).active
+            actor.boosts[defense] = 1
+            actor.stats[defense] = 301
+            result = boosted_press(battle, kind)
+            projected = getattr(result, side).active
+            self.assertEqual((projected.stats[defense], projected.boosts[defense]), (451, 0))
+            self.assertEqual((actor.stats[defense], actor.boosts[defense]), (301, 1))
+            actor.boosts[defense] = -1
+            self.assertIs(boosted_press(battle, kind), battle)
+        battle.user.active.boosts[defense] = 2
+        battle.opponent.active.ability = "unaware"
+        self.assertIs(boosted_press(battle, "damage_received"), battle)
+        battle.user.active.ability = "moldbreaker"
+        self.assertEqual(boosted_press(battle, "damage_received").user.active.stats[defense], 602)
+
     def test_refuse_crossed_request_before_update(self):
         stream = io.StringIO('game\t5\tP1\n|request|{"side":{"id":"p2"}}\n')
         with self.assertRaisesRegex(ValueError, "wrong perspective"):
