@@ -57,6 +57,24 @@ lab round student:"$DATA/head" student:"$DATA/full" 281804800 128 8 "$DATA/tuned
 lab round student:"$DATA/head" student:"$old" 285081600 128 8 "$DATA/next"
 ```
 
+### Teacher choice
+
+At 96d9c56 fit the same architecture with `channel train native` or
+`channel train winner` on the full archive. Use the directory order
+of the full fit above. Native uses the projection seat. Winner uses
+the winning player's own channel and omits drawn targets. The trainer
+rejects aborted matches. External, native and winner produced 36167,
+36456 and 35505 decisions respectively. Teacher selection now changes
+corpus identity. External coefficients matched the earlier fit.
+
+Compare each alternative against a fresh external fit with the same
+`lab round` settings above, starts 288358400 and 291635200 respectively.
+All six comparisons exhausted 1024 pairs each (24576 replayed games).
+Native trailed by 0.73, 0.83 and 2.78 points against Simple, duel
+and heuristic. Winner trailed by 0.78, 1.76 and 1.46 points. All were
+inconclusive. Choosing the winner can confound team quality with
+decision quality. Keep the external imitation control.
+
 ## Reproduce the decision models
 
 Build the release examples and verifier as in the [arena guide](arena.md).

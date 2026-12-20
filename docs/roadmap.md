@@ -49,6 +49,12 @@ Retain 46eef5c as the search benchmark for this configuration.
 The challenger shares poke-engine with Foul Play. Actual CPU budgets
 were unmatched. No learned checkpoint changes on this result.
 
+The [v5 development baseline](arena.md) at 978f7c3 scored 45.12%
+on 512 fresh games within the declared process CPU tolerance. The
+paired interval includes parity. Keep visits as search control.
+The [sampling and advice screens](projection.md) and [teacher
+ablations](student.md) did not justify replacing either incumbent.
+
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
 It cleared five of six against Student32. The full test passed 14 of
@@ -74,11 +80,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Target parity with v4 at matched process CPU. Measure both agents
-   with the same clock, calibrate budgets on development seeds and
-   freeze a new paired schedule before qualification. Preserve the
-   v4 result and test a separate adapter against the Dancer case at
-   245760164 P2. Ablate the prior, search and fallback on common draws
+1. Target parity at matched process CPU. Preserve v4 and v5. Qualify
+   persistent effects after failed repeated moves on the two v5
+   counterexamples. Train action values from alternative continuations
+   of close decisions instead of choosing teachers by final winner.
+   Ablate the prior, search and fallback on common draws
    and test transfer to a second independent opponent. Retire all
    projection trial and pilot draws, including the invalid 7k schedule.
 2. The reserve-order ablation retained the duel gains on Sets and

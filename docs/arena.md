@@ -20,6 +20,44 @@ outside 0.95–1.05 in either window as unmatched. Compute a pooled
 two-sided 95% Hoeffding interval across 256 seed pairs. This is a
 development measurement. V5 still needs independent qualification.
 
+At 978f7c3 the control scored **231/512 (45.12%)**, paired interval
+36.63–53.61%. The windows scored 111/256 and 120/256. Native vs
+Foul Play process CPU seconds were 162.415 vs 166.775 and 163.501
+vs 167.248. Both passed the spending check. Agent calls and external
+protocol processing have different boundaries. This busy-host run
+does not establish equal deadlines, strength parity or an effect of
+the adapter change. All 512 games replayed and their external channels
+regenerated. The 32 inference warning lines and six protocol warnings
+remain part of the result. Look at Klefki using Magnet Rise repeatedly
+(294912019, challenger P2) and Tropius trying Substitute behind an
+existing substitute (298188925, challenger P2). The pinned parser
+removes an existing same-name volatile when processing a move.
+
+Recheck the [archive](../probes/search/evidence/v5) using the historical
+projection verifier. Its v5 mode checks the CPU tolerance and replays
+both windows. It does not certify a score threshold. Timing rows come
+from the local logs and cannot be reconstructed from tapes.
+
+```sh
+cargo build --release --offline --locked -p porygon --example v4
+target/release/examples/v4 v5 verify probes/search/evidence/v5
+```
+
+For new play use the [projection recipe](projection.md) at 978f7c3
+with the two starts above, 16 pairs per worker, stride 16, visits
+and `v5:$PRIOR`. Assemble the ledger before packing.
+
+```sh
+awk 'BEGIN{OFS="\t";print "seed","seat","winner","native_ns","rival_us"}
+/^projection_cpu_ns /{total+=$2}
+/turns native_wall_us=/{
+  split($7,c,"=")
+  print $1,$2,tolower($3),sprintf("%.0f",total),c[2]
+  total=0
+}' "$RAW"/[ab]?.log >"$RAW/cpu.tsv"
+target/release/examples/v4 v5 pack "$RAW" "$RAW/blocks"
+```
+
 At 811da16 the frozen population consists of random-v0, heuristic-v2, the 892239c
 calibrated model, search-duel-v1 (4,2) and the separate GPL-3.0
 [Foul Play checkout](https://github.com/pmariglia/foul-play/tree/8f541f80f91f960603673796559f796b10ccf0fb).

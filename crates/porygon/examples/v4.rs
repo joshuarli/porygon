@@ -1,10 +1,11 @@
-//! Pack and independently replay the two predeclared projection windows.
+//! Pack and independently replay predeclared projection windows.
 use std::{collections::{HashMap, HashSet}, path::Path};
 use pikapro::{SideId, Team};
 use porygon::{Manifest, Outcome, Runner, Shard, Teams, agents::Random, archive,
     contract::{Stream, match_id, stream_seed}, shard::hex, teams::OPPONENT_MASK};
 
 struct Trial {
+    benchmark: Benchmark,
     first: [u64; 2],
     block: u64,
     policy: &'static str,
@@ -12,7 +13,23 @@ struct Trial {
     factor: f64,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Benchmark {
+    V4Score,
+    V5Cpu,
+}
+
+impl Benchmark {
+    fn rival(self) -> &'static str {
+        match self {
+            Self::V4Score => RIVAL,
+            Self::V5Cpu => V5_RIVAL,
+        }
+    }
+}
+
 const PILOT: Trial = Trial {
+    benchmark: Benchmark::V4Score,
     first: [232652800, 235929600],
     block: 24,
     policy: "projection-7810562e51b015d412a86d64c7ec3255d01f8aea23990da0660897609f5af763",
@@ -21,6 +38,7 @@ const PILOT: Trial = Trial {
 };
 
 const DEEP: Trial = Trial {
+    benchmark: Benchmark::V4Score,
     first: [239206400, 242483200],
     block: 40,
     policy: "projection-7810562e51b015d4dc6deaa0a563c519d01f8aea23990da0660897609f5af763",
@@ -29,6 +47,7 @@ const DEEP: Trial = Trial {
 };
 
 const BOUNDED: Trial = Trial {
+    benchmark: Benchmark::V4Score,
     first: [245760000, 249036800],
     block: 64,
     policy: "projection-497e5f3a976cfce180dfb9753151a9150e0e282f146d8ec38f0a6e36c6e7961f",
@@ -38,9 +57,20 @@ const BOUNDED: Trial = Trial {
 
 const RIVAL: &str = "fp-v4-0348cd39809c8d54339d2d1cfc2de09b4184ae1c38addb18a4605ce6c9afe3ab-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256-250000000ns-b0e09ba4d764ba26e74269e242a81ff75a8d9de1e7ff97a7462189d162cb3e33";
 
+const V5_RIVAL: &str = "fp-v5-324abcefab4b3e6cb50a1d032889d4803cdb0ad5da0c4a516e95136fbbda03b7-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256-250000000ns-68089fdeaf752f9ec249f89fb895781f974e5201abb4d663bb6ba609c6a53fb3";
+
+const V5: Trial = Trial {
+    benchmark: Benchmark::V5Cpu,
+    first: [294912000, 298188800],
+    block: 16,
+    policy: "projection-Visits-0d6a0b28b9d90b9132bcf0ebf1b79823d0e7d778dee36aa81cbbffd68e33c8ff",
+    id: "a3f17369ebda403321fcf9770b79a753c63970814dcc6ae42c0bbebc8afbe443",
+    factor: 40.,
+};
+
 fn manifests(trial: &Trial) -> Result<[Manifest;2], String> {
     let make = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-    let label = format!("{}/{RIVAL}", trial.policy);
+    let label = format!("{}/{}", trial.policy, trial.benchmark.rival());
     if hex(&make(label.clone()).hash()) != trial.id { return Err("frozen manifest drift".into()); }
     Ok(SideId::BOTH.map(|side| make(format!("{label}/{side:?}"))))
 }
@@ -53,7 +83,7 @@ fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<
             let dir = root.join(format!("{window}{i}"));
             let text = std::fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| format!("{dir:?}: {e}"))?;
             let mut lines = text.lines();
-            let header = format!("experimental-pairs-1\t{}\t{}\t{RIVAL}", trial.id, trial.policy);
+            let header = format!("experimental-pairs-1\t{}\t{}\t{}", trial.id, trial.policy, trial.benchmark.rival());
             if lines.next() != Some(header.as_str()) || lines.next() != Some("seed\tA_as_p1\tA_as_p2") {
                 return Err(format!("unexpected receipt {dir:?}"));
             }
@@ -77,7 +107,34 @@ fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<
             }
         }
     }
+    if trial.benchmark == Benchmark::V5Cpu {
+        std::fs::copy(root.join("cpu.tsv"), out.join("cpu.tsv")).map_err(|e| e.to_string())?;
+    }
     Ok(())
+}
+
+#[derive(Default)]
+struct Cost {
+    native_ns: u128,
+    rival_us: u128,
+}
+
+impl Cost {
+    fn record(&mut self, line: &str, seed: u64, side: SideId, outcome: Outcome) -> Result<(), String> {
+        let row: Vec<_> = line.split('\t').collect();
+        let [key, seat, winner, native, rival] = row.as_slice() else { return Err("bad CPU row".into()); };
+        if *key != seed.to_string() || *seat != format!("{side:?}") || *winner != outcome.as_str() {
+            return Err("CPU receipt mismatch".into());
+        }
+        let parse = |s: &str| s.parse::<u64>().ok().filter(|&n| n > 0).ok_or("invalid CPU cost");
+        self.native_ns += u128::from(parse(native)?);
+        self.rival_us += u128::from(parse(rival)?);
+        Ok(())
+    }
+
+    fn matched(&self) -> bool {
+        self.rival_us != 0 && (950*self.rival_us..=1050*self.rival_us).contains(&self.native_ns)
+    }
 }
 
 fn points(outcome: Outcome, seat: SideId) -> Result<f64, String> {
@@ -117,7 +174,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
             }
         }
     }
-    for previous in [&PILOT, &DEEP] {
+    for previous in [&PILOT, &DEEP, &BOUNDED] {
         if previous.first == trial.first { break; }
         for start in previous.first {
             for seed in start..start+8*previous.block {
@@ -126,10 +183,26 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
         }
     }
     let runner = Runner::new([&Random, &Random]);
+    if trial.benchmark == Benchmark::V5Cpu {
+        for (first,n) in [(252313600,48), (255590400,96), (258867200,4),
+                          (262144000,144), (265420800,96), (268697600,96)] {
+            for seed in first..first+n {
+                for key in [seed, seed ^ OPPONENT_MASK] { seen.insert(roster(&draw(&sets,key)?)); }
+            }
+        }
+    }
     let mut total = 0.;
     let mut pass = true;
     let mut keys = HashSet::new();
+    let ledger = if trial.benchmark == Benchmark::V5Cpu {
+        Some(std::fs::read_to_string(dir.join("cpu.tsv")).map_err(|e| e.to_string())?)
+    } else { None };
+    let mut rows = ledger.as_deref().map(str::lines);
+    if let Some(lines) = &mut rows && lines.next() != Some("seed\tseat\twinner\tnative_ns\trival_us") {
+        return Err("invalid CPU header".into());
+    }
     for first in trial.first {
+        let mut cost = Cost::default();
         let mut scores = [0.;2];
         let mut hist = [0;5];
         for seed in first..first+pairs {
@@ -151,6 +224,9 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
                     return Err(format!("replay mismatch {seed} {side:?}"));
                 }
                 let score = points(g.outcome, side)?;
+                if let Some(lines) = &mut rows {
+                    cost.record(lines.next().ok_or("missing CPU row")?, seed, side, g.outcome)?;
+                }
                 sum += score;
                 scores[side.index()] += score;
             }
@@ -158,27 +234,39 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
         }
         let points = scores[0] + scores[1];
         let score = points/(2*pairs) as f64;
-        pass &= score >= 0.35;
+        match trial.benchmark {
+            Benchmark::V4Score => pass &= score >= 0.35,
+            Benchmark::V5Cpu => {
+                println!("native_ns={} rival_us={} matched={}", cost.native_ns, cost.rival_us, cost.matched());
+                pass &= cost.matched();
+            }
+        }
         total += points;
         println!("first={first} seats={scores:?} pair_histogram={hist:?} score={score:.6}");
     }
     if !games.is_empty() { return Err("unexpected games".into()); }
+    if rows.is_some_and(|mut lines| lines.next().is_some()) { return Err("extra CPU rows".into()); }
     let n = (pairs*2) as f64;
     let radius = (trial.factor.ln()/(2.*n)).sqrt();
     let mean = total/(2.*n);
     println!("pairs={n} points={total} score={mean:.6} paired_interval=[{:.6},{:.6}]", mean-radius, mean+radius);
-    if !pass || mean-radius <= 0.35 { return Err("v4 score gate not met".into()); }
+    match trial.benchmark {
+        Benchmark::V4Score if !pass || mean-radius <= 0.35 => return Err("v4 score gate not met".into()),
+        Benchmark::V5Cpu if !pass => return Err("v5 CPU budgets unmatched".into()),
+        _ => {}
+    }
     Ok(())
 }
 
 fn main() -> Result<(), String> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let help = "v4 3k|7k|bounded pack RAW NEW_DIR | v4 3k|7k|bounded verify DIR\nReplay both frozen v4 windows and check the 35% gate. See docs/projection.md.";
+    let help = "v4 3k|7k|bounded|v5 pack RAW NEW_DIR | v4 3k|7k|bounded|v5 verify DIR\nReplay both windows. V4 checks the 35% gate. V5 checks CPU matching only. See docs/arena.md.";
     if args.iter().any(|a| a == "--help" || a == "-h") { println!("{help}"); return Ok(()); }
     let trial = match args.first().and_then(|x| x.to_str()) {
         Some("3k") => &PILOT,
         Some("7k") => &DEEP,
         Some("bounded") => &BOUNDED,
+        Some("v5") => &V5,
         _ => return Err(help.into()),
     };
     let seats = manifests(trial)?;
@@ -193,10 +281,25 @@ fn main() -> Result<(), String> {
 }
 
 #[test]
+fn cpu_receipt_matches_exact_seat_and_window_limits() {
+    for ns in [949,950,1000,1050,1051] {
+        let mut cost = Cost::default();
+        let line = format!("7\tP1\tp2\t{ns}\t1");
+        assert!(cost.record(&line, 7, SideId::P2, Outcome::P2).is_err());
+        assert!(cost.record(&line, 7, SideId::P1, Outcome::P1).is_err());
+        assert!(cost.record(&line, 8, SideId::P1, Outcome::P2).is_err());
+        cost.record(&line, 7, SideId::P1, Outcome::P2).unwrap();
+        assert_eq!(cost.matched(), (950..=1050).contains(&ns));
+    }
+    assert!(Cost::default().record("7\tP1\tp2\t1000\t0", 7, SideId::P1, Outcome::P2).is_err());
+}
+
+#[test]
 fn score_by_seat_and_reject_invalid_records() {
     assert!(manifests(&PILOT).is_ok());
     assert!(manifests(&DEEP).is_ok());
     assert!(manifests(&BOUNDED).is_ok());
+    assert!(manifests(&V5).is_ok());
     for (seat, win, loss) in [(SideId::P1,Outcome::P1,Outcome::P2), (SideId::P2,Outcome::P2,Outcome::P1)] {
         assert_eq!(points(win,seat), Ok(1.));
         assert_eq!(points(loss,seat), Ok(0.));
