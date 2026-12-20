@@ -14,7 +14,7 @@ from fp import __file__ as fp_file
 from fp.battle import protocol
 from fp.config import FoulPlayConfig
 from foul_play_audit import selected
-from foul_play_match import REVISION, load_prior, preview
+from foul_play_match import REVISION, load_prior, preview, revival_target
 from foul_play_v2 import normalize_events
 from foul_play_v3 import cure_by_identity, end_effect, format_action
 from fp.search.main import get_result_from_mcts
@@ -103,7 +103,6 @@ def replay(stream, pool, limit, output):
         if not choice.startswith("choice\t"):
             raise ValueError("missing selection")
         actual = choice.rstrip("\n").split("\t")[1]
-        from foul_play_match import revival_target
         if revival_target(request) is None:
             policy = targets(battle, initial)
             print(json.dumps({**context, "request": request["rqid"], "actual": actual,
@@ -119,9 +118,9 @@ def replay(stream, pool, limit, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("prior", type=Path)
-    parser.add_argument("ms", type=int)
-    parser.add_argument("limit", type=int)
+    parser.add_argument("prior", type=Path, help="pinned arena prior directory")
+    parser.add_argument("ms", type=int, help="1 to 1000 ms per search sample")
+    parser.add_argument("limit", type=int, help="maximum decisions to relabel from channel stdin")
     args = parser.parse_args()
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()

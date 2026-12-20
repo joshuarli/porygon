@@ -10,7 +10,44 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 use porygon::{contract::Fnv1a, student::{Example, Student}};
 use pikapro_view::{OwnOverlay, PlayerView, PublicTracker};
 
-fn channel(source: &Teams, shard: Shard, side: SideId, mut samples: Option<&mut Vec<Example>>) -> Result<String> {
+fn distribution(line: &str, seed: u64, side: SideId, request: u32, actual: &str,
+                shown: &pikapro::LegalActions) -> Result<Option<Vec<f64>>> {
+    let key = format!("{seed}\t{side:?}\t{request}\t{actual}\t");
+    let policy = line.strip_prefix(&key).ok_or_else(|| format!("wrong relabel at {key}"))?;
+    let mut options = std::collections::BTreeMap::new();
+    let mut total = 0.;
+    for entry in policy.split(';') {
+        let (name, value) = entry.split_once('=').ok_or("bad policy entry")?;
+        let p = value.parse::<f64>()?;
+        if !(0.0..=1.0).contains(&p) || options.insert(name, p).is_some() {
+            return Err("invalid or repeated probability".into());
+        }
+        total += p;
+    }
+    if (total - 1.).abs() > 1e-8 { return Err("unnormalized teacher".into()); }
+    if matches!(shown.request(), Request::TeamPreview { .. }) {
+        if options.keys().any(|name| !(1..=6).any(|i| {
+            let rest: String = (1..=6).filter(|j| *j != i).map(|j| j.to_string()).collect();
+            **name == format!("team {i}{rest}")
+        })) { return Err("invalid preview target".into()); }
+        return Ok(None);
+    }
+    let values = shown.slot(0).iter().map(|&a| {
+        let text = pikapro_protocol::format_choice(&pikapro::Choice::single(a), 1);
+        options.remove(text.as_str()).unwrap_or(0.)
+    }).collect();
+    if !options.is_empty() {
+        if options.keys().any(|k| *k != "move 1 terastallize") {
+            return Err(format!("unavailable actions at {key} {options:?}").into());
+        }
+        eprintln!("excluded unoffered tera {key} {options:?}");
+        return Ok(None);
+    }
+    Ok(Some(values))
+}
+
+fn channel(source: &Teams, shard: Shard, side: SideId, mut samples: Option<&mut Vec<Example>>,
+           mut labels: Option<&mut std::str::Lines<'_>>, visits: bool) -> Result<String> {
     let seed = shard.match_seed;
     let teams = [source.generate(stream_seed(seed, Stream::Teams))?,
         source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?];
@@ -44,8 +81,16 @@ fn channel(source: &Teams, shard: Shard, side: SideId, mut samples: Option<&mut 
                 let own = OwnOverlay::from_request(&battle.request_data(side));
                 let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
                 if !shown.is_legal(&choice) { return Err("teacher choice outside visible mask".into()); }
-                if let Some(row) = Example::new(&PlayerView::new(side, &tracker, &own), &shown, choice) {
-                    data.push(row);
+                let target = if let Some(lines) = labels.as_deref_mut() {
+                    distribution(lines.next().ok_or("missing search label")?, seed, side,
+                        request, &d.choice, &shown)?
+                } else { None };
+                if (labels.is_none() || target.is_some())
+                    && let Some(row) = Example::new(&PlayerView::new(side, &tracker, &own), &shown, choice) {
+                    data.push(match target {
+                        Some(p) if visits => row.with_distribution(p)?,
+                        _ => row,
+                    });
                 }
             }
             battle.submit(seat, choice).map_err(|e| format!("{e:?}"))?;
@@ -62,6 +107,23 @@ fn channel(source: &Teams, shard: Shard, side: SideId, mut samples: Option<&mut 
 }
 
 #[test]
+fn teacher_policy_must_match_request_and_visible_mask() {
+    use pikapro::SlotAction;
+    let mut slots = std::array::from_fn(|_| pikapro::legal::SlotActions::default());
+    slots[0].push(SlotAction::Move { index: 0, target: None, gimmick: None });
+    slots[0].push(SlotAction::Switch(4));
+    let shown = pikapro::LegalActions::from_slots(Request::Move, slots, 1, 6, 1);
+    let read = |text| distribution(text, 68812862, SideId::P2, 4, "switch 5", &shown);
+    assert_eq!(read("68812862\tP2\t4\tswitch 5\tswitch 5=0.7;move 1=0.3").unwrap(), Some(vec![0.3, 0.7]));
+    assert_eq!(read("68812862\tP2\t4\tswitch 5\tmove 1 terastallize=0.1;move 1=0.9").unwrap(), None);
+    for bad in ["68812862\tP1\t4\tswitch 5\tmove 1=1", "68812862\tP2\t4\tswitch 5\tmove 2=1",
+                "68812862\tP2\t4\tswitch 5\tmove 1=0.5;move 1=0.5",
+                "68812862\tP2\t4\tswitch 5\tmove 1=NaN", "68812862\tP2\t4\tswitch 5\tmove 1=0.5"] {
+        assert!(read(bad).is_err());
+    }
+}
+
+#[test]
 fn replay_emits_only_requested_side_and_rejects_drift() {
     use porygon::{Runner, agents::Random};
     let source = Teams::gen9ou_sets().unwrap();
@@ -72,7 +134,7 @@ fn replay_emits_only_requested_side_and_rejects_drift() {
         seed, false, game.outcome, game.turns, game.decisions);
     for side in SideId::BOTH {
         let mut examples = Vec::new();
-        let log = channel(&source, shard.clone(), side, Some(&mut examples)).unwrap();
+        let log = channel(&source, shard.clone(), side, Some(&mut examples), None, false).unwrap();
         assert!(!examples.is_empty());
         let own = shard.decisions.iter().filter(|d| d.side == side).map(|d| d.choice.as_str()).collect::<Vec<_>>();
         let choices = log.lines().filter_map(|s| s.strip_prefix("choice\t")).collect::<Vec<_>>();
@@ -84,7 +146,7 @@ fn replay_emits_only_requested_side_and_rejects_drift() {
         assert!(requests.iter().all(|s| s.contains(&marker)));
     }
     shard.decisions[0].request += 1;
-    assert!(channel(&source, shard, SideId::P1, None).is_err());
+    assert!(channel(&source, shard, SideId::P1, None, None, false).is_err());
 }
 
 fn main() -> Result<()> {
@@ -92,15 +154,24 @@ fn main() -> Result<()> {
     if dirs.iter().any(|s| s == "--help" || s == "-h") {
         println!("channel ARENA_DIR...\nEmit verified Foul Play v3 player logs and choices to stdout.
 channel train linear|mlp ARENA_DIR...   Fit a policy to recorded external actions on stdout.
+channel train visits|matched LABELS ARENA_DIR...   Fit to ordered probability rows
+or the same eligible recorded choices. Output is a native model on stdout.
 Provide one or more arena directories containing pairs.tsv and its shards.
 Example: channel external/0-0 >channel.txt");
         return Ok(());
     }
+    let mut soft = None;
+    let visits = dirs.get(1).is_some_and(|s| s == "visits");
     let training = if dirs.first().is_some_and(|s| s == "train") {
         dirs.remove(0);
         let mlp = match dirs.first().and_then(|s| s.to_str()) {
             Some("mlp") => true, Some("linear") => false,
-            _ => return Err("expected linear or mlp".into()),
+            Some("visits" | "matched") => {
+                soft = Some(fs::read_to_string(dirs.get(1).ok_or("missing labels")?)?);
+                dirs.remove(1);
+                true
+            }
+            _ => return Err("expected linear, mlp, visits or matched".into()),
         };
         dirs.remove(0);
         Some(mlp)
@@ -108,6 +179,8 @@ Example: channel external/0-0 >channel.txt");
     if dirs.is_empty() { return Err("expected at least one arena directory, see channel --help".into()); }
     let mut corpus = Fnv1a::new();
     corpus.write(include_bytes!("channel.rs"));
+    if let Some(data) = &soft { corpus.write(&[u8::from(visits)]); corpus.write(data.as_bytes()); }
+    let mut labels = soft.as_ref().map(|s| s.lines());
     let mut seen = std::collections::HashSet::new();
     let mut examples = Vec::new();
     let source = Teams::gen9ou_sets()?;
@@ -134,14 +207,15 @@ Example: channel external/0-0 >channel.txt");
                 if training.is_some() {
                     if !seen.insert(id) { return Err("duplicate match".into()); }
                     corpus.write(&shard.encode());
-                    channel(&source, shard, seat.foe(), Some(&mut examples))?;
+                    channel(&source, shard, seat.foe(), Some(&mut examples), labels.as_mut(), visits)?;
                 } else {
-                    out.write_all(channel(&source, shard, seat.foe(), None)?.as_bytes())?;
+                    out.write_all(channel(&source, shard, seat.foe(), None, None, false)?.as_bytes())?;
                 }
             }
             if fields.next().is_some() { return Err("extra result".into()); }
         }
     }
+    if labels.is_some_and(|mut rows| rows.next().is_some()) { return Err("extra labels".into()); }
     if let Some(nonlinear) = training {
         eprintln!("games={} decisions={} corpus={}", seen.len(), examples.len(), hex(&corpus.digest()));
         out.write_all(Student::fit(&mut examples, nonlinear, corpus.digest())?.as_bytes())?;

@@ -86,7 +86,7 @@ fn encode(v: &PlayerView<'_>, a: SlotAction) -> Option<Row> {
 
 pub struct Example {
     rows: Vec<Row>,
-    target: usize,
+    target: Vec<f64>,
 }
 
 fn rows(view: &PlayerView<'_>, legal: &LegalActions) -> Option<Vec<Row>> {
@@ -99,7 +99,19 @@ impl Example {
     pub fn new(view: &PlayerView<'_>, legal: &LegalActions, chosen: Choice) -> Option<Self> {
         let rows = rows(view, legal)?;
         let target = legal.slot(0).iter().position(|&a| Choice::single(a) == chosen)?;
-        Some(Self { rows, target })
+        let mut distribution = vec![0.; rows.len()];
+        distribution[target] = 1.;
+        Some(Self { rows, target: distribution })
+    }
+
+    pub fn with_distribution(mut self, probabilities: Vec<f64>) -> Result<Self, String> {
+        if probabilities.len() != self.rows.len()
+            || probabilities.iter().any(|p| !(0.0..=1.0).contains(p))
+            || (probabilities.iter().sum::<f64>() - 1.).abs() > 1e-8 {
+            return Err("bad teacher distribution".into());
+        }
+        self.target = probabilities;
+        Ok(self)
     }
 }
 
@@ -127,7 +139,7 @@ impl Student {
         let sum: f64 = values.iter().map(|v| (v.1-max).exp()).sum();
         let out = self.out;
         for (j, (h, score)) in values.iter().enumerate() {
-            let delta = rate * (f64::from(j == sample.target) - (score-max).exp()/sum);
+            let delta = rate * (sample.target[j] - (score-max).exp()/sum);
             for (w,x) in self.skip.iter_mut().zip(sample.rows[j]) { *w += delta*x; }
             for i in 0..H {
                 self.out[i] += delta*h[i];
@@ -135,7 +147,7 @@ impl Student {
                 for (w,x) in self.hidden[i].iter_mut().zip(sample.rows[j]) { *w += g*x; }
             }
         }
-        sum.ln() + max - values[sample.target].1
+        sum.ln() + max - values.iter().zip(&sample.target).map(|(v,p)| v.1*p).sum::<f64>()
     }
 
     pub fn fit(samples: &mut [Example], nonlinear: bool, corpus: [u8;32]) -> Result<String, String> {
