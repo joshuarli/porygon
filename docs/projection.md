@@ -87,10 +87,12 @@ and the same directory of 4096 generated prior teams. Fetch the
 standalone lock once with `cargo fetch --locked --manifest-path probes/search/Cargo.toml`.
 The 7k challenger source was frozen at 156f52a. Use a540bdf to build
 the original 3k challenger and the current verifier to check it.
-The second schedule is invalid. At seed 239206507 P1 the native
-decision exceeded the 250 ms wall ceiling and terminated block a2.
-No aggregate or qualification result is valid for that schedule.
-The following reproduces its configuration. Use a fresh RAW path.
+The second schedule is invalid. Native decisions exceeded the 250 ms
+wall ceiling at 239206507 P1, 242483350 P1 and 242483469 P2, terminating
+blocks a2, b3 and b6. No aggregate or qualification result is valid
+for that schedule. The following reproduces the bounded configuration
+frozen at 46eef5c. Use a fresh RAW path and set PRIOR to the prior
+directory.
 
 ```sh
 cargo build --manifest-path probes/search/Cargo.toml --target-dir target/search --locked --offline --release
@@ -99,18 +101,18 @@ export PATH="$PWD/target/release:$PATH"
 mkdir "$RAW"
 for window in a b; do
     case "$window" in
-        a) first=239206400 ;;
-        b) first=242483200 ;;
+        a) first=245760000 ;;
+        b) first=249036800 ;;
     esac
     for i in 0 1 2 3 4 5 6 7; do
         dir="$RAW/$window$i"
-        (target/search/release/porygon-search projection v4:prior 5 250 \
-            "$((first+i*40))" 40 "$dir" 2>"$dir.log" &&
+        (target/search/release/porygon-search projection "v4:$PRIOR" 5 250 \
+            "$((first+i*64))" 64 "$dir" 2>"$dir.log" &&
             porygon verify "$dir" >"$dir.verify") &
     done
     wait
 done
-target/release/examples/v4 7k pack "$RAW" "$RAW/blocks"
+target/release/examples/v4 bounded pack "$RAW" "$RAW/blocks"
 ```
 
 The verifier requires the frozen agent and opponent identities,

@@ -28,6 +28,14 @@ const DEEP: Trial = Trial {
     factor: 80.,
 };
 
+const BOUNDED: Trial = Trial {
+    first: [245760000, 249036800],
+    block: 64,
+    policy: "projection-497e5f3a976cfce180dfb9753151a9150e0e282f146d8ec38f0a6e36c6e7961f",
+    id: "bf1dea716a01cec8a3ba8882c8bbcc3ef24f55f03e4a9fbe6edd4f77533ed31f",
+    factor: 120.,
+};
+
 const RIVAL: &str = "fp-v4-0348cd39809c8d54339d2d1cfc2de09b4184ae1c38addb18a4605ce6c9afe3ab-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256-250000000ns-b0e09ba4d764ba26e74269e242a81ff75a8d9de1e7ff97a7462189d162cb3e33";
 
 fn manifests(trial: &Trial) -> Result<[Manifest;2], String> {
@@ -101,7 +109,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
     let mut seen = HashSet::new();
     for key in 72000..76096 { seen.insert(roster(&sets.generate(key)?)); }
     for (first,n) in [(32768000,4235), (68812800,128), (98304000,128), (134348800,2100),
-                      (190054400,2849), (226099200,14), (229376000,48)] {
+                      (190054400,2849), (226099200,18), (229376000,48)] {
         for seed in first..first+n {
             for key in [seed, seed ^ OPPONENT_MASK] {
                 seen.insert(roster(&draw(&sets,key)?));
@@ -109,9 +117,10 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
             }
         }
     }
-    if trial.first == DEEP.first {
-        for start in PILOT.first {
-            for seed in start..start+8*PILOT.block {
+    for previous in [&PILOT, &DEEP] {
+        if previous.first == trial.first { break; }
+        for start in previous.first {
+            for seed in start..start+8*previous.block {
                 for key in [seed, seed ^ OPPONENT_MASK] { seen.insert(roster(&draw(&sets, key)?)); }
             }
         }
@@ -164,11 +173,12 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
 
 fn main() -> Result<(), String> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let help = "v4 3k|7k pack RAW NEW_DIR | v4 3k|7k verify DIR\nReplay both frozen v4 windows and check the 35% gate. See docs/projection.md.";
+    let help = "v4 3k|7k|bounded pack RAW NEW_DIR | v4 3k|7k|bounded verify DIR\nReplay both frozen v4 windows and check the 35% gate. See docs/projection.md.";
     if args.iter().any(|a| a == "--help" || a == "-h") { println!("{help}"); return Ok(()); }
     let trial = match args.first().and_then(|x| x.to_str()) {
         Some("3k") => &PILOT,
         Some("7k") => &DEEP,
+        Some("bounded") => &BOUNDED,
         _ => return Err(help.into()),
     };
     let seats = manifests(trial)?;
@@ -186,6 +196,7 @@ fn main() -> Result<(), String> {
 fn score_by_seat_and_reject_invalid_records() {
     assert!(manifests(&PILOT).is_ok());
     assert!(manifests(&DEEP).is_ok());
+    assert!(manifests(&BOUNDED).is_ok());
     for (seat, win, loss) in [(SideId::P1,Outcome::P1,Outcome::P2), (SideId::P2,Outcome::P2,Outcome::P1)] {
         assert_eq!(points(win,seat), Ok(1.));
         assert_eq!(points(loss,seat), Ok(0.));
