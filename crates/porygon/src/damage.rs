@@ -1,11 +1,5 @@
-//! Gen 9 damage formula, integer-only, mirroring Showdown's
-//! `calculate` (used by the heuristic agent).
-//!
-//! Showdown: `floor(floor(floor(floor((2*level+10) * power * atk/def / 50) + 2) * modifiers) * random / 100)`,
-//! where modifiers fold in STAB, type effectiveness, critical hit,
-//! burn, and weather/terrain/other. This module implements the
-//! non-weather part exactly and leaves weather/terrain multipliers
-//! to the caller via `other`. Random is in 85..=100.
+//! Gen 9 single-hit estimate for fixed power and ordinary STAB.
+//! Excludes items, weather, terrain, special effects and stat inference.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DamageInputs {
@@ -17,39 +11,30 @@ pub struct DamageInputs {
     pub eff: u32,
     pub burn: bool,
     pub critical: bool,
-    pub random: u32,
-    pub other: u32,
 }
 
-/// Expected damage at the midpoint of the random roll (92.5 → 92).
-/// Uses `random = 92` when the caller does not care about the roll.
-pub fn expected_damage(inputs: &DamageInputs) -> u32 {
-    let d = expected_damage_roll(inputs, 92);
-    if inputs.burn { d / 2 } else { d }
+/// Mean over all sixteen equally likely damage rolls.
+pub fn expected_damage(inputs: &DamageInputs) -> f64 {
+    (85..=100).map(|roll| expected_damage_roll(inputs, roll) as f64).sum::<f64>() / 16.0
 }
 
-/// Damage for an explicit random roll in 85..=100.
+/// Damage for a roll in 85..=100. STAB and effectiveness are percentages.
 pub fn expected_damage_roll(inputs: &DamageInputs, random: u32) -> u32 {
-    if inputs.base_power == 0 || inputs.def == 0 {
+    if inputs.base_power == 0 || inputs.def == 0 || inputs.eff == 0 {
         return 0;
     }
-    // Showdown's `level_factor = 2 * level / 5 + 2` (integer division),
-    // then `level_factor * power * attack / defense / 50`, then +2.
-    let level_factor = 2 * inputs.level / 5 + 2;
-    let mut damage = level_factor * inputs.base_power * inputs.atk / inputs.def / 50 + 2;
-    if inputs.stab > 100 {
-        damage = damage * inputs.stab / 100;
-    }
-    if inputs.eff != 100 {
-        damage = damage * inputs.eff / 100;
-    }
+    let factor = 2 * inputs.level / 5 + 2;
+    let mut damage = factor * inputs.base_power * inputs.atk / inputs.def / 50 + 2;
     if inputs.critical {
         damage = damage * 3 / 2;
     }
-    if inputs.other != 100 {
-        damage = damage * inputs.other / 100;
+    damage = damage * random / 100;
+    damage = damage * inputs.stab / 100;
+    damage = damage * inputs.eff / 100;
+    if inputs.burn {
+        damage /= 2;
     }
-    damage * random / 100
+    damage.max(1)
 }
 
 #[cfg(test)]
@@ -57,22 +42,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn matches_known_calculation_shape() {
-        // Level 100, 100 BP, 300 Atk vs 200 Def, STAB, neutral.
-        let d = expected_damage(&DamageInputs {
-            level: 100,
-            base_power: 100,
-            atk: 300,
-            def: 200,
-            stab: 150,
-            eff: 100,
-            burn: false,
-            critical: false,
-            random: 92,
-            other: 100,
-        });
-        // level_factor = 2*100/5 + 2 = 42; 42*100*300/200 = 6300; /50 = 126;
-        // +2 = 128; STAB *1.5 = 192; random 92/100 = 176
-        assert_eq!(d, 176);
+    fn smogon_gen9_chart_and_rolls() {
+        use pikapro::data::Type;
+        let rows: Vec<Vec<u32>> = include_str!("calc-gen9.txt").lines()
+            .map(|s| s.split_whitespace().map(|x| x.parse().unwrap()).collect()).collect();
+        assert_eq!(rows.len(), Type::COUNT + 24);
+        for attack in Type::ALL {
+            let row = &rows[attack as usize];
+            for first in Type::ALL {
+                let eff = attack.against(first);
+                assert_eq!(eff.apply(100), row[first as usize]);
+                for second in Type::ALL.into_iter().filter(|&t| t != first) {
+                    assert_eq!(eff.combine(attack.against(second)).apply(100),
+                        row[first as usize] * row[second as usize] / 100);
+                }
+            }
+        }
+        for row in &rows[Type::COUNT..] {
+            assert_eq!(row.len(), 24);
+            let input = DamageInputs {
+                level: row[0], base_power: row[1], atk: row[2], def: row[3],
+                stab: row[4], eff: row[5], burn: row[6] != 0, critical: row[7] != 0,
+            };
+            for (i, &expected) in row[8..].iter().enumerate() {
+                assert_eq!(expected_damage_roll(&input, 85 + i as u32), expected, "{input:?}");
+            }
+            assert_eq!(expected_damage(&input), row[8..].iter().sum::<u32>() as f64 / 16.0);
+        }
     }
 }

@@ -56,7 +56,7 @@ pub struct Heuristic;
 
 impl Agent for Heuristic {
     fn name(&self) -> &str {
-        "heuristic-v0"
+        "heuristic-v1"
     }
     fn decide(
         &self,
@@ -105,7 +105,7 @@ pub struct Knowledge {
 
 impl Agent for Knowledge {
     fn name(&self) -> &str {
-        "knowledge-v0"
+        "knowledge-v1"
     }
     fn decide(
         &self,
@@ -215,17 +215,17 @@ fn score_move(
     let Some(foe_types) = view.public.types(view.me.foe(), 0) else {
         return 1.0;
     };
+    let user = MoveUser::new(dex, mon.species);
+    let mt = move_type(dex, move_id, &user).unwrap_or(data.ty);
+    let foe = view.foe_side();
     let eff = effectiveness(
-        move_id,
-        data.ty,
-        [Some(foe_types.primary), foe_types.secondary, None],
-        false,
+        move_id, mt,
+        [Some(foe_types.primary), foe_types.secondary, foe.slots[0].added_type],
+        foe.active(0).is_some_and(|(_, m)| m.tera_type.is_some()),
     );
     if eff == Effectiveness::Immune {
         return 0.0;
     }
-    let user = MoveUser::new(dex, mon.species);
-    let mt = move_type(dex, move_id, &user).unwrap_or(data.ty);
     // `OwnMon::stats` is [u16; 5] in Attack, Defense, SpA, SpD, Spe
     // order (see pikapro-view overlay docs).
     let (atk_stat, def_stat) = match data.category {
@@ -238,27 +238,18 @@ fn score_move(
         base_power: data.base_power as u32,
         atk: atk_stat as u32,
         def: def_stat.max(1) as u32,
-        stab: if dex.species(mon.species).types.contains(data.ty) { 150 } else { 100 },
-        eff: eff_multiplier(eff),
+        stab: if dex.species(mon.species).types.contains(mt) { 150 } else { 100 },
+        eff: eff.apply(100),
         burn: mon.status == pikapro_view::StatusKind::Burn
             && data.category == MoveCategory::Physical,
         critical: false,
-        random: 100,
-        other: 100,
-    }) as f64;
+    }) * f64::from(data.accuracy.unwrap_or(100)) / 100.0;
     if let Some(table) = knowledge {
         score += table.bonus(mt, foe_types.primary);
     }
     score
 }
 
-fn eff_multiplier(eff: Effectiveness) -> u32 {
-    match eff {
-        Effectiveness::Immune => 0,
-        Effectiveness::Exp(n) if n >= 0 => 1u32 << n,
-        Effectiveness::Exp(n) => 1u32 << (-n),
-    }
-}
 
 fn foe_def_stat(view: &PlayerView<'_>, stat: Stat) -> u16 {
     // Observation-only estimate: base stat at the foe's level, neutral
@@ -273,7 +264,7 @@ fn foe_def_stat(view: &PlayerView<'_>, stat: Stat) -> u16 {
         .side(view.me.foe())
         .slots
         .first()
-        .map(|s| s.boosts[stat as usize])
+        .map(|s| s.boosts[stat as usize - 1])
         .unwrap_or(0);
     apply_stage(calc_stat(stat, base, 31, 0, foe.level.max(1), Nature::Hardy), boosted)
 }
