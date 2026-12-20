@@ -241,7 +241,7 @@ impl Projection {
             let (mut ours, theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a, legal).is_some());
             if ours.is_empty() || theirs.is_empty() { return None; }
-            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, 3000);
+            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, 7000);
             for node in result.s1 {
                 let weight = f64::from(node.visits)/f64::from(result.iteration_count.max(1));
                 if let Some(entry) = scores.iter_mut().find(|x| x.0 == node.move_choice) {
