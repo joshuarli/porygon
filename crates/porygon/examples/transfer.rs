@@ -98,6 +98,7 @@ fn audit(replication: bool) -> Result<Vec<bool>, String> {
     Ok(fast)
 }
 
+#[cfg(test)]
 fn lower(hist: &[usize; 9]) -> f64 {
     lower_at(hist, 80.)
 }
@@ -123,11 +124,11 @@ fn lower_at(hist: &[usize; 9], threshold: f64) -> f64 {
 
 fn test(label: &str, scores: &[f64], base: &[f64], include: impl Fn(usize) -> bool, minimum: f64)
     -> bool {
-    report(label, scores, base, include, minimum, false)
+    report(label, scores, base, include, minimum, 80.)
 }
 
 fn report(label: &str, scores: &[f64], base: &[f64], include: impl Fn(usize) -> bool,
-          minimum: f64, replication: bool) -> bool {
+          minimum: f64, threshold: f64) -> bool {
     let mut hist = [0; 9];
     let (mut a, mut b) = (0., 0.);
     for (i, (&x, &y)) in scores.iter().zip(base).enumerate() {
@@ -138,7 +139,7 @@ fn report(label: &str, scores: &[f64], base: &[f64], include: impl Fn(usize) -> 
         }
     }
     let n = hist.iter().sum::<usize>() as f64;
-    let bound = if replication { lower_at(&hist, 120.) } else { lower(&hist) };
+    let bound = lower_at(&hist, threshold);
     let delta = (a-b)/n;
     let radius = (2. * 40f64.ln() / n).sqrt();
     println!("{label} n={n} points={} vs {} delta={delta:.5} lower={bound:.5} Hoeffding=[{:.5},{:.5}] {hist:?}",
@@ -169,17 +170,19 @@ fn replicas(dir: &Path) -> Result<(), String> {
         let baseline = read("heuristic", "heuristic-v2")?;
         println!("{}", if simple { "simple" } else { "fp-v2" });
         for (name, id) in policies {
-            report(name, &read(name, id)?, &baseline, |_| true, 0., true);
+            report(name, &read(name, id)?, &baseline, |_| true, 0., 120.);
         }
     }
     Ok(())
 }
 
+#[path = "arena/lead.rs"]
+mod lead;
 #[path = "arena/simple.rs"]
 mod simple;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Trial { Student, Mixed, Screen, Initial, Tuned, Frozen, Hybrid }
+enum Trial { Student, Mixed, Screen, Initial, Tuned, Frozen, Hybrid, Leads }
 
 fn compose(sets: &Teams, uniform: &Teams, seed: u64) -> Result<Option<Team>, String> {
     use pikapro_validate::{SetInfo, check_preset};
@@ -195,10 +198,12 @@ fn compose(sets: &Teams, uniform: &Teams, seed: u64) -> Result<Option<Team>, Str
 fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     use porygon::{agent::Agent, student::Student, policy::Policy, Runner, play_verified};
     use porygon::exchange::{Exchange, INITIAL};
+    let leads = trial == Trial::Leads;
     let mixed = trial == Trial::Mixed;
     let screen = matches!(trial, Trial::Screen | Trial::Initial | Trial::Tuned);
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let model: Box<dyn Agent> = match trial {
+        Trial::Leads => Box::new(lead::Lead::decode(&text)?),
         Trial::Tuned | Trial::Frozen | Trial::Hybrid => Box::new(Exchange::decode(&text)?),
         Trial::Initial => Box::new(Exchange::new(Student::decode(&text)?, INITIAL)),
         _ => Box::new(Student::decode(&text)?),
@@ -209,8 +214,10 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     let weights = fields.map(str::parse::<f64>).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     let control = Policy::new(weights.try_into().map_err(|_| "wrong epoch width")?);
     let hybrid = trial == Trial::Hybrid;
-    let frozen = trial == Trial::Frozen || hybrid;
-    let expected = if frozen {
+    let frozen = trial == Trial::Frozen || hybrid || leads;
+    let expected = if leads {
+        "lead-33d9cae12b879925af1d55e785eefb608b06ae2607544004be827636152bc2e9"
+    } else if frozen {
         "exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7"
     } else if mixed {
         "student-5d81563f21ae6cdddb3f55640674da88a31f23fe8cbbd17ff8448266453b130e"
@@ -269,7 +276,7 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
             }
         }
     }
-    if hybrid {
+    if hybrid || leads {
         for i in 0..4 {
             let first = 199884800 + i * 32768;
             let source = if i < 2 { &sets } else { &uniform };
@@ -278,10 +285,34 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
             }
         }
     }
+    if leads {
+        for i in 0..2 {
+            let first = 203161600 + i * 32768;
+            for seed in first..first+16384 {
+                for key in [seed, seed ^ OPPONENT_MASK] {
+                    if let Some(team) = compose(&sets, &uniform, key)? { seen.insert(roster(&team)); }
+                }
+            }
+        }
+        for seed in 206438400..206454784 {
+            let source = if seed % 2 == 0 { &sets } else { &uniform };
+            for team in pair(source, seed)? { seen.insert(roster(&team)); }
+        }
+        for (start, size, domains) in [(209715200,1536,3),(212992000,128,1),(216268800,4096,3)] {
+            for i in 0..domains {
+                let first = start + i * 32768;
+                for seed in first..first+size {
+                    for team in pair(&sets, seed)? { seen.insert(roster(&team)); }
+                }
+            }
+        }
+    }
     let parent = Student::decode(include_str!("../tests/fixtures/student32.txt"))?;
-    let initial = Exchange::new(parent.clone(), INITIAL);
+    let initial = if leads {
+        Exchange::decode(include_str!("../tests/fixtures/exchange48.txt"))?
+    } else { Exchange::new(parent.clone(), INITIAL) };
     let mut arms = vec![candidate, &control as &dyn Agent];
-    if hybrid { arms.extend([&parent as &dyn Agent, &initial]); }
+    if hybrid || leads { arms.extend([&parent as &dyn Agent, &initial]); }
     let duel = porygon::Search::default();
     let simple = simple::Simple;
     let passed = std::thread::scope(|scope| {
@@ -289,10 +320,12 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
         for (i, (label, source, opponent)) in [
             ("sets/simple", &sets, &simple as &dyn Agent), ("sets/duel", &sets, &duel),
             ("uniform/simple", &uniform, &simple), ("uniform/duel", &uniform, &duel),
+            ("hybrid/simple", &sets, &simple), ("hybrid/duel", &sets, &duel),
         ].into_iter().enumerate() {
-            if hybrid && i >= 2 { break; }
+            if (hybrid && i >= 2) || (!leads && i >= 4) { break; }
             let label = if hybrid { ["hybrid/simple", "hybrid/duel"][i] } else { label };
             let (start, size) = match trial {
+                Trial::Leads => (219545600, 12288),
                 Trial::Hybrid => (203161600, 12288),
                 Trial::Student => (170393600, 4096),
                 Trial::Mixed => (176947200, 4096),
@@ -302,7 +335,7 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
             let first = start + i as u64 * 32768;
             let mut games = Vec::new();
             for seed in first..first+16384 {
-                let teams = if hybrid {
+                let teams = if hybrid || i >= 4 {
                     let Some(a) = compose(&sets, &uniform, seed)? else { continue };
                     let Some(b) = compose(&sets, &uniform, seed ^ OPPONENT_MASK)? else { continue };
                     [a, b]
@@ -336,9 +369,10 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
         let mut passed = true;
         for job in jobs {
             let (label, results) = job.join().map_err(|_| "evaluation worker failed")??;
-            for (scores, base) in results[1..].iter().zip(["epoch64", "student32", "initial"]) {
-                let endpoint = if hybrid { format!("{label}/{base}") } else { label.to_string() };
-                passed &= report(&endpoint, &results[0], scores, |_| true, 0., hybrid);
+            let third = if leads { "exchange48" } else { "initial" };
+            for (scores, base) in results[1..].iter().zip(["epoch64", "student32", third]) {
+                let endpoint = if hybrid || leads { format!("{label}/{base}") } else { label.to_string() };
+                passed &= report(&endpoint, &results[0], scores, |_| true, 0., if leads { 360. } else if hybrid { 120. } else { 80. });
             }
         }
         Ok::<_, String>(passed)
@@ -347,19 +381,32 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
         println!("exploratory only {}", candidate.name());
         return Ok(());
     }
-    let gate = if hybrid { "all_six_pass" } else { "all_four_pass" };
+    let gate = if leads { "all_eighteen_pass" } else if hybrid { "all_six_pass" } else { "all_four_pass" };
     println!("distinct_rosters={} {gate}={passed}", seen.len());
     if !passed { return Err("student transfer gate not met".into()); }
     Ok(())
 }
 
 fn main() -> Result<(), String> {
+    if std::env::args_os().skip(1).any(|s| s == "-h" || s == "--help") {
+        println!("transfer DIRECTORY [replicas]
+transfer student|mixed|frozen|hybrid|leads MODEL
+transfer screen|exchange|tuned MODEL
+
+Run a frozen paired test or an exploratory screen. Frozen tests require
+the matching checkpoint and exit nonzero on an unmet gate. Screen uses
+a student, exchange uses its initial tactical head and tuned uses a
+trained exchange checkpoint. See docs/exchange.md for budgets.
+Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
+        return Ok(());
+    }
     if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice() {
         let trial = match mode.to_str() {
             Some("student") => Some(Trial::Student),
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),
             Some("exchange") => Some(Trial::Initial),
+            Some("leads") => Some(Trial::Leads),
             Some("hybrid") => Some(Trial::Hybrid),
             Some("frozen") => Some(Trial::Frozen),
             Some("tuned") => Some(Trial::Tuned),
@@ -422,5 +469,41 @@ fn hybrid_draws_interleave_independent_sources() {
     for i in 0..3 {
         assert_eq!(team.sets[2*i], a.sets[i]);
         assert_eq!(team.sets[2*i+1], b.sets[i]);
+    }
+}
+
+#[test]
+fn preview_predictions_are_legal_and_ignore_private_sets() {
+    use pikapro::{Battle, BattleOptions, BattleRng, Choice, Seed};
+    use pikapro_view::{OwnOverlay, PlayerView, PublicTracker};
+    use porygon::agent::Agent;
+    let text = include_str!("../tests/fixtures/lead48.txt");
+    let policy = lead::Lead::decode(text).unwrap();
+    assert!(lead::Lead::decode(&text.replacen("0.003", "0.103", 1)).is_err());
+    let source = Teams::gen9ou_sets().unwrap();
+    for side in SideId::BOTH {
+        let decide = |change| {
+            let mut teams = [source.generate(15).unwrap(), source.generate(26).unwrap()];
+            if change {
+                for mon in &mut teams[side.foe().index()].sets {
+                    mon.moves.swap(0,1);
+                    mon.item = None;
+                }
+            }
+            let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(71))).unwrap();
+            let mut tracker = PublicTracker::for_format(battle.format());
+            for e in battle.drain_events() { tracker.apply(&e); }
+            let own = OwnOverlay::from_request(&battle.request_data(side));
+            let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
+            let view = PlayerView::new(side, &tracker, &own);
+            let choices = (0..6).map(lead::order).collect::<Vec<_>>();
+            assert!(choices.iter().all(|c| shown.is_legal(c)));
+            let features = (0..6).map(|i| lead::features(&view,i)).collect::<Vec<_>>();
+            let mut rng = BattleRng::new(Seed::fast(9));
+            let choice = policy.decide(&view, &shown, &mut rng).unwrap();
+            assert!(matches!(choice, Choice::Team(_)) && choices.contains(&choice));
+            (features, choice, rng.next_u32())
+        };
+        assert_eq!(decide(false), decide(true));
     }
 }

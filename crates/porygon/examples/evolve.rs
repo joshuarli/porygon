@@ -203,6 +203,7 @@ fn main() -> Result<(), String> {
     if args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
         println!("evolve                         Train the original 64 epochs
 evolve tune MODEL EPOCHS [STREAM]  Optimize the student head for 1..64 epochs.
+evolve leads MODEL                Fit lead values from six paired continuations per team.
 evolve synthetic                  Fit epoch 64 on 512 mixed pairs and print the model.
 evolve exchange MODEL EPOCHS      Fit exchange weights on mixed pairs, 1..64 epochs.
 evolve mixed MODEL EPOCHS [STREAM] Alternate sets and uniform generators, 1..64 epochs.
@@ -214,6 +215,7 @@ Example: evolve replica 1 replica-1 > models
 Each successful run prints all completed model lines, including resumed epochs.");
         return Ok(());
     }
+    if let [mode, path] = args.as_slice() && mode == "leads" { return train_leads(path); }
     if args == ["synthetic"] { return synthetic(); }
     if let [mode, path, count] = args.as_slice() && mode == "exchange" {
         return exchange(path, count.parse().map_err(|_| "invalid epoch count")?);
@@ -380,4 +382,83 @@ fn interrupted_replica_matches_fresh_training() {
     std::fs::write(checkpoint, data.replacen(" 0.", " 1.", 1)).unwrap();
     assert!(train(Some((1, fresh)), 2, 1, Track::Replica).is_err());
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[path = "arena/lead.rs"]
+mod lead;
+
+struct ForcedLead<'a> {
+    policy: &'a dyn Agent,
+    slot: u8,
+    features: std::sync::OnceLock<lead::Row>,
+}
+
+impl Agent for ForcedLead<'_> {
+    fn name(&self) -> &str { "forced-preview" }
+    fn decide(&self, v: &pikapro_view::PlayerView<'_>, legal: &pikapro::LegalActions,
+              rng: &mut BattleRng) -> Option<pikapro::Choice> {
+        if matches!(legal.request(), pikapro::Request::TeamPreview { bring: 6 }) {
+            self.features.get_or_init(|| lead::features(v, self.slot.into()));
+            return Some(lead::order(self.slot));
+        }
+        self.policy.decide(v, legal, rng)
+    }
+}
+
+fn train_leads(path: &str) -> Result<(), String> {
+    use porygon::exchange::Exchange;
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let policy = Exchange::decode(&text)?;
+    let historical = Policy::new(epoch64()?);
+    let sets = Teams::gen9ou_sets()?;
+    let uniform = Teams::gen9ou_uniform()?;
+    let collect = |chunk: u64| -> Result<Vec<(lead::Row, f64)>, String> {
+        let mut data = Vec::new();
+        let start = 206_438_400 + chunk * 2048;
+        for seed in start..start+2048 {
+            let source = if seed % 2 == 0 { &sets } else { &uniform };
+            let pair = [source.generate(stream_seed(seed, Stream::Teams))?,
+                source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?];
+            let seat = SideId::BOTH[((seed/2)%2) as usize];
+            let random = ForcedLead { policy: &policy, slot: ((seed/16)%6) as u8, features: Default::default() };
+            let opponent: &dyn Agent = match (seed/4)%4 {
+                0 => &historical, 1 => &Heuristic, _ => &random,
+            };
+            let mut group = Vec::new();
+            for slot in 0..6 {
+                let forced = ForcedLead { policy: &policy, slot, features: Default::default() };
+                let mut players = [&forced as &dyn Agent, opponent];
+                if seat == SideId::P2 { players.swap(0,1); }
+                let game = play_verified(&Runner::new(players), pair.clone(), seed)
+                    .map_err(|e| format!("seed {seed} lead {slot}: {e}"))?;
+                group.push((forced.features.into_inner().ok_or("missing preview")?,
+                    game.winner.map_or(0.5, |winner| f64::from(winner == seat))));
+            }
+            let mean = group.iter().map(|(_, y)| y).sum::<f64>() / 6.;
+            let center: lead::Row = std::array::from_fn(|i| group.iter().map(|(x,_)| x[i]).sum::<f64>()/6.);
+            for (row, y) in group {
+                data.push((std::array::from_fn(|i| row[i]-center[i]), y-mean));
+            }
+        }
+        Ok(data)
+    };
+    let data = std::thread::scope(|scope| {
+        let jobs: Vec<_> = (0..8).map(|i| scope.spawn(move || collect(i))).collect();
+        let mut data = Vec::new();
+        for job in jobs { data.extend(job.join().map_err(|_| "lead worker failed")??); }
+        Ok::<_, String>(data)
+    })?;
+    let mut w: lead::Row = [0.;16];
+    for _ in 0..160 {
+        let mut g = [0.;16];
+        for (row, y) in &data {
+            let error = y - row.iter().zip(w).map(|(x,b)| x*b).sum::<f64>();
+            for i in 0..16 { g[i] += row[i] * error; }
+        }
+        for i in 0..16 { w[i] += g[i]/data.len() as f64 - 0.001*w[i]; }
+    }
+    let model = format!("{} {}\n{text}", lead::Lead::new(policy, w).name(), w.map(|x| x.to_string()).join(" "));
+    lead::Lead::decode(&model)?;
+    print!("{model}");
+    Ok(())
 }
