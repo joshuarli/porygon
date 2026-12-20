@@ -63,13 +63,46 @@ fn hidden_bench_does_not_change_choices_or_consumption() {
         let fallback = Method::Epoch(Role::Fallback);
         assert_eq!(opening(side, false, &empty, fallback), opening(side, true, &empty, fallback));
     }
-    for method in [Method::Guided, Method::Mixed, Method::Uct, Method::Rescue,
+    for method in [Method::Guided, Method::Mixed, Method::Uct, Method::Rescue, Method::Refresh,
                    Method::Epoch(Role::Order), Method::Epoch(Role::Prior), Method::Epoch(Role::Rollout),
                    Method::Epoch(Role::Opponent), Method::Epoch(Role::Combined)] {
         for side in SideId::BOTH {
             assert_eq!(opening(side, false, &prior, method), opening(side, true, &prior, method));
         }
     }
+}
+
+#[test]
+fn refresh_respects_support_and_loss_uses_player_events() {
+    let [ours, foe] = teams();
+    let prior = Prior(foe.sets.iter().map(|set| (set.species, vec![set.clone()])).collect());
+    let battle = Battle::new(Format::gen9_ou(), [ours, foe.clone()], BattleOptions::new(Seed::fast(19))).unwrap();
+    let side = SideId::P2;
+    let overlay = OwnOverlay::from_request(&battle.request_data(side));
+    let mut lines = Renderer::new(battle.format(), Perspective::Player(side)).log(battle.events());
+    let observed = lines.pop().unwrap();
+    let predicted = observed.clone();
+    lines.push("different".into());
+    let mut child = Particle { public: PublicTracker::for_format(battle.format()), battle };
+    let frame = Frame { lines, overlay, played: None };
+    let mut loss = Loss { request: 1, matched: 0, predicted: String::new(), observed: String::new() };
+    loss.compare(&child, &frame);
+    assert_eq!(loss.matched, frame.lines.len()-1);
+    assert_eq!(loss.predicted, predicted);
+    assert_eq!(loss.observed, "different");
+    child.observe();
+    let own = OwnOverlay::from_request(&child.battle.request_data(SideId::P1));
+    let view = PlayerView::new(SideId::P1, &child.public, &own);
+    let mut rng = BattleRng::new(Seed::fast(33));
+    let mut anchor = prior.draw(&view, &mut rng, None).unwrap();
+    let mut control = rng.clone();
+    prior.draw(&view, &mut rng, Some(&anchor)).unwrap();
+    assert_eq!(rng.next_u32(), control.next_u32());
+    let original = anchor.sets[0].moves.clone();
+    anchor.sets[0].moves.swap(0, 1);
+    let fixed = prior.draw(&view, &mut rng, Some(&anchor)).unwrap();
+    assert_eq!(fixed.sets[0].moves, original);
+    assert!(Prior(HashMap::new()).draw(&view, &mut rng, Some(&anchor)).is_none());
 }
 
 #[test]

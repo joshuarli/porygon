@@ -28,7 +28,7 @@ impl Prior {
         Ok(Self(sets))
     }
 
-    fn draw(&self, view: &PlayerView<'_>, rng: &mut BattleRng) -> Option<Team> {
+    fn draw(&self, view: &PlayerView<'_>, rng: &mut BattleRng, anchor: Option<&Team>) -> Option<Team> {
         let mut sets = Vec::new();
         for mon in &view.foe_side().mons {
             let candidates = self.0.get(&mon.details_species)?.iter().filter(|s| {
@@ -38,7 +38,12 @@ impl Prior {
                     && mon.tera_type.is_none_or(|ty| Some(ty) == s.tera_type)
             }).collect::<Vec<_>>();
             if candidates.is_empty() { return None; }
-            let mut set = (*rng.sample(&candidates)).clone();
+            let retained = anchor.and_then(|team| team.sets.iter().find(|s|
+                s.species == mon.details_species && s.gender == Some(mon.gender)
+                    && candidates.iter().any(|candidate|
+                        candidate.ability == s.ability && candidate.item == s.item
+                        && candidate.tera_type == s.tera_type && candidate.moves == s.moves)));
+            let mut set = retained.unwrap_or_else(|| *rng.sample(&candidates)).clone();
             set.gender = Some(mon.gender);
             sets.push(set);
         }
@@ -63,6 +68,36 @@ pub(super) struct Particle {
 
 fn seed(rng: &mut BattleRng) -> Seed {
     Seed::fast((u64::from(rng.next_u32()) << 32) | u64::from(rng.next_u32()))
+}
+
+#[derive(Debug)]
+pub struct Loss {
+    request: usize,
+    matched: usize,
+    predicted: String,
+    observed: String,
+}
+
+impl Loss {
+    pub fn report(&self, seed: u64, side: SideId) {
+        eprintln!("loss\t{seed}\t{side:?}\t{}\t{}\t{:?}\t{:?}",
+            self.request, self.matched, self.predicted, self.observed);
+    }
+
+    fn compare(&mut self, child: &Particle, frame: &Frame) {
+        let side = frame.overlay.side;
+        let log = Renderer::new(child.battle.format(), Perspective::Player(side)).log(child.battle.events());
+        let matched = log.iter().zip(&frame.lines).take_while(|(a,b)| a == b).count();
+        if matched < self.matched || (matched == self.matched && !self.predicted.is_empty()) { return; }
+        self.matched = matched;
+        if log != frame.lines {
+            self.predicted = log.get(matched).cloned().unwrap_or_else(|| "end-of-log".into());
+            self.observed = frame.lines.get(matched).cloned().unwrap_or_else(|| "end-of-log".into());
+        } else {
+            self.predicted = if child.battle.is_over() { "terminal" } else { "request mismatch" }.into();
+            self.observed = format!("{:?}", frame.overlay.request);
+        }
+    }
 }
 
 impl Particle {
@@ -109,7 +144,7 @@ impl Particle {
     }
 
     fn condition(&self, last: &Frame, next: &Frame, rng: &mut BattleRng, attempts: usize,
-                 counts: &mut Counts) -> Option<Self> {
+                 counts: &mut Counts, mut loss: Option<&mut Loss>) -> Option<Self> {
         let me = next.overlay.side;
         let foe = me.foe();
         let reply = self.battle.request(foe);
@@ -151,6 +186,7 @@ impl Particle {
                 continue;
             }
             if child.accept(next) { return Some(child); }
+            if let Some(trace) = loss.as_deref_mut() { trace.compare(&child, next); }
             counts.observation_mismatch += 1;
         }
         None
@@ -173,6 +209,8 @@ pub struct Counts {
     pub particles_survived: usize,
     pub particles_lost: usize,
     pub rescued: usize,
+    pub refresh_attempts: usize,
+    pub refreshed: usize,
     pub proposals: usize,
     pub invalid_joint: usize,
     pub unknown_reply: usize,
@@ -187,11 +225,14 @@ pub struct Strategy<'a> {
     frames: Vec<Frame>,
     particles: Vec<Particle>,
     pub counts: Counts,
+    pub first_loss: Option<Loss>,
+    anchor: Option<Team>,
 }
 
 impl<'a> Strategy<'a> {
     pub fn new(own: Team, prior: &'a Prior, method: Method<'a>) -> Self {
-        Self { own, prior, method, frames: Vec::new(), particles: Vec::new(), counts: Counts::default() }
+        Self { own, prior, method, frames: Vec::new(), particles: Vec::new(),
+            counts: Counts::default(), first_loss: None, anchor: None }
     }
 
     pub fn retry(&mut self, view: &PlayerView<'_>, shown: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
@@ -208,16 +249,23 @@ impl<'a> Strategy<'a> {
         let frame = Frame { lines, overlay: *view.own, played: None };
         if let Some(last) = self.frames.last() {
             let before = self.particles.len();
+            let mut trace = (before > 0 && self.first_loss.is_none()).then(|| Loss {
+                request: self.frames.len() + 1, matched: 0, predicted: String::new(), observed: String::new(),
+            });
             let mut survivors: Vec<_> = self.particles.iter().filter_map(|p|
-                p.condition(last, &frame, rng, 48, &mut self.counts)).collect();
+                p.condition(last, &frame, rng, 48, &mut self.counts, trace.as_mut())).collect();
             if self.method == Method::Rescue && survivors.is_empty() {
                 for particle in &self.particles {
-                    if let Some(child) = particle.condition(last, &frame, rng, 336, &mut self.counts) {
+                    if let Some(child) = particle.condition(last, &frame, rng, 336, &mut self.counts, trace.as_mut()) {
                         survivors.push(child);
                         self.counts.rescued += 1;
                         break;
                     }
                 }
+            }
+            if survivors.is_empty() && let Some(mut loss) = trace {
+                if loss.predicted.is_empty() { loss.predicted = "no compatible action".into(); }
+                self.first_loss = Some(loss);
             }
             self.particles = survivors;
             self.counts.particles_survived += self.particles.len();
@@ -231,18 +279,23 @@ impl<'a> Strategy<'a> {
             let actions = shown.joint();
             if actions.len() < 2 { self.counts.forced += 1; }
             else { self.counts.strategic += 1; }
-            for _ in 0..4 {
+            for attempt in 0..4 {
                 if self.particles.len() >= 3 { break; }
-                let Some(team) = self.prior.draw(view, rng) else {
+                let anchor = self.anchor.as_ref().filter(|_| attempt == 0 && self.particles.is_empty());
+                if anchor.is_some() { self.counts.refresh_attempts += 1; }
+                let Some(team) = self.prior.draw(view, rng, anchor) else {
                     self.counts.prior_draw_failure += 1;
                     continue;
                 };
+                let candidate = (self.method == Method::Refresh).then(|| team.clone());
                 let Some(initial) = Particle::start(&self.own, team, &self.frames[0], rng) else {
                     self.counts.initial_failure += 1;
                     continue;
                 };
                 if let Some(p) = self.frames.windows(2).try_fold(initial, |p, f|
-                    p.condition(&f[0], &f[1], rng, 48, &mut self.counts)) {
+                    p.condition(&f[0], &f[1], rng, 48, &mut self.counts, None)) {
+                    if anchor.is_some() { self.counts.refreshed += 1; }
+                    self.anchor = candidate;
                     self.particles.push(p);
                 } else {
                     self.counts.replay_failure += 1;

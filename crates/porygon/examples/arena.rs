@@ -153,7 +153,10 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
                 return Err("replay drift".into());
             }
             Shard::new(manifest, seed, false, replay.outcome, replay.turns, tape).write_atomic(dir)?;
-            if let Some(s) = strategy { eprintln!("{:?}", s.counts); }
+            if let Some(s) = strategy {
+                if let Some(loss) = s.first_loss { loss.report(seed, me); }
+                eprintln!("{:?}", s.counts);
+            }
             eprintln!("{seed} {me:?} {:?} {} turns native_wall_us={} rival_us={}",
                 replay.outcome, replay.turns, elapsed.as_micros(), cpu / 1000);
             return Ok(replay.outcome);
@@ -230,7 +233,8 @@ const USAGE: &str = "arena fit MODEL DIR...
 arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
 POLICY is random, heuristic, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
-guided-rescue, or guided-{order,prior,rollout,opponent,fallback,combined} using frozen epoch 64.
+guided-rescue, guided-refresh, or guided-{order,prior,rollout,opponent,fallback,combined}
+using frozen epoch 64 for the six learned roles.
 OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR or v3:DIR.
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
@@ -277,6 +281,7 @@ fn main() -> Result<()> {
         name if name.starts_with("value:") => learned.as_ref().map(|(net, _)| Method::Learned(net)),
         "guided" => Some(Method::Guided),
         "guided-rescue" => Some(Method::Rescue),
+        "guided-refresh" => Some(Method::Refresh),
         "guided-order" => Some(Method::Epoch(Role::Order)),
         "guided-prior" => Some(Method::Epoch(Role::Prior)),
         "guided-rollout" => Some(Method::Epoch(Role::Rollout)),
