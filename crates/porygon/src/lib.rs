@@ -8,6 +8,7 @@ pub mod kb;
 pub mod policy;
 pub mod search;
 pub mod shard;
+pub mod student;
 pub mod teams;
 
 pub use contract::{CONTRACT_VERSION, MatchId, Manifest, Outcome};
