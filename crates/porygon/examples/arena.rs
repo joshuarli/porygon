@@ -1,6 +1,8 @@
 //! Offline paired arena. Foul Play receives only its own Showdown channel.
 #[path = "arena/belief.rs"]
 mod belief;
+#[path = "arena/strata.rs"]
+mod strata;
 #[path = "arena/tree.rs"]
 mod tree;
 #[path = "arena/value.rs"]
@@ -81,18 +83,9 @@ impl Peer {
     }
 }
 
-struct Simple;
-
-impl Agent for Simple {
-    fn name(&self) -> &str { "pikapro-simple-setup-tera" }
-
-    fn decide(&self, view: &PlayerView<'_>, legal: &pikapro::LegalActions,
-              rng: &mut pikapro::BattleRng) -> Option<pikapro::Choice> {
-        use pikapro_rl::{baselines::SimpleHeuristicsPolicy, policy::Policy};
-        Some(SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type()
-            .choose(view, legal, rng))
-    }
-}
+#[path = "arena/simple.rs"]
+mod simple;
+use simple::Simple;
 
 fn linear(text: &str) -> Result<porygon::policy::Policy> {
     let mut fields = text.split_whitespace();
@@ -233,7 +226,7 @@ const USAGE: &str = "arena fit MODEL DIR...
 arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
 POLICY is random, heuristic, student:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
-guided-rescue, guided-refresh, guided-reuse, guided-seeds, or guided-{order,prior,rollout,opponent,fallback,combined}
+guided-rescue, guided-refresh, guided-reuse, guided-seeds, guided-strata, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
 OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR or v3:DIR.
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
@@ -292,6 +285,7 @@ fn main() -> Result<()> {
         "guided-refresh" => Some(Method::Refresh),
         "guided-reuse" => Some(Method::Reuse),
         "guided-seeds" => Some(Method::Seeds),
+        "guided-strata" => Some(Method::Strata),
         "guided-order" => Some(Method::Epoch(Role::Order)),
         "guided-prior" => Some(Method::Epoch(Role::Prior)),
         "guided-rollout" => Some(Method::Epoch(Role::Rollout)),
@@ -321,7 +315,10 @@ fn main() -> Result<()> {
     let end = first.checked_add(n).ok_or("seed overflow")?;
     let dir = Path::new(out);
     let source = Teams::gen9ou_sets()?;
-    let strategy = method.map(|m| Prior::generate(&source).map(|pool| (pool, m))).transpose()?;
+    let strategy = method.map(|m| Prior::generate(&source).map(|mut pool| {
+        if m == Method::Strata { pool.group(); }
+        (pool, m)
+    })).transpose()?;
     let agent = Challenger { baseline, strategy, cap };
     let (mut peer, opponent) = match prior.as_str() {
         "simple" => (Rival::Native(Box::new(Simple)), Simple.name().to_owned()),
@@ -340,6 +337,8 @@ fn main() -> Result<()> {
     let mut code = porygon::contract::Fnv1a::new();
     code.write(include_bytes!("arena.rs"));
     code.write(include_bytes!("arena/belief.rs"));
+    code.write(include_bytes!("arena/strata.rs"));
+    code.write(include_bytes!("arena/simple.rs"));
     code.write(include_bytes!("arena/tree.rs"));
     code.write(include_bytes!("arena/value.rs"));
     let rival_id = format!("{opponent}-{cap}ns-{}", hex(&code.digest()));

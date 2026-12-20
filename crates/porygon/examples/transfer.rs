@@ -175,7 +175,73 @@ fn replicas(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[path = "arena/simple.rs"]
+mod simple;
+
+fn student_transfer(path: &Path) -> Result<(), String> {
+    use porygon::{agent::Agent, student::Student, policy::Policy, Runner, play_verified};
+    let student = Student::decode(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)?;
+    let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
+    if fields.next() != Some(FINAL) { return Err("wrong checkpoint".into()); }
+    let weights = fields.map(str::parse::<f64>).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    let control = Policy::new(weights.try_into().map_err(|_| "wrong epoch width")?);
+    if student.name() != "student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62"
+        || control.name() != FINAL { return Err("student qualification identity mismatch".into()); }
+    let sets = Teams::gen9ou_sets()?;
+    let uniform = Teams::gen9ou_uniform()?;
+    let roster = |t: &Team| {
+        let mut ids = t.sets.iter().map(|s| s.species).collect::<Vec<_>>();
+        ids.sort();
+        ids
+    };
+    let mut seen = HashSet::new();
+    for seed in 72000..76096 { seen.insert(roster(&sets.generate(seed)?)); }
+    let pair = |source: &Teams, seed| -> Result<_,String> {
+        Ok([source.generate(stream_seed(seed, Stream::Teams))?,
+            source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?])
+    };
+    for (start, count) in [(32768000,4235), (68812800,128), (98304000,128),
+                           (134348800,2100), (134381568,2087), (134414336,2116)] {
+        for seed in start..start+count {
+            for team in pair(&sets, seed)? { seen.insert(roster(&team)); }
+        }
+    }
+    let duel = porygon::Search::default();
+    let simple = simple::Simple;
+    let mut passed = true;
+    for (i, (label, source, opponent)) in [
+        ("sets/simple", &sets, &simple as &dyn Agent), ("sets/duel", &sets, &duel),
+        ("uniform/simple", &uniform, &simple), ("uniform/duel", &uniform, &duel),
+    ].into_iter().enumerate() {
+        let first = 170393600 + i as u64 * 32768;
+        let mut results = [Vec::new(), Vec::new()];
+        for seed in first..first+4096 {
+            let teams = pair(source, seed)?;
+            for team in &teams {
+                if !seen.insert(roster(team)) { return Err(format!("repeated roster at {seed}")); }
+            }
+            for (scores, agent) in results.iter_mut().zip([&student as &dyn Agent, &control]) {
+                let mut sum = 0.;
+                for seat in SideId::BOTH {
+                    let mut agents = [agent, opponent];
+                    if seat == SideId::P2 { agents.swap(0,1); }
+                    let game = play_verified(&Runner::new(agents), teams.clone(), seed)
+                        .map_err(|e| format!("{label} {seed} {seat:?} {e}"))?;
+                    sum += game.winner.map_or(0.25, |s| if s == seat { 0.5 } else { 0. });
+                }
+                scores.push(sum);
+            }
+        }
+        passed &= test(label, &results[0], &results[1], |_| true, 0.);
+    }
+    println!("distinct_rosters={} all_four_pass={passed}", seen.len());
+    if !passed { return Err("student transfer gate not met".into()); }
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
+    if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice()
+        && mode == "student" { return student_transfer(Path::new(model)); }
     let root = std::env::args_os().nth(1).ok_or("expected transfer directory")?;
     let dir = Path::new(&root);
     let replication = match std::env::args().nth(2).as_deref() {

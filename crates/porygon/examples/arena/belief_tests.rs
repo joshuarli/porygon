@@ -63,7 +63,7 @@ fn hidden_bench_does_not_change_choices_or_consumption() {
         let fallback = Method::Epoch(Role::Fallback);
         assert_eq!(opening(side, false, &empty, fallback), opening(side, true, &empty, fallback));
     }
-    for method in [Method::Guided, Method::Mixed, Method::Uct, Method::Rescue, Method::Refresh, Method::Reuse, Method::Seeds,
+    for method in [Method::Guided, Method::Mixed, Method::Uct, Method::Rescue, Method::Refresh, Method::Reuse, Method::Seeds, Method::Strata,
                    Method::Epoch(Role::Order), Method::Epoch(Role::Prior), Method::Epoch(Role::Rollout),
                    Method::Epoch(Role::Opponent), Method::Epoch(Role::Combined)] {
         for side in SideId::BOTH {
@@ -93,15 +93,15 @@ fn refresh_respects_support_and_loss_uses_player_events() {
     let own = OwnOverlay::from_request(&child.battle.request_data(SideId::P1));
     let view = PlayerView::new(SideId::P1, &child.public, &own);
     let mut rng = BattleRng::new(Seed::fast(33));
-    let mut anchor = prior.draw(&view, &mut rng, None).unwrap();
+    let mut anchor = prior.draw(&view, &mut rng, None, None).unwrap();
     let mut control = rng.clone();
-    prior.draw(&view, &mut rng, Some(&anchor)).unwrap();
+    prior.draw(&view, &mut rng, Some(&anchor), None).unwrap();
     assert_eq!(rng.next_u32(), control.next_u32());
     let original = anchor.sets[0].moves.clone();
     anchor.sets[0].moves.swap(0, 1);
-    let fixed = prior.draw(&view, &mut rng, Some(&anchor)).unwrap();
+    let fixed = prior.draw(&view, &mut rng, Some(&anchor), None).unwrap();
     assert_eq!(fixed.sets[0].moves, original);
-    assert!(Prior(HashMap::new()).draw(&view, &mut rng, Some(&anchor)).is_none());
+    assert!(Prior(HashMap::new()).draw(&view, &mut rng, Some(&anchor), None).is_none());
 }
 
 #[test]

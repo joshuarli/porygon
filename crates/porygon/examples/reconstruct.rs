@@ -28,18 +28,86 @@ fn reconstruct(view: &PlayerView<'_>, own: Team, candidate: Team, seed: Seed) ->
     Ok(battle)
 }
 
+#[path = "arena/strata.rs"]
+mod strata;
+use strata::canonical as normalize;
+
+#[derive(Default)]
+struct Calibration {
+    seen: usize,
+    support: usize,
+    inclusion: f64,
+    systematic: f64,
+    brier: f64,
+    ess: f64,
+}
+
+impl Calibration {
+    fn score(&mut self, truth: &pikapro::PokemonSet, prior: &[pikapro::PokemonSet]) {
+        self.seen += 1;
+        if prior.is_empty() { return; }
+        let n = prior.len() as f64;
+        let mass = prior.iter().filter(|s| *s == truth).count() as f64 / n;
+        self.support += usize::from(mass > 0.);
+        self.inclusion += 1. - (1. - mass).powi(3);
+        self.systematic += (3.*mass).min(1.);
+        let mut concentration = 0.;
+        let mut tera = 0.;
+        for s in prior {
+            concentration += prior.iter().filter(|t| *t == s).count() as f64 / (n*n);
+            tera += prior.iter().filter(|t| t.tera_type == s.tera_type).count() as f64 / (n*n);
+            if s.tera_type == truth.tera_type { tera -= 2./n; }
+        }
+        self.ess += 1./concentration;
+        self.brier += 1. + tera;
+    }
+}
+
 fn main() -> Result<(), String> {
+    use pikapro::BattleRng;
+    use porygon::contract::{Stream, stream_seed};
     let source = porygon::Teams::gen9ou_sets()?;
-    let own = source.generate(100)?;
-    let candidate = source.generate(101)?;
-    let mut observed = Battle::new(Format::gen9_ou(), [own.clone(), candidate.clone()], BattleOptions::new(Seed::fast(3)))
-        .map_err(|e| format!("{e:?}"))?;
-    let mut public = PublicTracker::for_format(observed.format());
-    for event in observed.drain_events() { public.apply(&event); }
-    let overlay = OwnOverlay::from_request(&observed.request_data(SideId::P1));
-    let view = PlayerView::new(SideId::P1, &public, &overlay);
-    reconstruct(&view, own, candidate, Seed::fast(4))?;
-    println!("Synthetic team-preview reconstruction matches the player observation.");
+    let mut prior = std::collections::HashMap::<_,Vec<_>>::new();
+    for seed in 72000..76096 {
+        for set in source.generate(seed)?.sets {
+            prior.entry(set.species).or_default().push(normalize(set));
+        }
+    }
+    for sets in prior.values_mut() { strata::group(sets); }
+    let mut rng = BattleRng::new(Seed::fast(82));
+    let mut stats = Calibration::default();
+    let mut accepted = 0;
+    let mut all_supported = 0;
+    for seed in 163_840_000..163_840_512 {
+        let own = source.generate(stream_seed(seed, Stream::Teams))?;
+        let truth = source.generate(stream_seed(seed ^ porygon::teams::OPPONENT_MASK, Stream::Teams))?;
+        let mut observed = Battle::new(Format::gen9_ou(), [own.clone(), truth.clone()],
+            BattleOptions::new(Seed::fast(stream_seed(seed, Stream::Battle)))).map_err(|e| format!("{e:?}"))?;
+        let mut public = PublicTracker::for_format(observed.format());
+        for event in observed.drain_events() { public.apply(&event); }
+        let overlay = OwnOverlay::from_request(&observed.request_data(SideId::P1));
+        let view = PlayerView::new(SideId::P1, &public, &overlay);
+        let candidate: Option<Vec<_>> = view.foe_side().mons.iter().map(|m| {
+            let pool = prior.get(&m.details_species)?;
+            let offset = rng.random((3 * pool.len()) as u32) as usize;
+            let mut set = pool[strata::index(pool.len(), offset, 0)].clone();
+            set.gender = Some(m.gender);
+            Some(set)
+        }).collect();
+        if let Some(sets) = candidate
+            && reconstruct(&view, own, Team::new(sets), Seed::fast(u64::from(rng.next_u32()))).is_ok() {
+            accepted += 1;
+        }
+        let before = stats.support;
+        for set in truth.sets {
+            let options = prior.get(&set.species).ok_or("missing species in preview prior")?;
+            stats.score(&normalize(set), options);
+        }
+        all_supported += usize::from(stats.support == before + 6);
+    }
+    let n = stats.seen as f64;
+    println!("previews=512 accepted={accepted} all_supported={all_supported} sets={} supported={} inclusion3={:.5} systematic3={:.5} tera_brier={:.5} effective_sets={:.5}",
+        stats.seen, stats.support, stats.inclusion/n, stats.systematic/n, stats.brier/n, stats.ess/n);
     Ok(())
 }
 

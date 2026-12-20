@@ -28,7 +28,12 @@ impl Prior {
         Ok(Self(sets))
     }
 
-    fn draw(&self, view: &PlayerView<'_>, rng: &mut BattleRng, anchor: Option<&Team>) -> Option<Team> {
+    pub fn group(&mut self) {
+        for sets in self.0.values_mut() { super::strata::group(sets); }
+    }
+
+    fn draw(&self, view: &PlayerView<'_>, rng: &mut BattleRng, anchor: Option<&Team>,
+            mut strata: Option<(&mut [usize; 6], usize)>) -> Option<Team> {
         let mut sets = Vec::new();
         for mon in &view.foe_side().mons {
             let candidates = self.0.get(&mon.details_species)?.iter().filter(|s| {
@@ -43,7 +48,13 @@ impl Prior {
                     && candidates.iter().any(|candidate|
                         candidate.ability == s.ability && candidate.item == s.item
                         && candidate.tera_type == s.tera_type && candidate.moves == s.moves)));
-            let mut set = retained.unwrap_or_else(|| *rng.sample(&candidates)).clone();
+            let mut set = if let Some((offsets, k)) = strata.as_mut() {
+                let offset = offsets.get_mut(sets.len())?;
+                if *k == 0 { *offset = rng.random((3 * candidates.len()) as u32) as usize; }
+                candidates[super::strata::index(candidates.len(), *offset, *k)].clone()
+            } else {
+                retained.unwrap_or_else(|| *rng.sample(&candidates)).clone()
+            };
             set.gender = Some(mon.gender);
             sets.push(set);
         }
@@ -258,7 +269,7 @@ impl<'a> Strategy<'a> {
     pub fn step(&mut self, view: &PlayerView<'_>, lines: Vec<String>, shown: &LegalActions,
                 rng: &mut BattleRng) -> Option<Choice> {
         let frame = Frame { lines, overlay: *view.own, played: None,
-            accepted_seed: matches!(self.method, Method::Reuse | Method::Seeds | Method::Opponent(_) | Method::Hybrid(_)).then(Default::default) };
+            accepted_seed: matches!(self.method, Method::Reuse | Method::Seeds | Method::Strata | Method::Opponent(_) | Method::Hybrid(_)).then(Default::default) };
         if let Some(last) = self.frames.last() {
             let before = self.particles.len();
             let mut trace = (before > 0 && self.first_loss.is_none()).then(|| Loss {
@@ -291,11 +302,13 @@ impl<'a> Strategy<'a> {
             let actions = shown.joint();
             if actions.len() < 2 { self.counts.forced += 1; }
             else { self.counts.strategic += 1; }
+            let mut offsets = [0; 6];
             for attempt in 0..4 {
                 if self.particles.len() >= 3 { break; }
                 let anchor = self.anchor.as_ref().filter(|_| attempt == 0 && self.particles.is_empty());
                 if anchor.is_some() { self.counts.refresh_attempts += 1; }
-                let Some(team) = self.prior.draw(view, rng, anchor) else {
+                let strata = (self.method == Method::Strata && attempt < 3).then_some((&mut offsets, attempt));
+                let Some(team) = self.prior.draw(view, rng, anchor, strata) else {
                     self.counts.prior_draw_failure += 1;
                     continue;
                 };
