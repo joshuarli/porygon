@@ -175,6 +175,8 @@ enum Policy {
     Visits,
     Values,
     Deep,
+    Race,
+    Broad,
 }
 
 impl Policy {
@@ -182,13 +184,15 @@ impl Policy {
         match self {
             Self::Visits | Self::Values => (5, 4000),
             Self::Deep => (2, 10000),
+            Self::Race => (7, 2000),
+            Self::Broad => (10, 2000),
         }
     }
 
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
             Self::Visits | Self::Deep => f64::from(node.visits) / f64::from(iterations.max(1)),
-            Self::Values => f64::from(node.average_score()),
+            Self::Values | Self::Race | Self::Broad => f64::from(node.average_score()),
         }
     }
 }
@@ -295,6 +299,11 @@ fn map(action: Action, legal: &LegalActions) -> Option<Choice> {
     })
 }
 
+fn finalists(scores: &mut Vec<(Action, f64)>) {
+    scores.sort_by(|a,b| b.1.total_cmp(&a.1));
+    scores.truncate(3);
+}
+
 impl Projection {
     fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
         if matches!(legal.request(), Request::Move) && !matches!(v.own.active[0]?.moves, OwnMoves::Moves(_)) {
@@ -304,13 +313,19 @@ impl Projection {
         let start = Instant::now();
         let mut samples = 0;
         let (count, iterations) = self.policy.budget();
-        for _ in 0..count {
+        for index in 0..count {
             if samples > 0 && start.elapsed() >= Duration::from_millis(60) { break; }
             let mut state = self.sample(v, legal, rng)?;
             let (mut ours, theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a, legal).is_some());
+            let final_round = self.policy == Policy::Race && index >= 4;
+            if final_round {
+                if index == 4 { finalists(&mut scores); }
+                ours.retain(|a| scores.iter().any(|(b, _)| a == b));
+            }
             if ours.is_empty() || theirs.is_empty() { return None; }
-            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, iterations);
+            let work = if final_round { 4000 } else { iterations };
+            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, work);
             samples += 1;
             for node in result.s1 {
                 let weight = self.policy.weight(&node, result.iteration_count);
@@ -353,7 +368,7 @@ impl Agent for Projection {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
-Set PORYGON_SEARCH to visits (default), values or deep.
+Set PORYGON_SEARCH to visits (default), values, deep, broad or race.
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
@@ -362,6 +377,8 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
             Ok("values") => Policy::Values,
             Ok("deep") => Policy::Deep,
+            Ok("race") => Policy::Race,
+            Ok("broad") => Policy::Broad,
             _ => return Err("invalid PORYGON_SEARCH (see --help)".into()),
         };
         arena::run(Some(Box::new(Projection::new(policy)?)))

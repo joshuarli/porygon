@@ -60,6 +60,15 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
 }
 
 #[test]
+fn elimination_preserves_scores_and_breaks_ties_in_menu_order() {
+    let mut scored = vec![(Action::Move(Slot::M0), 1.), (Action::Move(Slot::M1), 3.),
+        (Action::Move(Slot::M2), 2.), (Action::Switch(Index::P2), 1.)];
+    finalists(&mut scored);
+    assert_eq!(scored, vec![(Action::Move(Slot::M1), 3.), (Action::Move(Slot::M2), 2.),
+        (Action::Move(Slot::M0), 1.)]);
+}
+
+#[test]
 fn values_normalize_within_each_hypothesis() {
     use poke_engine::mcts::MctsSideResult;
     let option = |visits, total_score| MctsSideResult {
