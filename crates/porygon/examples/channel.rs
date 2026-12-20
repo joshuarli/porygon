@@ -75,10 +75,13 @@ fn replay_emits_only_requested_side_and_rejects_drift() {
 
 fn main() -> Result<()> {
     let dirs: Vec<_> = env::args_os().skip(1).collect();
-    if dirs.is_empty() || dirs.iter().any(|s| s == "--help") {
-        println!("channel ARENA_DIR...   Emit verified Foul Play v3 player logs and choices to stdout");
+    if dirs.iter().any(|s| s == "--help" || s == "-h") {
+        println!("channel ARENA_DIR...\nEmit verified Foul Play v3 player logs and choices to stdout.
+Provide one or more arena directories containing pairs.tsv and its shards.
+Example: channel external/0-0 >channel.txt");
         return Ok(());
     }
+    if dirs.is_empty() { return Err("expected at least one arena directory, see channel --help".into()); }
     let source = Teams::gen9ou_sets()?;
     let mut out = io::stdout().lock();
     for dir in dirs {
@@ -90,6 +93,7 @@ fn main() -> Result<()> {
         let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
         if !rival.starts_with("fp-v3-") || *hash != hex(&manifest(format!("{policy}/{rival}")).hash())
             || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3 pairs".into()); }
+        if lines.clone().next().is_none() { return Err("empty receipt".into()); }
         for line in lines {
             let mut fields = line.split('\t');
             let seed = fields.next().ok_or("missing seed")?.parse()?;

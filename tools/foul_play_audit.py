@@ -1,28 +1,33 @@
 """Replay verified v3 channels from stdin and emit reverse damage contradictions as JSON lines."""
 
 import argparse
+from importlib.metadata import version
 import json
 import logging
 from pathlib import Path
+import subprocess
 import sys
+from typing import TextIO, override
 from unittest.mock import patch
 
+from fp import __file__ as fp_file
 from fp.battle import inference, protocol
-from fp.battle.state import LastUsedMove
+from fp.battle.state import Battle, LastUsedMove
 from fp.config import FoulPlayConfig
-from foul_play_match import load_prior, preview, revival_target
+from foul_play_match import REVISION, load_prior, preview, revival_target
 from foul_play_v2 import normalize_events
 from foul_play_v3 import cure_by_identity, end_effect
 
 
 class Audit(logging.Handler):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.context = {}
         self.rejected = []
         self.original = inference._do_check
 
-    def emit(self, record):
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
         message = record.getMessage()
         if " is invalid based on reverse damage calc." in message:
             self.rejected.append(message)
@@ -36,7 +41,7 @@ class Audit(logging.Handler):
         self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
 
 
-def selected(battle, request, text):
+def selected(battle: Battle, request: dict, text: str) -> None:
     fields = text.split()
     if (target := revival_target(request)) is not None:
         if text != target:
@@ -55,7 +60,7 @@ def selected(battle, request, text):
     battle.user.last_selected_move = LastUsedMove(who, action, battle.turn)
 
 
-def replay(stream, pool, audit):
+def replay(stream: TextIO, pool: dict, audit: Audit) -> None:
     battle = None
     lines = []
     games = 0
@@ -93,10 +98,15 @@ def replay(stream, pool, audit):
     print(f"audited {games} games", file=sys.stderr)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prior", type=Path)
     args = parser.parse_args()
+    root = Path(fp_file).resolve().parent.parent
+    revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+    if revision != REVISION or version("poke-engine") != "0.0.48":
+        raise ValueError("unexpected Foul Play or poke-engine revision")
+    subprocess.run(["git", "-C", root, "diff", "--quiet", "HEAD", "--", "fp"], check=True)
     FoulPlayConfig.pokemon_format = "gen9ou"
     audit = Audit()
     inference.logger.setLevel(logging.DEBUG)
