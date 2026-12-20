@@ -6,31 +6,41 @@ All strength receipts through 60e5aae are invalid. See the
 [evaluation record](intelligence-loop.md), [platform checks](platforms.md)
 and [differential matrix](qualification.md).
 
-At 892239c the calibrated model cleared the frozen heuristic head-to-head
-on held-out synthetic rosters. Its advantage against search remains
-uncertain. Keep the checkpoint frozen for an independent comparison and
-measure CPU cost and each learned term separately.
+The [offline arena](arena.md) now runs full matches against Foul Play.
+Guided search is the reference experimental solver. It beat the heuristic
+and gained against duel. The fresh independent Foul Play comparison
+remains inconclusive (+8.89 points, paired 95% −3.12 to +20.89).
+The sparse network and the additional solver experience did not establish
+a learned gain. Keep the earlier calibration frozen as a separate policy.
+Its damage term alone reproduced most of its observed head-to-head gain.
 
 ## Next acceptance gates
 
-1. Preserve the observation-only seam. Expand adversarial tests to hidden
-   traps, disabled moves and opponent substitutions during interrupted turns.
-   Compare all candidate values and RNG consumption across both seats.
-2. Replace repeated-attack continuations with sampled joint actions that
-   support switches, failed moves and chance branches. Require a coverage
-   count for search versus heuristic fallback. Differential-check each
-   supported transition and retain the first minimized disagreement.
-3. Extend the isolated Foul Play opening benchmark through a full match.
-   Compare requests and public revelations with the Showdown player
-   channels, enforce decision limits, then run side-swapped fixed teams.
-4. Keep training and evaluation separate by unordered roster, seed domain
-   and opponent family. Freeze models before new tests. Require a positive
-   lower paired bound against the no-model policy at equal budget, then
-   repeat against an unused opponent. Track ambiguous event attribution
-   separately and validate multi-hit, delayed damage and Illusion cases.
-5. Run the target differential suite on both native musl hosts. Exercise
-   every targeted interaction, report missing triggers and retain failures.
-   Keep experimental blocks separate until qualification is complete.
+1. Diagnose search coverage first. At c5cb8e6 guided searched 11,715
+   of 26,426 post-preview decisions against Foul Play. Separate forced
+   single choices, incompatible sets, unobserved moves, particle loss,
+   chance rejection and hidden restrictions. Reproduce the first lost
+   hypothesis per cause. Check observations, branch scores and RNG under
+   hidden active and bench changes in both seats. Test failed switches,
+   substitutions, Illusion, delayed effects and interrupted actions.
+2. Freeze the independent player bridge. Resolve Throat Chop as a
+   failed-action reason, party lookup and Illusion warnings. Preserve
+   revival provenance. Add a second independent opponent. Compare fixed
+   work and matched CPU spending on unused rosters and team archetypes.
+   Keep historical checkpoints and the incomplete 21000000 run separate.
+3. Target disagreement positions with paired continuations and terminal
+   outcomes. Match training volume and order across ablations. Preserve
+   observed labels separately from rollout estimates. Require a positive
+   paired lower bound across independent opponents before promoting a
+   learned policy. Scale to 10M–100M only when a learning curve justifies it.
+4. Validate the [Metamon sample](intelligence-loop.md) against the pinned
+   tokenizer, action mapping, legal masks and revelation history. Audit
+   −1 labels before use. Keep research dependencies and data isolated,
+   with date, roster, opponent and archetype holdouts.
+5. Both musl platforms passed the named OU matrix. Measure actual
+   interaction triggers, retain the first divergence and qualify the
+   new strategic arena on each target. Random Battle has generator and
+   mechanics checks. Build a no-preview belief prior before agent trials.
 
 ## North star and constraints
 

@@ -4,7 +4,9 @@ Porygon is an experimental, headless decision engine for competitive
 Pokémon battles. Its native Gen 9 OU runner has completed a million
 experimental battles. The [evaluation record](docs/intelligence-loop.md)
 covers replay, observation-only decisions and a learned model tested on
-held-out synthetic teams. Competitive qualification remains open.
+held-out synthetic teams. The [offline arena](docs/arena.md) compares
+full-battle search with frozen policies and Foul Play. Competitive
+qualification remains open.
 
 **Fleet Tier 3; independent active development / heavy WIP.** Not on the strategic universe's critical path. Routine fleet maintenance remains eligible; independent project work follows its own roadmap and explicit authorization.
 

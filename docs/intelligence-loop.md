@@ -210,6 +210,41 @@ publishes Gen 9 OU evaluations. The [model repository](https://huggingface.co/ja
 lists Apache-2.0 and includes Kakuna. The [parsed replays](https://huggingface.co/datasets/jakegrigsby/metamon-parsed-replays/tree/f80c25b5fdc7ee9c288419a2e7af284704109b46)
 list CC BY-NC 4.0. Gen 9 team preview appears from v3. The Hub reports
 325 GB and 145 GB of repository storage respectively, including history.
-No weights or replays were imported. For offline comparison isolate Python,
-check individual artifact rights, preserve partial revelation and hold out
-later dates, teams and opponent identities.
+The isolated offline audit used the two repository revisions linked
+above. The [Minikazam configuration](https://github.com/UT-Austin-RPL/metamon/blob/0a00a759c9a4382a2877088d828302ec294a05a5/metamon/rl/pretrained.py#L639-L665)
+selects epoch 40, the PAC opponent-move observation space, the v1 default
+tokenizer and the default action space. The downloaded policy archive
+matched its Hub SHA-256. Only archive members were inspected. No model
+code was executed and native compatibility is unverified.
+
+| Hub path | Bytes | SHA-256 |
+|---|---:|---|
+| minikazam/ckpts/policy_weights/policy_epoch_40.pt | 19100777 | dda9cf7752d68343992987319a96db0a4c87f011ae6fedbb0521e46f0385cc88 |
+| replay_stats.tar.gz | 3529622 | 5eec16930ac04022795923f68258362ef8ec819f01a5813cc02d392a2c17e3f3 |
+| gen9ou.tar.gz, bytes 0–4194303 only | 4194304 | 6b38a258e2bf71133707120bc43a0b62af3638465c5a16dc82b6daddfd05ca04 |
+
+The statistics archive contains OU summaries for generations 1–4 only.
+The Gen 9 archive is 20,391,119,136 bytes. A bounded HTTP 206 sample
+contained 32 complete unrated November 2023 records with distinct battle
+IDs. The 1,159 state/action pairs include 181 forced-switch states,
+32 terminal states and 135 labels equal to −1. These are partial
+reconstructions. Keep them out of native training and evaluation.
+The dataset card specifies CC BY-NC 4.0. Preserve attribution and
+noncommercial isolation. No third-party artifacts ship in Git.
+
+To reproduce, set DATA to the parsed replay repository URL with
+`/resolve/f80c25b5fdc7ee9c288419a2e7af284704109b46` appended.
+Use a fresh offline research directory and bsdtar. Verify the prefix
+hash above. A full archive listing would fail at the partial final member.
+Only read the first 32 complete LZ4 frames.
+
+```sh
+curl -fsSL --range 0-4194303 --max-filesize 4194304 "$DATA/gen9ou.tar.gz" -o prefix
+tar -tzf prefix | rg '^gen9ou/[0-9]{4}/[0-9]{2}/[a-zA-Z0-9_.-]+\.json\.lz4$' | head -32 >members
+tar -xOf prefix --fast-read -T members >sample.lz4
+lz4 -t sample.lz4
+lz4 -dc sample.lz4 | jaq -s '[length, (map(.actions | length) | add)]'
+```
+
+The concatenated sample SHA-256 is
+`6020efcde8ffccf4e5272f7e8ba1cb664faa221d1e932f0abe12cf74f66cee66`.
