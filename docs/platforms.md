@@ -23,4 +23,6 @@ Execute both test binaries natively, run
 `porygon batch 80000 512 2 heuristic DIR`, then `porygon verify DIR`
 and compare `sha256sum DIR/*.pblock`. Verification checked all 512 and
 replayed four samples per platform. Repeat after decision or storage
-changes. Showdown differential coverage remains specific to macOS.
+changes. The [differential matrix](qualification.md) covers both native
+Linux architectures as well as macOS. These tests exercise the donor.
+The strategic arena, Python bridge and learning runs remain macOS-only.
