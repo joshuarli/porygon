@@ -2,7 +2,7 @@ use super::*;
 use pikapro::{Battle, BattleOptions, Format, SideId, data::Nature};
 use pikapro_view::{OwnOverlay, PublicTracker};
 
-fn decision(me: SideId, changed: bool) -> (Choice, Choice, u32) {
+fn decision(me: SideId, changed: bool) -> (Choice, Choice, Choice, u32) {
     let format = Format::gen9_ou();
     let mut team = pikapro::testing::sample_team(&format);
     let mut foe = team.clone();
@@ -32,7 +32,13 @@ fn decision(me: SideId, changed: bool) -> (Choice, Choice, u32) {
     let mut rng = BattleRng::new(Seed::fast(123));
     let choice = Search::default().attack(&view, &legal, &mut rng).expect("must exercise search");
     assert!(legal.is_legal(&choice));
-    (choice, Heuristic.decide(&view, &legal, &mut rng).unwrap(), rng.next_u32())
+    let mut fields = include_str!("../../tests/fixtures/epoch64.txt").split_whitespace();
+    let identity = fields.next().unwrap();
+    let learned = crate::policy::Policy::new(std::array::from_fn(|_| fields.next().unwrap().parse().unwrap()));
+    assert_eq!(learned.name(), identity);
+    let action = learned.decide(&view, &legal, &mut rng).unwrap();
+    assert!(legal.is_legal(&action));
+    (choice, Heuristic.decide(&view, &legal, &mut rng).unwrap(), action, rng.next_u32())
 }
 
 #[test]

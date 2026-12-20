@@ -46,3 +46,60 @@ These tests assume representative pseudorandom draws and independent
 match noise. They cover this generator and these opponent configurations
 only. Beating guided search, ladder transfer and equal spending are
 separate questions.
+
+## Reproduction
+
+Use the pinned offline environment and prior from [arena.md](arena.md).
+Run from the checkout root. Set PRIOR to the prior directory. The code
+and opponent identities are fixed in the transfer example. Use f47188a
+for the arena if its source changes later. The earlier 2169179 adapter
+stopped at seed 36044915 on a switch refused under a hidden trap.
+Discard its partial runs. The correction asks the native policy again
+only after revealing the refused action, as in Runner.
+
+```sh
+set -eu
+cargo build --release --offline --locked -p porygon --bins --examples
+export PATH="$PWD/target/release/examples:$PWD/target/release:$PATH"
+mkdir validation
+evolve > validation/models
+head -1 validation/models > validation/early
+tail -1 validation/models > validation/final
+cmp validation/final crates/porygon/tests/fixtures/epoch64.txt
+run_block() {
+    challenger=$1
+    if test "$1" != heuristic; then challenger="linear:validation/$1"; fi
+    out="validation/$2$1"
+    arena "$challenger" "$3" "$4" 250 "$5" "$6" "$out"
+    porygon verify "$out"
+}
+for name in heuristic early final; do
+    run_block "$name" simple simple 1 36044800 4096
+done
+for i in 0 1 2 3 4 5 6 7; do
+    set -- heuristic final
+    if test "$((i % 2))" = 1; then set -- final heuristic; fi
+    for name do
+        run_block "$name" "fp$i" "$PRIOR" 5 "$((39321600 + i * 128))" 128
+    done
+done
+transfer validation
+```
+
+The measured run parallelized the eight Foul Play blocks, alternating
+which policy went first. The opponent uses timed MCTS. Exact outcomes
+can vary on rerun. The transfer reader requires all 19 complete receipts,
+checks each seat against its checksummed shard, reconstructs roster
+splits and fails if any of the four gates misses. Retain the independent
+replay check above.
+
+For exploratory ablations run the following in the same shell.
+Each variant zeroes one coefficient group without refitting.
+
+```sh
+for group in moves tera switches all; do
+    evolve "$group" > "validation/$group"
+    run_block "$group" simple simple 1 36044800 4096
+    compare validation/simplefinal/pairs.tsv "validation/simple$group/pairs.tsv"
+done
+```

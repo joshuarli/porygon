@@ -46,7 +46,36 @@ fn fitness(candidate: &Policy, opponent: &dyn Agent, games: &[Match]) -> Result<
     Ok(points)
 }
 
+fn emit(weights: Weights) {
+    println!("{} {}", Policy::new(weights).name(), weights.map(|x| x.to_string()).join(" "));
+}
+
 fn main() -> Result<(), String> {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if !args.is_empty() {
+        let remove = match args.as_slice() {
+            [group] => match group.as_str() {
+                "moves" => 0..8,
+                "tera" => 8..13,
+                "switches" => 13..DIM,
+                "all" => 0..DIM,
+                _ => return Err("expected moves, tera, switches or all to ablate".into()),
+            },
+            _ => return Err("expected one ablation group".into()),
+        };
+        let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
+        let name = fields.next().ok_or("missing checkpoint name")?;
+        let mut weights: Weights = [0.; DIM];
+        for w in &mut weights {
+            *w = fields.next().ok_or("missing weight")?.parse().map_err(|_| "bad weight")?;
+        }
+        if fields.next().is_some() || Policy::new(weights).name() != name {
+            return Err("checkpoint drift".into());
+        }
+        weights[remove].fill(0.);
+        emit(weights);
+        return Ok(());
+    }
     let source = Teams::gen9ou_sets()?;
     let mut rng = BattleRng::new(Seed::fast(79193));
     let mut center: Weights = [0.; DIM];
@@ -78,7 +107,7 @@ fn main() -> Result<(), String> {
         ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
         center = std::array::from_fn(|i| ranked[..6].iter().map(|r| r.1[i]).sum::<f64>() / 6.);
         eprintln!("epoch {epoch} next {next} best {}/{}", ranked[0].0, PAIRS * 4);
-        println!("{} {}", Policy::new(center).name(), center.map(|x| x.to_string()).join(" "));
+        emit(center);
     }
     Ok(())
 }

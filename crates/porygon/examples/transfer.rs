@@ -1,0 +1,159 @@
+//! Fixed validation protocol in docs/transfer.md.
+use std::{collections::HashSet, path::Path};
+use pikapro::{Format, SideId, Team, data::Stat};
+use porygon::{Manifest, Outcome, Shard, Teams, contract::{match_id, stream_seed, Stream},
+    shard::hex, teams::OPPONENT_MASK};
+
+const EARLY: &str = "linear-60c6975aae258ec35c30b6f047d97a7e2d3ffbe19b3202bf32c1d7108ebfbd07";
+const FINAL: &str = "linear-6666cff397ff5235bd40c4061e02699ffdbfa4251f816364647ed81a61774fbc";
+const SIMPLE: &str = "pikapro-simple-setup-tera";
+const FP: &str = "fp-8f541f80-revive-first-5ms-9958e7bfce4fd3b4c567a09ff5947e4d1a7e006783c24c92b3754990c2ca970b";
+const ARENA: &str = "60301648637e7d5fe028ece9dec710808850b2f39e7569221d8746ab5787b339";
+
+fn read_block(dir: &Path, first: u64, size: usize, policy: &str, rival: &str)
+    -> Result<Vec<f64>, String> {
+    let text = std::fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| format!("{dir:?}: {e}"))?;
+    let mut lines = text.lines();
+    let fields: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
+    let ["experimental-pairs-1", id, name, opponent] = fields.as_slice() else {
+        return Err("bad header".into());
+    };
+    let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
+    if *name != policy || *id != hex(&manifest(format!("{policy}/{opponent}")).hash())
+        || lines.next() != Some("seed\tA_as_p1\tA_as_p2") {
+        return Err("wrong policy, source or columns".into());
+    }
+    if *opponent != format!("{rival}-250000000ns-{ARENA}") {
+        return Err("unexpected opponent, budget or adapter".into());
+    }
+    let roles = SideId::BOTH.map(|s| manifest(format!("{policy}/{opponent}/{s:?}")));
+    let mut scores = Vec::new();
+    for seed in first..first + size as u64 {
+        let mut line = lines.next().ok_or("missing pair")?.split('\t');
+        if line.next() != Some(&seed.to_string()) { return Err("wrong seed".into()); }
+        let mut points = 0.;
+        for (i, seat) in [Outcome::P1, Outcome::P2].into_iter().enumerate() {
+            let key = match_id(&roles[i], seed, false);
+            let tape = Shard::read(&dir.join(format!("{key}.shard")))?;
+            let winner = tape.outcome.as_str();
+            if tape.match_id != key || line.next() != Some(winner) {
+                return Err(format!("result mismatch {seed} {seat:?}"));
+            }
+            points += match tape.outcome {
+                Outcome::Draw => 0.25,
+                Outcome::P1 | Outcome::P2 => if tape.outcome == seat { 0.5 } else { 0. },
+                Outcome::Aborted => return Err("incomplete game".into()),
+            };
+        }
+        if line.next().is_some() { return Err("extra seat".into()); }
+        scores.push(points);
+    }
+    if lines.next().is_some() { return Err("extra pair".into()); }
+    Ok(scores)
+}
+
+fn audit() -> Result<Vec<bool>, String> {
+    let source = Teams::gen9ou_sets()?;
+    let roster = |t: &Team| {
+        let mut ids: Vec<_> = t.sets.iter().map(|s| s.species).collect();
+        ids.sort();
+        ids
+    };
+    let mut seen = HashSet::new();
+    for seed in 72000..76096 { seen.insert(roster(&source.generate(seed)?)); }
+    let mut fast = Vec::new();
+    let mut training = 0;
+    for (start, count) in [(32768000, 4235), (36044800, 4096), (39321600, 1024)] {
+        for seed in start..start+count {
+            let mut held_out = false;
+            for s in [seed, seed ^ OPPONENT_MASK] {
+                let team = source.generate(stream_seed(s, Stream::Teams))?;
+                if !seen.insert(roster(&team)) { return Err(format!("repeated roster at {seed}")); }
+                let dex = Format::gen9_ou().dex;
+                held_out |= team.sets.iter().filter(|m|
+                    dex.species(m.species).base_stats[Stat::Spe] >= 100).count() >= 3;
+            }
+            if start == 36044800 { fast.push(held_out); }
+            if start == 32768000 && !held_out { training += 1; }
+        }
+    }
+    if training != 3072 { return Err("training split drift".into()); }
+    println!("{} distinct rosters including prior and rejected training draws", seen.len());
+    Ok(fast)
+}
+
+fn lower(hist: &[usize; 9]) -> f64 {
+    let mut low = -1.;
+    let mut high = 1.;
+    for _ in 0..48 {
+        let d = (low + high) / 2.;
+        let mut sum = 0.;
+        for k in 1..100 {
+            let lambda = k as f64 / (100. * (1. + d));
+            let log_product = hist.iter().enumerate().map(|(i, &n)| {
+                let x = i as f64 / 4. - 1.;
+                n as f64 * (lambda * (x - d)).ln_1p()
+            }).sum::<f64>();
+            sum += log_product.exp();
+        }
+        if sum >= 99. * 80. { low = d; } else { high = d; }
+    }
+    low
+}
+
+fn test(label: &str, scores: &[f64], base: &[f64], include: impl Fn(usize) -> bool, minimum: f64)
+    -> bool {
+    let mut hist = [0; 9];
+    let (mut a, mut b) = (0., 0.);
+    for (i, (&x, &y)) in scores.iter().zip(base).enumerate() {
+        if include(i) {
+            hist[((x-y+1.) * 4.) as usize] += 1;
+            a += x;
+            b += y;
+        }
+    }
+    let n = hist.iter().sum::<usize>() as f64;
+    let bound = lower(&hist);
+    let delta = (a-b)/n;
+    let radius = (2. * 40f64.ln() / n).sqrt();
+    println!("{label} n={n} points={} vs {} delta={delta:.5} lower={bound:.5} Hoeffding=[{:.5},{:.5}] {hist:?}",
+        a*2., b*2., delta-radius, delta+radius);
+    bound > 0. && delta >= minimum
+}
+
+fn main() -> Result<(), String> {
+    let root = std::env::args_os().nth(1).ok_or("expected transfer directory")?;
+    let dir = Path::new(&root);
+    let fast = audit()?;
+    let simple = |name, id| read_block(&dir.join(name), 36044800, 4096, id, SIMPLE);
+    let candidate = simple("simplefinal", FINAL)?;
+    let baseline = simple("simpleheuristic", "heuristic-v2")?;
+    let early = simple("simpleearly", EARLY)?;
+    let mut passed = test("simple", &candidate, &baseline, |_| true, 0.03);
+    passed &= test("early", &candidate, &early, |_| true, 0.);
+    passed &= test("fast", &candidate, &baseline, |i| fast[i], 0.);
+    let mut challenger = Vec::new();
+    let mut control = Vec::new();
+    for i in 0..8 {
+        let first = 39321600 + i*128;
+        challenger.extend(read_block(&dir.join(format!("fp{i}final")), first, 128, FINAL, FP)?);
+        control.extend(read_block(&dir.join(format!("fp{i}heuristic")), first, 128, "heuristic-v2", FP)?);
+    }
+    passed &= test("fp", &challenger, &control, |_| true, 0.03);
+    if !passed { return Err("transfer criterion not met".into()); }
+    Ok(())
+}
+
+#[test]
+fn bounds_respect_null_direction_and_sample_size() {
+    let mut h = [0; 9];
+    h[4] = 1024;
+    assert!(lower(&h) < 0.);
+    h[4] = 0;
+    h[8] = 1;
+    assert!(lower(&h) < 0.);
+    h[8] = 1024;
+    assert!(lower(&h) > 0.95);
+    h[0] = 1024;
+    assert!(lower(&h) < 0.);
+}
