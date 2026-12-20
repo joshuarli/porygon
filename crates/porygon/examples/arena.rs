@@ -74,6 +74,32 @@ impl Peer {
     }
 }
 
+struct Simple;
+
+impl Agent for Simple {
+    fn name(&self) -> &str { "pikapro-simple-setup-tera" }
+
+    fn decide(&self, view: &PlayerView<'_>, legal: &pikapro::LegalActions,
+              rng: &mut pikapro::BattleRng) -> Option<pikapro::Choice> {
+        use pikapro_rl::{baselines::SimpleHeuristicsPolicy, policy::Policy};
+        Some(SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type()
+            .choose(view, legal, rng))
+    }
+}
+
+fn linear(text: &str) -> Result<porygon::policy::Policy> {
+    let mut fields = text.split_whitespace();
+    let name = fields.next().ok_or("missing policy identity")?;
+    let mut weights = [0.; porygon::policy::DIM];
+    for w in &mut weights {
+        *w = fields.next().ok_or("missing coefficient")?.parse::<f64>()?;
+        if !w.is_finite() || w.abs() > 16. { return Err("invalid coefficient".into()); }
+    }
+    let policy = porygon::policy::Policy::new(weights);
+    if fields.next().is_some() || policy.name() != name { return Err("policy mismatch".into()); }
+    Ok(policy)
+}
+
 enum Rival {
     FoulPlay(Peer),
     Native(Box<dyn Agent>),
@@ -167,8 +193,8 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
 const USAGE: &str = "arena fit MODEL DIR...
 arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
-POLICY is random, heuristic, search, knowledge:FILE, guided, mixed, uct or value:FILE.
-OPPONENT is heuristic, search or a Foul Play prior directory.
+POLICY is random, heuristic, linear:FILE, search, knowledge:FILE, guided, mixed, uct or value:FILE.
+OPPONENT is simple, heuristic, search or a Foul Play prior directory.
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
 Use a fresh OUT. Only a complete run publishes pairs.tsv.
@@ -217,6 +243,7 @@ fn main() -> Result<()> {
     };
     let baseline: Box<dyn Agent> = match policy.as_str() {
         _ if method.is_some() => Box::new(Heuristic),
+        name if name.starts_with("linear:") => Box::new(linear(&std::fs::read_to_string(&name[7..])?)?),
         "random" => Box::new(Random),
         "heuristic" => Box::new(Heuristic),
         "search" => Box::new(Search::default()),
@@ -233,6 +260,7 @@ fn main() -> Result<()> {
     let strategy = method.map(|m| Prior::generate(&source).map(|pool| (pool, m))).transpose()?;
     let agent = Challenger { baseline, strategy, cap };
     let (mut peer, opponent) = match prior.as_str() {
+        "simple" => (Rival::Native(Box::new(Simple)), Simple.name().to_owned()),
         "heuristic" => (Rival::Native(Box::new(Heuristic)), Heuristic.name().to_owned()),
         "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
         _ => {

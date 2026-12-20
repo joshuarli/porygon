@@ -92,6 +92,7 @@ dependencies = [
  "lz4_flex",
  "pikapro",
  "pikapro-protocol",
+ "pikapro-rl",
  "pikapro-teams",
  "pikapro-validate",
  "pikapro-view",
