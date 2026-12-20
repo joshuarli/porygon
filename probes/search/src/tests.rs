@@ -4,7 +4,7 @@ use pikapro_view::{OwnOverlay, PublicTracker};
 
 #[test]
 fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
-    let agent = Projection::new().unwrap();
+    let agent = Projection::new(Policy::Visits).unwrap();
     let teams = Teams::gen9ou_sets().unwrap();
     for side in SideId::BOTH {
         let observe = |change| {
@@ -57,6 +57,22 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
         };
         assert_eq!(observe(false), observe(true));
     }
+}
+
+#[test]
+fn values_normalize_within_each_hypothesis() {
+    use poke_engine::mcts::MctsSideResult;
+    let option = |visits, total_score| MctsSideResult {
+        move_choice: Action::Move(Slot::M0), visits, total_score,
+    };
+    let a = [option(90, 54.), option(40, 4.)];
+    let b = [option(10, 5.), option(60, 54.)];
+    let score = |policy: Policy, nodes: &[MctsSideResult]| {
+        nodes.iter().map(|n| policy.weight(n, 100)).sum::<f64>()
+    };
+    assert!(score(Policy::Visits, &a) > score(Policy::Visits, &b));
+    assert!(score(Policy::Values, &a) < score(Policy::Values, &b));
+    assert_eq!(Policy::Values.weight(&option(0, 0.), 100), 0.);
 }
 
 #[test]

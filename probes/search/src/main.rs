@@ -158,14 +158,50 @@ fn restrict_replies(foe: &mut Side, public: &PublicSide) {
     }
 }
 
+fn process_cpu() -> Option<Duration> {
+    let mut ts = std::mem::MaybeUninit::uninit();
+    // SAFETY: clock_gettime writes one timespec on success. Never read it on error.
+    let time = unsafe {
+        if libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, ts.as_mut_ptr()) != 0 {
+            return None;
+        }
+        ts.assume_init()
+    };
+    Some(Duration::new(time.tv_sec.try_into().ok()?, time.tv_nsec.try_into().ok()?))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Policy {
+    Visits,
+    Values,
+    Deep,
+}
+
+impl Policy {
+    fn budget(self) -> (usize, u32) {
+        match self {
+            Self::Visits | Self::Values => (5, 4000),
+            Self::Deep => (2, 10000),
+        }
+    }
+
+    fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
+        match self {
+            Self::Visits | Self::Deep => f64::from(node.visits) / f64::from(iterations.max(1)),
+            Self::Values => f64::from(node.average_score()),
+        }
+    }
+}
+
 struct Projection {
+    policy: Policy,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
     fallback: Exchange,
     name: String,
 }
 
 impl Projection {
-    fn new() -> Result<Self, String> {
+    fn new(policy: Policy) -> Result<Self, String> {
         let mut prior: HashMap<_, Vec<_>> = HashMap::new();
         let source = Teams::gen9ou_sets()?;
         for seed in 72000..76096 {
@@ -179,7 +215,7 @@ impl Projection {
         id.write(include_bytes!("../Cargo.lock"));
         id.write(include_bytes!("../Cargo.toml"));
         id.write(fallback.name().as_bytes());
-        Ok(Self { prior, fallback, name: format!("projection-{}", hex(&id.digest())) })
+        Ok(Self { policy, prior, fallback, name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
     fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<State> {
@@ -267,16 +303,17 @@ impl Projection {
         let mut scores: Vec<(Action, f64)> = Vec::new();
         let start = Instant::now();
         let mut samples = 0;
-        for _ in 0..5 {
+        let (count, iterations) = self.policy.budget();
+        for _ in 0..count {
             if samples > 0 && start.elapsed() >= Duration::from_millis(60) { break; }
             let mut state = self.sample(v, legal, rng)?;
             let (mut ours, theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a, legal).is_some());
             if ours.is_empty() || theirs.is_empty() { return None; }
-            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, 4000);
+            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, iterations);
             samples += 1;
             for node in result.s1 {
-                let weight = f64::from(node.visits)/f64::from(result.iteration_count.max(1));
+                let weight = self.policy.weight(&node, result.iteration_count);
                 if let Some(entry) = scores.iter_mut().find(|x| x.0 == node.move_choice) {
                     entry.1 += weight;
                 } else { scores.push((node.move_choice, weight)); }
@@ -288,9 +325,8 @@ impl Projection {
     }
 }
 
-impl Agent for Projection {
-    fn name(&self) -> &str { &self.name }
-    fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+impl Projection {
+    fn select(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
         if !matches!(legal.request(), Request::TeamPreview { .. }) && legal.slot(0).len() == 1 {
             return Some(Choice::single(legal.slot(0)[0]));
         }
@@ -303,12 +339,31 @@ impl Agent for Projection {
     }
 }
 
+impl Agent for Projection {
+    fn name(&self) -> &str { &self.name }
+    fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        let start = process_cpu()?;
+        let choice = self.select(v, legal, rng);
+        let cost = process_cpu()?.checked_sub(start)?;
+        eprintln!("projection_cpu_ns {}", cost.as_nanos());
+        choice
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args().nth(1).as_deref() == Some("--help") {
-        println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT");
+    if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
+        println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
+Set PORYGON_SEARCH to visits (default), values or deep.
+Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
     if std::env::args().skip(1).take(2).any(|s| s == "projection") {
-        arena::run(Some(Box::new(Projection::new()?)))
+        let policy = match std::env::var("PORYGON_SEARCH").as_deref() {
+            Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
+            Ok("values") => Policy::Values,
+            Ok("deep") => Policy::Deep,
+            _ => return Err("invalid PORYGON_SEARCH (see --help)".into()),
+        };
+        arena::run(Some(Box::new(Projection::new(policy)?)))
     } else { arena::main() }
 }
