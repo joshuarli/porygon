@@ -290,3 +290,47 @@ done
 The measured v2 schedule ran eight blocks concurrently. External Monte
 Carlo outcomes are stochastic. The reader validates identities and
 recomputes scores from the new receipts.
+
+## Fresh belief and adapter pilots
+
+Use the [student checkpoints](student.md) for the new Sets development
+incumbent and the original epoch 64 control. The lab snapshots model
+files for student, hybrid (guided-reuse fallback) and opponent (alternate
+root reply) experiments. Preserve fresh directories for each screen.
+
+At dc29976 run each v3 example twice, advancing the start by 32 for
+the second screen. At de6ba8a run four v4 screens concurrently with
+offsets 0, 16, 32 and 48. Use the isolated [arena setup](arena.md).
+
+```sh
+lab guided-reuse guided v3:prior 5 250 108134400 16 2 first-reuse
+lab guided-seeds guided v3:prior 5 250 108134464 16 2 first-seeds
+f=crates/porygon/tests/fixtures
+lab student:"$f/student32.txt" linear:"$f/epoch64.txt" v4:prior 5 250 180224000 8 2 first-v4
+```
+
+Each row pools 64 seat pairs. Intervals are descriptive means ± two
+standard errors of paired seat averages in percentage points. Every
+screen reached its cap without a sequential decision.
+
+| Challenger vs control | Points each out of 128 | Difference | Interval |
+|---|---:|---:|---:|
+| Reuse vs guided, v3 | 40 vs 31 | +7.03 | −0.96 to +15.02 |
+| Seeds vs guided, v3 | 26 vs 22 | +3.13 | −4.22 to +10.47 |
+| Student vs epoch 64, v4 | 31 vs 23 | +6.25 | −3.83 to +16.33 |
+
+Reuse searched 1886/3445 strategic choices vs 1294/3170, using
+534741 vs 728175 attempts and 404456 vs 288936 simulations. Retaining
+seeds alone reached 1866/3196 vs 1481/3240. Both used 48 attempts per
+transition proposal and six-request rollouts. Different schedules
+preclude attributing the score difference between rows to set retention.
+The 5 ms sample budget and 250 ms ceiling (native wall time and child
+CPU time) do not equalize actual compute.
+
+V4 applies the request's Tera permission to the sampled root results
+before upstream selection. It leaves the internal tree unchanged.
+All 256 live games replayed. The pilot logged ten inference warnings
+(including five damage guards) and three protocol warnings (two Delphox
+Choice item and one Whimsicott Substitute). The 33 historical damage
+contradictions remain open. Keep v3 frozen and compare on common
+schedules before attributing strength changes to the adapter.

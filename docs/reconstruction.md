@@ -1,6 +1,13 @@
 # Observation-conditioned reconstruction experiment
 
-At Pikapro `bd86e0728a719207e564e6a3e05baf08c35d5f27`, arbitrary mid-battle direct reconstruction is not available through its public API. `crates/pikapro/src/battle.rs` defines `Battle` with crate-private state, requests, pending choices, RNG and resolution queue; `Battle::state()` returns an immutable reference, and `Battle::fork()` clones an existing full battle. `Battle::new()` initializes from teams, rather than importing state. A `BattleState` copy alone omits pending choices, the mid-turn queue, RNG and other battle-owned fields. A public tracker also records only observable information: e.g. `pikapro-view/src/side.rs` notes that engine bookkeeping volatiles such as Choice lock are not represented. A general constructor would need a supported upstream import interface, explicit distributions for unobserved state, and checks covering pending effects and phases. Simply writing visible HP and conditions would not establish a valid continuation.
+Pikapro `bd86e0728a719207e564e6a3e05baf08c35d5f27` exposes no
+arbitrary mid-battle constructor. In `crates/pikapro/src/battle.rs`,
+`Battle::new()` takes teams and `Battle::fork()` clones a complete
+battle. The immutable state view omits pending choices, requests,
+the resolution queue and RNG. The public tracker also omits hidden
+effects such as Choice lock. A valid continuation needs a supported
+import interface, predictions for hidden effects and phase checks.
+Never fork the authoritative battle for search.
 
 The reconstruction example checks Gen 9 OU team preview. Each proposal
 uses the player's registration, independently sampled sets conditioned

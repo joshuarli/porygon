@@ -6,56 +6,49 @@ All strength receipts through 60e5aae are invalid. See the
 [evaluation record](intelligence-loop.md), [platform checks](platforms.md)
 and [differential matrix](qualification.md).
 
-The [offline arena](arena.md) now runs full matches against Foul Play.
-Guided search is the reference experimental solver. It beat the heuristic
-and gained against duel. The fresh independent Foul Play comparison
-remains inconclusive (+8.89 points, paired 95% −3.12 to +20.89).
-The sparse network and the additional solver experience did not establish
-a learned gain. Keep the earlier calibration frozen as a separate policy.
-Its damage term alone reproduced most of its observed head-to-head gain.
-
-The [frozen epoch 64 policy](transfer.md) passed its preregistered
-transfer tests against the Pikapro poke-env port and offline Foul Play.
-Use it as the learned reference for this generator. Keep guided search as
-the solver reference. The policy has yet to improve the solver.
-
 ## Grandmaster campaign status
 
-**Bronze remains open.** The [development lab](laboratory.md) screened
-five separate search roles and one combination, three training replicas,
-one warm-start league and three particle recovery experiments. Epoch 64
-and guided remain the learned and solver references. Independent gains
-replicated on Simple only. The revised Foul Play comparison is still
-experimental. No matched-spending result or 35% milestone is established.
-No autonomous background runs are required to resume.
+**Bronze and the 35% Foul Play milestone remain open.** The
+[student](student.md) replaced epoch 64 only in the Sets development
+league. The two fixed cross-generator tests failed. Keep
+[epoch 64](transfer.md) as the external learned control and guided as
+the solver control. The [offline arena](arena.md) supports full matches.
+The v4 root correction is experimental. No matched-spending result
+or independent student promotion is established.
+
+Resume from a clean checkout. No jobs are running. These frozen
+[lab](laboratory.md) checkpoints need no teacher installation. Run
+the two historical checks separately. Both should print four rows
+and exit nonzero on the transfer gate.
+
+```sh
+cargo build --release --offline --locked -p porygon --bins --examples
+target/release/examples/transfer student crates/porygon/tests/fixtures/student32.txt
+target/release/examples/transfer mixed crates/porygon/tests/fixtures/mixed32.txt
+```
 
 ## Next acceptance gates in priority order
 
-1. Replicate guided-reuse on fresh schedules. It reached 59.7% strategic
-   coverage vs 47.2% against v3 and scored 27.34% vs 22.27%. The interval
-   includes zero. First isolate seed reuse without set retention. Compare
-   against guided and refresh under fixed proposal and rollout budgets.
-   Evaluate posterior calibration separately using synthetic ground truth
-   outside the agent. Do not count correlated hits as independent evidence.
-2. The [channel audit](laboratory.md) reproduced all 33 v3 damage
-   contradictions. Start with 68812810 P1 request 27. Compare conditional
-   Avalanche power against Showdown and the pinned reverse calculator.
-   Check multi-hit aggregation and move order separately. Version any
-   correction and replay all 512 reference games before fresh tournaments.
-   Add Showdown request fixtures for failed switches, Illusion, revival
-   and recharge. Compare fixed work, matched actual CPU and deadlines.
-3. Use the three-opponent development round before independent validation.
-   Preserve opponent-specific scores. Find disagreements between the
-   solver and epoch 64 and evaluate counterfactual continuations on
-   reconstructed states. Compare targeted and passive training at the same
-   battle count. Reserve new team domains and a second structural holdout,
-   then require positive simultaneous gains against both independent
-   opponents. Do not promote any candidate from the completed screens
-   or scale to 10M–100M on these results alone.
-4. Validate the [Metamon sample](intelligence-loop.md) against the pinned
-   tokenizer, action mapping, legal masks and revelation history. Audit
-   −1 labels before use. Keep research dependencies and data isolated,
-   with date, roster, opponent and archetype holdouts.
+1. Separate teacher initialization from model capacity. Train a synthetic
+   control with the same nonlinear architecture and outcome budget.
+   Compare passive examples with paired counterfactual continuations on
+   student vs guided disagreements. Run the three-opponent development
+   round before spending new independent or structural holdouts. Retire
+   both completed transfer schedules from selection.
+2. Extend the [preview benchmark](reconstruction.md) to conditional
+   continuations after the first observed turn. Measure true-set survival,
+   predictive loss and search availability separately. Test guided-seeds
+   against guided-reuse on common draws with matched spending. The fresh
+   v3 pilots improved coverage but left score differences unresolved.
+3. Qualify v4 against Showdown requests for hidden trapping, locked moves,
+   revival, Illusion and recharge. Trace Choice item and Substitute warnings
+   and check internal switch and Tera availability. Start the 33 reverse
+   damage discrepancies with 68812810 P1 request 27 and the 12 Avalanche
+   cases. Replay all 512 reference games before new independent gates.
+   Compare fixed work, matched CPU and deadlines separately.
+4. Reconstruct masks and revelation history for the [Metamon sample](metamon.md).
+   Resolve nonterminal −1 labels and verify rights and tokenizer mapping
+   before training or loading pretrained weights.
 5. Both musl platforms passed the named OU matrix. Measure actual
    interaction triggers, retain the first divergence and qualify the
    new strategic arena on each target. Random Battle has generator and

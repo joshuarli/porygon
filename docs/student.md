@@ -149,3 +149,51 @@ These are native runner results under the independent team-draw
 assumption. The duel opponent is internal. The Sets result establishes
 improvement in that population. Neither cross-generator generalization
 nor superiority against multiple independent competitive agents follows.
+
+## Search target ablation
+
+At e1d5a6d use the isolated Foul Play environment from the arena guide,
+with `PYTHONHASHSEED=1`. Use just the guided-rescue arm of each of the
+four v3 screens starting at 68812800. Each replay advances with the
+historical action. The offline teacher runs a fresh stochastic search
+at 1 ms per sample. Its visit distribution and conditional mean backed-up
+scores describe this new search. The original trees were never logged.
+
+```sh
+for i in 0 1 2 3; do
+    channel "v3fixed$i"/?-0 >"player$i"
+    python3 tools/foul_play_teacher.py prior 1 10000 <"player$i" >"soft$i.jsonl"
+done
+cat soft?.jsonl | jaq -r '[.seed,.seat,.request,.actual, (.policy|map(.action+"="+(.probability|tostring))|join(";"))]|@tsv' >visits.tsv
+channel train visits visits.tsv v3fixed?/?-0 >visits.model
+channel train matched visits.tsv v3fixed?/?-0 >matched.model
+lab student:visits.model student:matched.model simple 1 250 124518400 128 8 visits-screen
+```
+
+The original TSV had SHA-256
+`367fd477eae8795f990963e5db9547b9036d86a29861b18000875cf6ae506e7f`.
+Across 256 games the teacher returned 6293 requests and 53078 action
+rows. Exclude requests with unoffered Tera mass from both learners,
+reject other mask mismatches and check request order, seat and action.
+Both used 5912 strategic decisions. Two further screens used probabilities
+raised to the fourth power then normalized, and a one-hot label on the
+maximum mean value, respectively. Preserve zero entries in each mask.
+
+| Target | Start | Pairs at rejection | Simple score | Matched historical actions |
+|---|---:|---:|---:|---:|
+| Visits | 124518400 | 640 | 49.38% | 54.45% |
+| Sharpened | 127795200 | 768 | 50.26% | 54.62% |
+| Maximum value | 131072000 | 1024 | 47.17% | 51.56% |
+
+Each screen used its own sequential boundary. There is no correction
+across experiments. These negative results apply to short relabeling
+searches. The hard imitation model alone also scored just 19 vs 22
+points out of 128 against v3 relative to epoch 64 (117964800 and
+117964832, two blocks of 16 pairs each).
+
+The 29 Tera mismatches included locked Outrage (68812822 P2 request 4)
+and Struggle (68812862 P2 request 4). Repeat the teacher command with
+`--v4` at de6ba8a to filter before aggregation. On the same requests
+zero Tera mismatches remained and 5915 strategic decisions qualified.
+This check establishes root mask compatibility only. The frozen student
+used historical v3 decisions throughout.
