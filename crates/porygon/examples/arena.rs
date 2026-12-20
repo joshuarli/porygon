@@ -35,9 +35,12 @@ impl Drop for Peer {
 
 impl Peer {
     fn start(prior: &str, ms: u32) -> Result<(Self, String)> {
-        let (script, greeting_prefix, prior) = match prior.strip_prefix("v2:") {
-            Some(path) => ("tools/foul_play_v2.py", "porygon-fp-2 ", path),
-            None => ("tools/foul_play_match.py", "porygon-fp-1 ", prior),
+        let (script, greeting_prefix, prior) = if let Some(path) = prior.strip_prefix("v3:") {
+            ("tools/foul_play_v3.py", "porygon-fp-2 ", path)
+        } else if let Some(path) = prior.strip_prefix("v2:") {
+            ("tools/foul_play_v2.py", "porygon-fp-2 ", path)
+        } else {
+            ("tools/foul_play_match.py", "porygon-fp-1 ", prior)
         };
         let mut child = Command::new("python3").args([script, prior, &ms.to_string()])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
@@ -228,7 +231,7 @@ arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
 POLICY is random, heuristic, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, or guided-{order,prior,rollout,opponent,fallback,combined} using frozen epoch 64.
-OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), or v2:DIR.
+OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR or v3:DIR.
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
 Use a fresh OUT. Only a complete run publishes pairs.tsv.
@@ -310,7 +313,11 @@ fn main() -> Result<()> {
         "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
         _ => {
             let (process, fingerprint) = Peer::start(prior, ms)?;
-            let version = if prior.starts_with("v2:") { "fp-v2" } else { "fp" };
+            let version = if prior.starts_with("v3:") {
+                let mut source = porygon::contract::Fnv1a::new();
+                source.write(&std::fs::read("tools/foul_play_v3.py")?);
+                format!("fp-v3-{}", hex(&source.digest()))
+            } else if prior.starts_with("v2:") { "fp-v2".into() } else { "fp".into() };
             (Rival::FoulPlay(process), format!("{version}-8f541f80-revive-first-{ms}ms-{fingerprint}"))
         }
     };
