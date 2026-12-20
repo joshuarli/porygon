@@ -19,27 +19,38 @@ transfer tests against the Pikapro poke-env port and offline Foul Play.
 Use it as the learned reference for this generator. Keep guided search as
 the solver reference. The policy has yet to improve the solver.
 
-## Next acceptance gates
+## Grandmaster campaign status
 
-1. Diagnose search coverage first. At c5cb8e6 guided searched 11,715
-   of 26,426 post-preview decisions against Foul Play. Separate forced
-   single choices, incompatible sets, unobserved moves, particle loss,
-   chance rejection and hidden restrictions. Reproduce the first lost
-   hypothesis per cause. Check observations, branch scores and RNG under
-   hidden active and bench changes in both seats. Test failed switches,
-   substitutions, Illusion, delayed effects and interrupted actions.
-2. Freeze the independent player bridge. Resolve Throat Chop as a
-   failed-action reason, party lookup and Illusion warnings. Preserve
-   revival provenance. Retain the poke-env control. Compare fixed
-   work and matched CPU spending on unused rosters and team archetypes.
-   Keep historical checkpoints and the incomplete 21000000 run separate.
-3. Replicate the terminal-outcome learning curve across independent
-   training seeds. Test the frozen policy as the guided fallback with
-   rollout policy held fixed. Compare against unmodified guided on
-   fresh paired teams against both independent opponents. Hold out a
-   second structural archetype and separate the effect of switching.
-   Require positive simultaneous lower bounds before promotion or
-   scaling to 10M–100M battles.
+**Bronze remains open.** The [development lab](laboratory.md) screened
+five separate search roles and one combination, three training replicas,
+one warm-start league and an exact particle recovery experiment. Epoch 64
+and guided remain the learned and solver references. Independent gains
+replicated on Simple only. The revised Foul Play comparison is still
+experimental. No matched-spending result or 35% milestone is established.
+No autonomous background runs are required to resume.
+
+## Next acceptance gates in priority order
+
+1. Diagnose the first loss of every surviving particle using the recorded
+   observation, rejected proposal and first differing public event or own
+   request field. Compare unknown-action, damage-roll and set mismatch
+   rates. Keep hidden truth in a separate evaluator. Extra rejection draws
+   recovered some coverage but did not earn promotion. Next compare
+   proposals conditioned on public action order and damage at fixed work.
+2. Qualify v3 on a new schedule. First reproduce the 33 empty reverse
+   damage intersections on the development blocks at 68812800, 68812832,
+   68812864 and 68812896. Capture the move, ordering, public HP precision,
+   spread and damage bounds at the first contradiction. Add Showdown
+   request fixtures for failed switches, Illusion, revival and recharge.
+   Compare fixed work, matched actual CPU and matched deadlines.
+3. Use the three-opponent development round before independent validation.
+   Preserve opponent-specific scores. Find disagreements between the
+   solver and epoch 64 and evaluate counterfactual continuations on
+   reconstructed states. Compare targeted and passive training at the same
+   battle count. Reserve new team domains and a second structural holdout,
+   then require positive simultaneous gains against both independent
+   opponents. Do not promote any candidate from the completed screens
+   or scale to 10M–100M on these results alone.
 4. Validate the [Metamon sample](intelligence-loop.md) against the pinned
    tokenizer, action mapping, legal masks and revelation history. Audit
    −1 labels before use. Keep research dependencies and data isolated,

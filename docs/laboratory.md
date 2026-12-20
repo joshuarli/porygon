@@ -43,6 +43,46 @@ over many screens. Never promote on a development result. Reserve fresh
 teams and control multiplicity for qualification. Parallel exploratory
 blocks are separate screens. Do not combine selected early stops.
 
+## Development population
+
+A round runs three screens against SimpleHeuristics, reduced duel and
+the historical heuristic. Start on a multiple of 32768. The lab assigns
+successive domains separated by 32768 and at most 16384 pairs per domain.
+A candidate must cross the positive boundary against every opponent.
+The local incumbent survives a rejection or inconclusive comparison.
+The write-once development record identifies the winner and the manifest
+for each matchup. Linear inputs are snapshotted. Preserve the binaries,
+config files and policy snapshots together. Named policies are compiled
+into the frozen build. A round never promotes an external champion.
+
+```sh
+lab round heuristic random 72089600 32 4 positive
+lab round random heuristic 78643200 32 4 negative
+lab round linear:crates/porygon/tests/fixtures/epoch64.txt heuristic 75366400 128 12 reference
+lab round linear:replicas/r3.final linear:crates/porygon/tests/fixtures/epoch64.txt 81920000 128 12 challenger
+```
+
+Both controls selected heuristic. Epoch 64 advanced over heuristic at
+256, 128 and 256 pairs respectively. Replica 3 had the highest Simple
+score in the replication experiment. Against epoch 64 on unused schedules,
+its gains were +1.53, +0.65 and +0.13 points at 1536 pairs per opponent.
+All three screens were inconclusive. Retain epoch 64.
+
+The first synthetic league experiment resumed learning from epoch 64.
+It rotated heuristic, the frozen historical policy and the previous
+generation, keeping the replica 1 training teams and perturbations.
+At 1024 pairs each against Simple, duel and heuristic the resulting
+changes versus epoch 64 were −0.59, −0.10 and +0.88 points. All three
+screens were inconclusive. Another 147,456 battles with this mixture
+did not establish a competitive gain. Initialization and opponent
+mixture changed together, so this does not isolate either effect.
+
+```sh
+evolve league 1 league1 > league1.models
+tail -1 league1.models > league1.final
+lab round linear:league1.final linear:crates/porygon/tests/fixtures/epoch64.txt 85196800 128 8 league1-round
+```
+
 ### Search controls
 
 All guided variants use the same Pikapro mechanics. Simulated native
@@ -95,6 +135,18 @@ used two blocks of 32 pairs per policy, 5 ms per sample and a 250 ms
 ceiling. Guided scored 26/128, prior 30, fallback 31 and combined 32.
 These samples do not support promotion. The clock ceiling is common,
 actual spending differs and the upstream timed search can vary.
+
+A v3 screen at 5f2e38d stopped at 68812843. The engine returned No Move
+on a forced Recharge request. The 8f831bd wrapper accepts that sentinel
+only when Recharge is the sole move and switching is blocked. The full
+schedule restarted under the new identity. Run four separate lab screens
+as in the external example, with distinct output directories and starts
+68812800, 68812832, 68812864 and 68812896. Every block reached its cap.
+Rescue scored 61/256 versus guided 63/256. All 512 games replayed.
+There were 33 reverse damage inference failures (66 warning lines) and
+no protocol warning lines. The upstream handler retains its candidate
+set when the damage filter would discard every option. This discrepancy
+remains open. Treat v3 as an experimental benchmark.
 
 ## Independent training replicas
 
