@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use pikapro::{Battle, BattleEvent, BattleOptions, Choice, Format, Request, Seed, SideId, SlotAction,
@@ -19,16 +20,26 @@ use crate::teams::Teams;
 pub struct Model {
     pub(crate) identity: String,
     weights: [f64; WIDTH],
+    residuals: BTreeMap<MoveId, f64>,
 }
 
 fn schema() -> String {
-    hex(&Manifest::gen9ou("experimental", "action-value-v1").hash())
+    hex(&Manifest::gen9ou("experimental", "action-value-v2").hash())
 }
 
 impl Model {
     pub(crate) fn value(&self, features: &Features) -> f64 {
         let logit: f64 = self.weights.iter().zip(features.0).map(|(w, x)| w * x).sum();
         1.0 / (1.0 + (-logit).exp())
+    }
+
+    pub(crate) fn adjustment(&self, features: &Features, id: MoveId) -> f64 {
+        let mut position = *features;
+        position.0[5..].fill(0.0);
+        let advantage = self.value(features) - self.value(&position);
+        let correction = self.residuals.get(&id).copied().unwrap_or(0.0)
+            .clamp(-features.0[5], (features.0[2] - features.0[5]).max(0.0));
+        50.0 * advantage + 100.0 * correction
     }
 
     fn update(&mut self, features: Features, outcome: f64) {
@@ -40,7 +51,7 @@ impl Model {
 
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
         let mut fields = std::str::from_utf8(bytes).map_err(|e| e.to_string())?.split_whitespace();
-        if fields.next() != Some("porygon-value-1") || fields.next() != Some(schema().as_str()) {
+        if fields.next() != Some("porygon-value-2") || fields.next() != Some(schema().as_str()) {
             return Err("incompatible value model or engine".into());
         }
         crate::shard::parse_hex32(fields.next().ok_or("missing training fingerprint")?)?;
@@ -51,12 +62,17 @@ impl Model {
                 return Err("non-finite weight".into());
             }
         }
-        if fields.next().is_some() {
-            return Err("trailing model data".into());
+        for pair in fields {
+            let (id, value) = pair.split_once('=').ok_or("missing residual")?;
+            let id = MoveId(id.parse().map_err(|_| "invalid move id")?);
+            let value: f64 = value.parse().map_err(|_| "invalid residual")?;
+            if !(-1.0..=1.0).contains(&value) || model.residuals.insert(id, value).is_some() {
+                return Err("duplicate or invalid residual".into());
+            }
         }
         let mut hash = Fnv1a::new();
         hash.write(bytes);
-        model.identity = format!("knowledge-v2-{}", hex(&hash.digest()));
+        model.identity = format!("knowledge-v3-{}", hex(&hash.digest()));
         Ok(model)
     }
 }
@@ -77,6 +93,8 @@ pub struct Evidence {
 #[derive(Default)]
 struct Attribution {
     pending: [Option<(u8, MoveId)>; 2],
+    selected: [Option<usize>; 2],
+    executing: Option<usize>,
     target: Option<(SideId, u8)>,
     lethal: [Option<u8>; 2],
 }
@@ -86,8 +104,10 @@ impl Attribution {
         match *event {
             BattleEvent::Move { user, move_id, target, from } => {
                 totals.executed += 1;
+                self.executing = None;
                 if from.is_none() && self.pending[user.pos.side.index()].take() == Some((user.id, move_id)) {
                     totals.matched += 1;
+                    self.executing = self.selected[user.pos.side.index()].take();
                 }
                 self.target = target.filter(|t| t.pos.side != user.pos.side).map(|t| (t.pos.side, t.id));
             }
@@ -130,9 +150,10 @@ pub fn train(dir: &Path, team_mode: &str, examples: &mut impl std::io::Write) ->
     };
     let mut model = Model::default();
     let mut evidence = Evidence::default();
+    let mut calibration = BTreeMap::<MoveId, (f64, u64)>::new();
     let mut corpus = Fnv1a::new();
     let mut manifest = None;
-    examples.write_all(format!("porygon-examples-1 {}\n", schema()).as_bytes()).map_err(|e| e.to_string())?;
+    examples.write_all(format!("porygon-examples-2 {}\n", schema()).as_bytes()).map_err(|e| e.to_string())?;
     crate::archive::visit(dir, |record, _| {
         if !record.matches_source(team_mode) {
             return Err(format!("unknown or incompatible training provenance at {}", record.match_id));
@@ -149,12 +170,19 @@ pub fn train(dir: &Path, team_mode: &str, examples: &mut impl std::io::Write) ->
                 Outcome::Aborted => return Err("aborted training record".into()),
             };
             model.update(example.features, score);
+            if let Some(actual) = example.direct {
+                let (error, count) = calibration.entry(example.id).or_default();
+                *error += actual - example.features.0[5];
+                *count += 1;
+            }
             evidence.examples += 1;
             examples.write_all(&record.match_id.0)
                 .and_then(|_| examples.write_all(&example.request.to_le_bytes()))
                 .and_then(|_| examples.write_all(&[example.side.index() as u8, example.slot, (2.0 * score) as u8]))
                 .and_then(|_| examples.write_all(&example.features.0.map(|v| (v * 255.0).round() as u8)))
                 .and_then(|_| examples.write_all(&example.counterfactuals))
+                .and_then(|_| examples.write_all(&example.id.0.to_le_bytes()))
+                .and_then(|_| examples.write_all(&[example.direct.map_or(255, |v| (v * 254.0).round() as u8)]))
                 .map_err(|e| e.to_string())?;
         }
         Ok(())
@@ -163,13 +191,19 @@ pub fn train(dir: &Path, team_mode: &str, examples: &mut impl std::io::Write) ->
         return Err("no training examples".into());
     }
     let weights = model.weights.map(|w| w.to_string()).join(" ");
-    Ok((format!("porygon-value-1 {} {} {weights}\n", schema(), hex(&corpus.digest())), evidence))
+    let residuals = calibration.into_iter().map(|(id, (error, count))| {
+        format!("{}={}", id.0, error / (count as f64 + 32.0))
+    }).collect::<Vec<_>>().join(" ");
+    Ok((format!("porygon-value-2 {} {} {weights} {residuals}\n", schema(), hex(&corpus.digest())), evidence))
 }
 
 struct Example {
     request: u32,
     side: SideId,
     slot: u8,
+    id: MoveId,
+    target_row: u8,
+    direct: Option<f64>,
     features: Features,
     counterfactuals: [u8; 4],
 }
@@ -186,12 +220,38 @@ fn replay(source: &Teams, record: &Shard, totals: &mut Evidence) -> Result<Vec<E
     let mut battle = Battle::new(format.clone(), teams, options).map_err(|e| e.to_string())?;
     let mut tracker = PublicTracker::for_format(&format);
     let mut events = Attribution::default();
-    let mut examples = Vec::new();
+    let mut examples: Vec<Example> = Vec::new();
     let mut decisions = record.decisions.iter();
     for request in 1..=crate::engine::MAX_REQUESTS + 1 {
         for event in battle.drain_events() {
             events.observe(&event, totals);
+            let mut credit = None;
+            if let Some(i) = events.executing {
+                let example = &mut examples[i];
+                match event {
+                    BattleEvent::Move { target: Some(target), .. }
+                        if tracker.row_of_actor(&target) == Some(example.target_row)
+                            && target.pos.side == example.side.foe() => example.direct = Some(0.0),
+                    BattleEvent::Damage { target, source: DamageSource::Move, .. }
+                        if events.target == Some((target.pos.side, target.id))
+                            && tracker.row_of_actor(&target) == Some(example.target_row) => {
+                        if let Some(mon) = tracker.side(target.pos.side).mon(example.target_row) {
+                            credit = Some((i, target.pos.side, mon.hp));
+                        }
+                    }
+                    _ => {}
+                }
+            }
             tracker.apply(&event);
+            if let Some((i, side, before)) = credit {
+                let example = &mut examples[i];
+                if let Some(actual) = &mut example.direct
+                    && let Some(mon) = tracker.side(side).mon(example.target_row)
+                    && before.max > 0 && before.max == mon.hp.max {
+                    *actual += f64::from(before.hp.saturating_sub(mon.hp.hp)) / f64::from(before.max);
+                    *actual = actual.min(1.0);
+                }
+            }
         }
         if let Some(result) = battle.result() {
             let outcome = match result.winner {
@@ -217,6 +277,7 @@ fn replay(source: &Teams, record: &Shard, totals: &mut Evidence) -> Result<Vec<E
                 let own = OwnOverlay::from_request(&battle.request_data(side));
                 let view = PlayerView::new(side, &tracker, &own);
                 totals.selected += 1;
+                events.selected[side.index()] = None;
                 if let Some(mon) = own.mons.first()
                     && let Some(id) = crate::agents::selected_move(&view, index) {
                     events.pending[side.index()] = Some((mon.id, id));
@@ -234,7 +295,10 @@ fn replay(source: &Teams, record: &Shard, totals: &mut Evidence) -> Result<Vec<E
                                 }
                             }
                         }
-                        examples.push(Example { request, side, slot: index, features, counterfactuals });
+                        let target_row = view.foe_side().active(0).ok_or("missing action target")?.0;
+                        events.selected[side.index()] = Some(examples.len());
+                        examples.push(Example { request, side, slot: index, features, counterfactuals,
+                            id, target_row, direct: None });
                     }
                 }
             }

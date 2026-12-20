@@ -101,7 +101,13 @@ fn decide_inner(
                     SlotAction::Move { index, .. } => {
                         let Some(id) = selected_move(view, index) else { continue };
                         let Some(features) = Features::new(view, id) else { continue };
-                        features.score() + knowledge.map_or(0.0, |m| 50.0 * m.value(&features))
+                        let adjustment = knowledge.map_or(0.0, |model| {
+                            if strike(view, view.me, id).is_some_and(|hit| hit.damage.eff == 0) {
+                                return 0.0;
+                            }
+                            model.adjustment(&features, id)
+                        });
+                        features.score() + adjustment
                     }
                     SlotAction::Switch(pos) => {
                         let mon = view.own.mons.get(pos as usize)?;

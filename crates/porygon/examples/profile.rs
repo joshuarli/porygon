@@ -17,13 +17,20 @@ fn main() -> Result<(), String> {
         ids.sort();
         ids
     };
-    for (train, test) in [(10000..11000, 4000000..4002000), (1000000..1100000, 6000000..6002000)] {
+    for (train, test) in [
+        (10000..11000, 4000000..4002000),
+        (1000000..1100000, 6000000..6002000),
+        (8000000..8025000, 9000000..9010000),
+        (8000000..8025000, 12000000..12010000),
+        (9000000..9010000, 12000000..12010000),
+    ] {
         let mut training = HashSet::new();
         for seed in train {
             for team in teams(seed)? {
                 training.insert(roster(&team));
             }
         }
+        let tested = (test.end - test.start) * 2;
         for seed in test {
             for team in teams(seed)? {
                 if training.contains(&roster(&team)) {
@@ -31,7 +38,7 @@ fn main() -> Result<(), String> {
                 }
             }
         }
-        println!("{} training rosters, no overlap with 4000 evaluation rosters", training.len());
+        println!("{} training rosters, no overlap with {tested} evaluation rosters", training.len());
     }
 
     let dir = std::env::temp_dir().join(format!("profile-{}", std::process::id()));

@@ -1,46 +1,49 @@
 # Porygon runtime
 
-The production candidate runtime, replacing the M0 probe. The probe
-(`probes/pikapro/`) remains as the differential-fuzz fixture harness;
-this crate is what the battle factory runs.
+Experimental Gen 9 OU singles with the pinned Pikapro simulator.
+See [evaluation](../../docs/intelligence-loop.md), the
+[qualification matrix](../../docs/qualification.md) and
+[platform coverage](../../docs/platforms.md).
 
-## Design
-
-- **Engine:** pinned Pikapro (`bd86e072`), Gen 9 OU only. No other
-  simulator is in the hot path; Showdown is the offline oracle only.
-- **Contract:** versioned (`CONTRACT_VERSION = 1`). A manifest pins
-  format, donor, oracle, contract, codec, team source, RNG streams,
-  and budgets. Match identity is a pure function of the manifest and
-  the seed: `match_id = SHA-256(manifest_hash || seed || side_assignment)`,
-  so the same inputs always produce the same match, and shards can be
-  resumed or regenerated without a registry.
-- **Seeds:** 64-bit, split into independent streams (battle, agent P1,
-  agent P2, team generation) by domain separation. `Seed::ShowdownGen5`
-  is used only where Showdown replay needs it; the runtime itself uses
-  `Seed::Fast`.
-- **Agents:** native in-process only. Every decision sees only
-  `Observation` (spectator event projection + own request JSON + legal
-  actions). The `Battle` object is never handed to an agent.
-- **Shards:** one file per match, checksummed (FNV-1a over the payload),
-  written atomically (tmp + rename), with a manifest header. A shard
-  with a bad checksum or a torn write is rejected, never partially
-  trusted. Shards are ordered by match ID, independent of worker count.
-- **Knowledgebase:** Python stdlib `sqlite3` over shard headers, kept
-  out of the hot path. See `docs/intelligence-loop.md`.
-
-## Commands
+Build with `cargo build --locked --release -p porygon`. Examples below use
+the binary at `target/release/porygon` and fresh output directories.
 
 ```sh
-cargo run --release -p porygon -- gen-teams SEED COUNT OUT_DIR
-cargo run --release -p porygon -- play SEED TEAMS_DIR POLICY OUT_DIR
-cargo run --release -p porygon -- batch FIRST_SEED COUNT WORKERS POLICY OUT_DIR
-cargo run --release -p porygon -- eval POLICY_A POLICY_B TEAMS_DIR SEEDS OUT_DIR
-cargo run --release -p porygon -- verify OUT_DIR
+porygon gen-teams 1 2 teams
+porygon play 1 sets random single
+porygon batch 10000 1000 4 random training
+porygon verify training sets
+porygon kb training sets model
+porygon eval heuristic random 50000 200 evaluations
+porygon eval search:4,2 heuristic 50000 200 evaluations
+porygon eval knowledge:model heuristic 4000000 2000 evaluations
 ```
 
-## Status
+- `play` accepts sets or uniform and writes one replayable v1 shard.
+  `batch` uses sets. Each worker publishes complete experimental LZ4
+  blocks of up to 128 games. Restart with the same first seed and count.
+  Completed blocks are checked and reused. Incomplete temporary files
+  have no role in verification or training.
+- `verify DIR [sets|uniform]` defaults to sets. It checks all record
+  identities and checksums, merges duplicates by match ID and replays
+  one new sample per block and each unique standalone match.
+- `kb DIR MODE MODEL` replays all matches. It requires a single compatible
+  manifest and writes a v2 logistic model with per-move damage corrections
+  and a binary MODEL.examples
+  file. Keep the two outputs together. The legacy type table is retired.
+  The Python SQLite inventory only handles standalone v1 records.
+- `eval A B FIRST PAIRS DIR` writes an experimental TSV receipt. Each row
+  gives the seed and winning **seat** for the game with A in P1, then A
+  in P2. Teams stay in their seats. A draw counts half. Reported intervals
+  group reversed team matchups and assume independent groups. Keep
+  training and evaluation rosters separate.
+- Policies are `random`, `heuristic`, `search`, `search:BRANCH,HORIZON`
+  and `knowledge:MODEL`. Attack search accepts one to four candidates
+  and one to sixteen exchanges, defaulting to four and two. It samples
+  opponent sets from public evidence. It cannot inspect the real state.
+  Only the simulator and offline replay own full battles.
 
-Experimental. Nothing here is qualified against Showdown beyond the
-four fixture seeds in `docs/m0-native-probe.md`; the upstream
-conformance fuzzer is the qualification path (see
-`docs/qualification.md`).
+The FNV fingerprints include pinned donor and oracle revisions, format,
+team source, policy, configuration, decision source and lockfile. They
+are for reproducibility and accidental corruption detection. Use trusted
+local files only. Experimental experience stays outside qualified datasets.

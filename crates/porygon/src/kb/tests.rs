@@ -46,6 +46,22 @@ fn contextual_update_and_schema_rejection() {
 }
 
 #[test]
+fn position_bias_cancels_and_correction_respects_remaining_hp() {
+    let mut model = Model::default();
+    model.weights[0] = 4.0;
+    let mut features = Features([0.0; WIDTH]);
+    features.0[0] = 1.0;
+    features.0[2] = 0.25;
+    features.0[5] = 0.125;
+    assert_eq!(model.adjustment(&features, MoveId(1)), 0.0);
+    model.residuals.insert(MoveId(1), 0.5);
+    assert_eq!(model.adjustment(&features, MoveId(1)), 12.5);
+    assert_eq!(model.adjustment(&features, MoveId(2)), 0.0);
+    model.residuals.insert(MoveId(1), -0.5);
+    assert_eq!(model.adjustment(&features, MoveId(1)), -12.5);
+}
+
+#[test]
 fn empty_dir_cannot_produce_a_model() {
     let dir = std::env::temp_dir().join(format!("porygon-kb-empty-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
