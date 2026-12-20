@@ -1,12 +1,52 @@
-# Native projection against the frozen Foul Play v4 pilot
+# Native projection against frozen Foul Play v4
 
-## Fixed protocol
+**The bounded probe passed the experimental 35% score gate.** The
+two seat-balanced windows at 46eef5c gave 919 wins in 2048 games
+with no draws, aborts, replacements or ceiling failures. The paired
+Hoeffding interval was **40.04–49.71%** after allowing for three trials.
+The point estimate was **44.87%**. This measures the complete search
+system on synthetic Gen 9 OU Sets against this specific offline
+opponent. The two agents share a search kernel. This is evidence for
+search strength, without isolating any benefit from learning.
+
+| First seed | Wins as P1 | Wins as P2 | Pairs lost / split / won | Score |
+| --- | ---: | ---: | ---: | ---: |
+| 245760000 | 240 | 228 | 121 / 314 / 77 | 45.70% |
+| 249036800 | 219 | 232 | 130 / 313 / 69 | 44.04% |
+
+All 16 raw blocks passed replay. The [archived actions](../probes/search/evidence/bounded)
+passed a separate full replay and roster check. The [work log](../probes/search/evidence/bounded.tsv)
+has one row per game in seed and seat order. Seed, seat and winner
+matched the raw receipts. The remaining fields summarize stderr,
+with counts attached to the game ending at each timing line. They
+are descriptive and cannot be recovered from the replay.
+
+Eight workers ran one window at a time on macOS arm64. The challenger
+used 1283.633 s of decision wall time and v4 used 1304.237 s of
+process CPU time. These clocks cannot establish compute equality.
+Search covered 2048 previews and 51624 of 52613 non-preview decisions
+with multiple options (98.12%). Exchange48 handled the remaining 989.
+There were 268325 samples in successful searches. Five decisions used
+two samples, four used three, twelve used four and 53651 used five.
+The donor reported 26429 unknown-item projections across repeated
+hypotheses. The counts do not measure posterior accuracy.
+
+The logs contain 148 inference warning lines, six protocol warnings
+(Substitute and Choice items), 56 helper warnings for the Dancer case
+below, and three separate revival selections. Warnings affected 65
+games in 63 pairs. As a post hoc sensitivity check, scoring every
+game in those pairs as a loss removes 45 wins and leaves 874/2048
+(42.68%). This checks sensitivity to logged warnings only. Silent
+errors remain possible. The predeclared score includes every game.
+
+## First trial protocol
 
 Use the standalone Rust search probe, native arm64 macOS, Gen 9 OU
 Sets, both seats with the same team draw and chance seed. Preserve
 the [v4 opponent](laboratory.md), pinned Foul Play 8f541f80,
 poke-engine 0.0.48, 4096-team prior from 72000, one thread, 5 ms
-per sample, 250 ms decision ceiling. No changes to its adapter,
+per sample, 250 ms decision ceiling (process CPU for Foul Play,
+wall time for the native agent). No changes to its adapter,
 inference, team selection, decision rules or search budget. Exclude
 pilot draws from 229376000. Two fresh contiguous windows each have
 192 pairs from 232652800 and 235929600, eight blocks of 24 pairs per
@@ -121,7 +161,11 @@ It regenerates both rosters, checks species sets independently of
 order and rejects duplicates within the draw or against the prior,
 the fallback training ranges, pilot games and preceding qualification
 windows. Checksums detect corruption. This is local provenance, with
-no independent attestation of who selected an action.
+no independent attestation of who selected an action. A complete
+`pairs.tsv` is the arena's publication boundary. If a process is
+interrupted, preserve the failed trial and retire the schedule.
+The standalone probe inherits the arena's signal handling and does
+not resume an interrupted match.
 
 ## Interpretation limits
 
@@ -165,3 +209,22 @@ bound to exceed 35%, using radius sqrt(ln(120)/(2 × 1024)). Allocate
 the same 1/3 of the 5% family error budget to each of the three attempts,
 including the invalidated one. Use only the third schedule for this
 decision. Do not infer an effect of budget alone.
+
+### External inference counterexample
+
+In the first window, seed 245760164 with Porygon on P1, the v4 player
+log shows Gardevoir tracing Oricorio's Dancer, then copying Revelation
+Dance. The adapter received a move line with `[still]` after the Dancer
+activation. The search helper reported five moves and truncated the
+list 28 times in one game. A future adapter must preserve the execution
+event without adding the called move to the set. Keep v4 frozen.
+
+With the original raw run, reconstruct only the external player channel
+locally. It contains the external player's private requests. The archived
+tapes store actions only, so they cannot reproduce diagnostic messages
+or process timing.
+
+```sh
+cargo build --locked --offline --release -p porygon --example channel
+target/release/examples/channel "$RAW/a2" | awk '/^game/{show=($2==245760164 && $3=="P2")} show && /Dancer|Revelation Dance/ && !/^\|request/'
+```
