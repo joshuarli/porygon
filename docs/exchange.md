@@ -113,3 +113,31 @@ Four of six comparisons passed. The command returns a failed gate.
 The learned head improved over initialization against both opponents
 under the mixture test. Conservative Hoeffding intervals cross zero for
 both of these comparisons. The duel results prevent a broader claim.
+
+## Counterfactual lead protocol
+
+Freeze Lead48 (SHA-256
+`7fa32a965d8ed32b6a27f898698d3fba5ef9e080973f36bad6e8bca11aaff32d`)
+before testing. It changes team order at preview only. The rest of
+the game uses Exchange48. Fit a regularized linear model on 16384
+independent training draws from 206438400, alternating generators and
+balancing seats. Run all six leads with a common battle seed and common
+opponent within a draw. Use 25% epoch 64, 25% heuristic and 50%
+Exchange48 with a rotating forced lead. Center the features and game
+scores within each six-action group. The trainer learns which lead
+does better than its five alternatives on average. Opponent features
+come only from public preview, including estimated matchups against the
+fastest visible base speed. No hybrid rosters were used in training.
+
+Evaluate the first 12288 valid pairs from each of six 16384-attempt
+windows starting at 219545600 with stride 32768. In order use Sets,
+Uniform and hybrid, each against Simple then duel. Require roster
+separation from the previous tests, training draws and intervening
+development screens. Compare against epoch 64, Student32 and Exchange48
+on identical draws with both seats and replay verification. Use the
+same mixture with threshold 360 for 18 simultaneous one-sided lower
+bounds. Report all contrasts, including regressions. Require every
+bound positive for a clean sweep. Separately report whether all six
+epoch 64 contrasts and all six Student32 contrasts passed within this
+same family. This is a native comparison. It cannot establish strength
+against Foul Play.
