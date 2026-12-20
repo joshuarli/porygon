@@ -227,7 +227,7 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
 const USAGE: &str = "arena fit MODEL DIR...
 arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 
-POLICY is random, heuristic, student:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
+POLICY is random, heuristic, exchange:FILE, student:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, guided-refresh, guided-reuse, guided-seeds, guided-strata, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
 OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR or v4:DIR.
@@ -302,6 +302,7 @@ fn main() -> Result<()> {
         .then(|| format!("{policy}-{}", tree::EPOCH.name()));
     let baseline: Box<dyn Agent> = match policy.as_str() {
         _ if method.is_some() => Box::new(Heuristic),
+        name if name.starts_with("exchange:") => Box::new(porygon::exchange::Exchange::decode(&std::fs::read_to_string(&name[9..])?)?),
         name if name.starts_with("student:") => Box::new(porygon::student::Student::decode(&std::fs::read_to_string(&name[8..])?)?),
         name if name.starts_with("linear:") => Box::new(linear(&std::fs::read_to_string(&name[7..])?)?),
         "random" => Box::new(Random),

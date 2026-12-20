@@ -178,19 +178,34 @@ fn replicas(dir: &Path) -> Result<(), String> {
 #[path = "arena/simple.rs"]
 mod simple;
 
-fn student_transfer(path: &Path, mixed: bool) -> Result<(), String> {
+#[derive(Clone, Copy, PartialEq)]
+enum Trial { Student, Mixed, Screen, Initial, Tuned, Frozen }
+
+fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     use porygon::{agent::Agent, student::Student, policy::Policy, Runner, play_verified};
-    let student = Student::decode(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)?;
+    use porygon::exchange::{Exchange, INITIAL};
+    let mixed = trial == Trial::Mixed;
+    let screen = matches!(trial, Trial::Screen | Trial::Initial | Trial::Tuned);
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let model: Box<dyn Agent> = match trial {
+        Trial::Tuned | Trial::Frozen => Box::new(Exchange::decode(&text)?),
+        Trial::Initial => Box::new(Exchange::new(Student::decode(&text)?, INITIAL)),
+        _ => Box::new(Student::decode(&text)?),
+    };
+    let candidate = model.as_ref();
     let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
     if fields.next() != Some(FINAL) { return Err("wrong checkpoint".into()); }
     let weights = fields.map(str::parse::<f64>).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     let control = Policy::new(weights.try_into().map_err(|_| "wrong epoch width")?);
-    let expected = if mixed {
+    let frozen = trial == Trial::Frozen;
+    let expected = if frozen {
+        "exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7"
+    } else if mixed {
         "student-5d81563f21ae6cdddb3f55640674da88a31f23fe8cbbd17ff8448266453b130e"
     } else {
         "student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62"
     };
-    if student.name() != expected || control.name() != FINAL {
+    if (!screen && candidate.name() != expected) || control.name() != FINAL {
         return Err("student qualification identity mismatch".into());
     }
     let sets = Teams::gen9ou_sets()?;
@@ -212,7 +227,7 @@ fn student_transfer(path: &Path, mixed: bool) -> Result<(), String> {
             for team in pair(&sets, seed)? { seen.insert(roster(&team)); }
         }
     }
-    if mixed {
+    if mixed || frozen {
         for source in [&sets, &uniform] {
             for seed in 173670400..173672309 {
                 for team in pair(source, seed)? { seen.insert(roster(&team)); }
@@ -225,33 +240,75 @@ fn student_transfer(path: &Path, mixed: bool) -> Result<(), String> {
             }
         }
     }
-    let duel = porygon::Search::default();
-    let simple = simple::Simple;
-    let mut passed = true;
-    for (i, (label, source, opponent)) in [
-        ("sets/simple", &sets, &simple as &dyn Agent), ("sets/duel", &sets, &duel),
-        ("uniform/simple", &uniform, &simple), ("uniform/duel", &uniform, &duel),
-    ].into_iter().enumerate() {
-        let first = (if mixed { 176947200 } else { 170393600 }) + i as u64 * 32768;
-        let mut results = [Vec::new(), Vec::new()];
-        for seed in first..first+4096 {
-            let teams = pair(source, seed)?;
-            for team in &teams {
-                if !seen.insert(roster(team)) { return Err(format!("repeated roster at {seed}")); }
-            }
-            for (scores, agent) in results.iter_mut().zip([&student as &dyn Agent, &control]) {
-                let mut sum = 0.;
-                for seat in SideId::BOTH {
-                    let mut agents = [agent, opponent];
-                    if seat == SideId::P2 { agents.swap(0,1); }
-                    let game = play_verified(&Runner::new(agents), teams.clone(), seed)
-                        .map_err(|e| format!("{label} {seed} {seat:?} {e}"))?;
-                    sum += game.winner.map_or(0.25, |s| if s == seat { 0.5 } else { 0. });
-                }
-                scores.push(sum);
+    if frozen {
+        for source in [&sets, &uniform] {
+            for seed in (183500800..183501312).chain(190054400..190057249) {
+                for team in pair(source, seed)? { seen.insert(roster(&team)); }
             }
         }
-        passed &= test(label, &results[0], &results[1], |_| true, 0.);
+        for (start, size, domains) in [(176947200,4096,4), (186777600,768,4),
+                                       (193331200,4096,3), (196608000,128,1)] {
+            for i in 0..domains {
+                let source = if domains == 4 && i >= 2 { &uniform } else { &sets };
+                let first = start + i * 32768;
+                for seed in first..first+size {
+                    for team in pair(source, seed)? { seen.insert(roster(&team)); }
+                }
+            }
+        }
+    }
+    let duel = porygon::Search::default();
+    let simple = simple::Simple;
+    let passed = std::thread::scope(|scope| {
+        let mut jobs = Vec::new();
+        for (i, (label, source, opponent)) in [
+            ("sets/simple", &sets, &simple as &dyn Agent), ("sets/duel", &sets, &duel),
+            ("uniform/simple", &uniform, &simple), ("uniform/duel", &uniform, &duel),
+        ].into_iter().enumerate() {
+            let (start, size) = match trial {
+                Trial::Student => (170393600, 4096),
+                Trial::Mixed => (176947200, 4096),
+                Trial::Frozen => (199884800, 16384),
+                _ => (186777600, 768),
+            };
+            let first = start + i as u64 * 32768;
+            let mut games = Vec::new();
+            for seed in first..first+size {
+                let teams = pair(source, seed)?;
+                for team in &teams {
+                    if !seen.insert(roster(team)) { return Err(format!("repeated roster at {seed}")); }
+                }
+                games.push((seed, teams));
+            }
+            let control = &control;
+            jobs.push(scope.spawn(move || {
+                let mut results = [Vec::new(), Vec::new()];
+                for (seed, teams) in games {
+                    for (scores, agent) in results.iter_mut().zip([candidate, control]) {
+                        let mut sum = 0.;
+                        for seat in SideId::BOTH {
+                            let mut agents = [agent, opponent];
+                            if seat == SideId::P2 { agents.swap(0,1); }
+                            let game = play_verified(&Runner::new(agents), teams.clone(), seed)
+                                .map_err(|e| format!("{label} {seed} {seat:?} {e}"))?;
+                            sum += game.winner.map_or(0.25, |s| if s == seat { 0.5 } else { 0. });
+                        }
+                        scores.push(sum);
+                    }
+                }
+                Ok::<_, String>((label, results))
+            }));
+        }
+        let mut passed = true;
+        for job in jobs {
+            let (label, results) = job.join().map_err(|_| "evaluation worker failed")??;
+            passed &= test(label, &results[0], &results[1], |_| true, 0.);
+        }
+        Ok::<_, String>(passed)
+    })?;
+    if screen {
+        println!("exploratory only {}", candidate.name());
+        return Ok(());
     }
     println!("distinct_rosters={} all_four_pass={passed}", seen.len());
     if !passed { return Err("student transfer gate not met".into()); }
@@ -259,9 +316,17 @@ fn student_transfer(path: &Path, mixed: bool) -> Result<(), String> {
 }
 
 fn main() -> Result<(), String> {
-    if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice()
-        && (mode == "student" || mode == "mixed") {
-        return student_transfer(Path::new(model), mode == "mixed");
+    if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice() {
+        let trial = match mode.to_str() {
+            Some("student") => Some(Trial::Student),
+            Some("mixed") => Some(Trial::Mixed),
+            Some("screen") => Some(Trial::Screen),
+            Some("exchange") => Some(Trial::Initial),
+            Some("frozen") => Some(Trial::Frozen),
+            Some("tuned") => Some(Trial::Tuned),
+            _ => None,
+        };
+        if let Some(trial) = trial { return student_transfer(Path::new(model), trial); }
     }
     let root = std::env::args_os().nth(1).ok_or("expected transfer directory")?;
     let dir = Path::new(&root);

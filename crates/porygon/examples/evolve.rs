@@ -113,6 +113,37 @@ fn tune(path: &str, epochs: usize, stream: u64, mixed: bool) -> Result<(), Strin
     Ok(())
 }
 
+fn exchange(path: &str, epochs: usize) -> Result<(), String> {
+    use porygon::{exchange::{Exchange, INITIAL}, student::Student};
+    if !(1..=64).contains(&epochs) { return Err("expected 1..64 epochs".into()); }
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let student = Student::decode(&text)?;
+    let historical = Policy::new(epoch64()?);
+    let sets = Teams::gen9ou_sets()?;
+    let uniform = Teams::gen9ou_uniform()?;
+    let mut rng = BattleRng::new(Seed::fast(19033));
+    let start = 190_054_400;
+    let mut next = start;
+    let mut center = INITIAL;
+    let build = |w| Ok(Exchange::new(student.clone(), w));
+    for epoch in 1..=epochs {
+        let mut games = batch(&sets, &mut next, PAIRS/2, start)?;
+        games.extend(batch(&uniform, &mut next, PAIRS/2, start)?);
+        let current = build(center)?;
+        let opponent: &dyn Agent = match epoch % 4 {
+            1 => &Heuristic, 2 => &historical, 3 => &student, _ => &current,
+        };
+        let (updated, best) = generation(center, 0.18 / (1. + epoch as f64 / 32.),
+            &mut rng, &games, opponent, build)?;
+        center = updated;
+        eprintln!("epoch {epoch} next {next} best {best}/{}", PAIRS*4);
+    }
+    let model = format!("{} {}\n{text}", build(center)?.name(), center.map(|x| x.to_string()).join(" "));
+    Exchange::decode(&model)?;
+    print!("{model}");
+    Ok(())
+}
+
 fn synthetic() -> Result<(), String> {
     use porygon::{contract::Fnv1a, student::{Example, Student}};
     use std::sync::Mutex;
@@ -173,6 +204,7 @@ fn main() -> Result<(), String> {
         println!("evolve                         Train the original 64 epochs
 evolve tune MODEL EPOCHS [STREAM]  Optimize the student head for 1..64 epochs.
 evolve synthetic                  Fit epoch 64 on 512 mixed pairs and print the model.
+evolve exchange MODEL EPOCHS      Fit exchange weights on mixed pairs, 1..64 epochs.
 evolve mixed MODEL EPOCHS [STREAM] Alternate sets and uniform generators, 1..64 epochs.
                                   Use stream 1 (default), 2 or 3. Print the model to stdout.
 evolve replica INDEX DIRECTORY Resume or start independent stream 1, 2 or 3
@@ -183,6 +215,9 @@ Each successful run prints all completed model lines, including resumed epochs."
         return Ok(());
     }
     if args == ["synthetic"] { return synthetic(); }
+    if let [mode, path, count] = args.as_slice() && mode == "exchange" {
+        return exchange(path, count.parse().map_err(|_| "invalid epoch count")?);
+    }
     if let [mode, path, count, rest @ ..] = args.as_slice() && matches!(mode.as_str(), "tune" | "mixed") {
         let stream = match rest {
             [] => 1,
