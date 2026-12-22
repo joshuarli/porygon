@@ -467,3 +467,69 @@ Four workers took 1231.75 s elapsed and 4618.44 s of CPU, peaking
 at 135184384 resident bytes. The pilot and this screen both used
 the pinned generator, with all 740408 rosters distinct through
 this screen.
+
+### Transfer of the fitted reply policy
+
+Test the [frozen reply filter](paired-search.md#restricting-sampled-replies)
+at the first Random Battle move without fitting anything on this
+format. A common sampler conditions the bank of 131072 whole teams
+on the visible opening, player request and menu. For each seat draw
+five teams with replacement and independently seeded starts, with a
+maximum of 32 attempts. Require exact observation matches. Use the
+player's actual overlay and the **simulated** opponent's own request
+to reconstruct levels, moves, stats, ability and item for search.
+Keep the common projection approximations including the donor's
+unknown item marker. Pikapro plays the real game. An incomplete
+five-world sample keeps the ordinary Exchange48 choice in both arms.
+
+Compare ordinary Exchange48, guarded Paced Visits 11 and guarded
+fitted replies on the same opening. Both search policies receive
+copies of the same five states in order. The filter retains the OU
+coefficients. Use the existing 60 ms guard. Charge each policy the
+common preparation CPU plus its private search CPU, alternating
+which policy runs first across draws and seats. Reject any decision
+above 250 ms process CPU. Use Exchange48 for all subsequent decisions,
+including retries. Simulate and replay each of the three games in
+each seat regardless of agreement. Require identical tapes for equal
+actions. The verifier regenerates the observation, states, public menu,
+incumbent, outcomes and tape digests. It cannot recover historical
+CPU or timed search choices from the actions.
+
+Reserve every prior screen through the [second request](#next-request-results)
+plus eight smoke pairs at 871628800, two 512-pair calibration windows
+at 874905600 and 878182400, and 32768 pairs each against Simple,
+Exchange48 and Student32 at 881459200, 884736000 and 888012800.
+Use six fixed follow-up batches initially. If the first CPU ratio
+misses, choose an adjusted integer budget for the one remaining
+calibration from spending alone. Require fitted CPU within 5% of
+Visits in calibration and each trial window. Require a positive
+lower bound on the paired gain over **each** control in every
+trial window with the 99-bet threshold 120 (six comparisons with
+5% family error). The Exchange48 control has no search cost.
+The test isolates the opening decision with a fixed continuation
+and cannot qualify full-match search in this format.
+
+Use the [staged build](../probes/search/leaf/stage.sh) with
+`RUSTFLAGS="--cfg porygon_leaf"`. The staged probe directly uses
+the same pinned pikapro-teams package already in its lockfile.
+The normal search build and production package need no new crates.
+
+```sh
+"$engine" random-open reserve
+"$engine" random-open play smoke 6 0 > "$smoke/000.tsv"
+"$engine" random-open verify smoke 6 "$smoke"
+```
+
+Use the same pattern for calibration and confirmation. Trial
+uses 96 blocks of 1024 pairs numbered 000 through 095 in rival order.
+Store blocks in a separate directory per stage and use the same
+batch count for collection and verification.
+
+The staged executable with SHA-256
+`5b43d0909a6e869285c0063f5aa4cc968f3e18e8371e80b5849ed37321715a3c`
+reserved 939080 distinct rosters in 35.75 s on the shared M5 Max.
+The [smoke run](../probes/search/evidence/random/visits-smoke.tsv.gz)
+exercised both searches in all 16 openings and
+[replayed](../probes/search/evidence/random/visits-smoke.txt)
+all 48 games. It took 6.59 s elapsed and 6.49 CPU s including
+startup with peak RSS 63324160 bytes.

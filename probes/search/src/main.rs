@@ -15,13 +15,15 @@ mod intervention;
 mod interrupt;
 mod posterior;
 mod population;
+#[cfg(porygon_leaf)]
+mod random;
 #[cfg(test)]
 mod tests;
 
 use clock::read_clock;
 use pikapro::{BattleRng, Choice, Format, Investment, LegalActions, PokemonSet, Request, SlotAction,
     data::{AbilityId, ItemId, MoveId, SpeciesId, Stat, Type, TypeSet}, state::SideCondition as C};
-use pikapro_view::{ItemState, MonView, OwnMoves, PlayerView, PublicSide, PublicVolatiles as V, StatusKind};
+use pikapro_view::{ItemState, MonView, OwnMoves, OwnOverlay, PlayerView, PublicSide, PublicVolatiles as V, StatusKind};
 use poke_engine::{choices::{Choices, MOVES}, engine::state::{MoveChoice as Action, PokemonVolatileStatus as Vol},
     mcts::perform_mcts, state::{LastUsedMove, Pokemon, PokemonIndex as Index, PokemonMoveIndex as Slot,
         PokemonStatus as Status, PokemonType as Element, Side, State}};
@@ -120,6 +122,45 @@ fn enemy(mon: &MonView, set: &PokemonSet) -> Option<Pokemon> {
     p.status = status(mon.status);
     p.sleep_turns = if mon.status == StatusKind::Sleep { mon.status_turns.min(3) as i8 } else { 0 };
     Some(p)
+}
+
+fn party(own: &mut Side, overlay: &OwnOverlay) -> Option<()> {
+    if overlay.mons.len()!=6 { return None; }
+    for (i, m) in overlay.mons.iter().enumerate() {
+        let mut p = build(m.species, m.ability, m.item, &m.moves, m.tera_type, m.terastallized)?;
+        p.level = m.level as i8;
+        p.hp = m.hp as i16;
+        p.maxhp = m.max_hp as i16;
+        p.status = status(m.status);
+        [p.attack,p.defense,p.special_attack,p.special_defense,p.speed] = m.stats.map(|x| x as i16);
+        if i == 0 && let Some(a) = overlay.active[0] && let OwnMoves::Moves(moves) = a.moves {
+            if moves.len() != m.moves.len() { return None; }
+            for (j, request) in moves.iter().enumerate() {
+                if request.id != m.moves[j] { return None; }
+                p.moves[&SLOTS[j]].pp = request.pp as i8;
+                p.moves[&SLOTS[j]].disabled = request.disabled;
+            }
+        }
+        own.pokemon.pkmn[i] = p;
+    }
+    Some(())
+}
+
+fn field(state: &mut State, view: &PlayerView<'_>) -> Option<()> {
+    let field = &view.public.field;
+    if let Some(weather) = field.weather {
+        state.weather.weather_type = format!("{weather:?}").parse().ok()?;
+        state.weather.turns_remaining = 5u8.saturating_sub(field.weather_turns).max(1) as i8;
+    }
+    if let Some(terrain) = field.terrain {
+        state.terrain.terrain_type = format!("{terrain:?}terrain").parse().ok()?;
+        state.terrain.turns_remaining = 5u8.saturating_sub(field.terrain_turns).max(1) as i8;
+    }
+    if let Some(turns) = field.pseudo_weather(pikapro::event::FieldEffect::TrickRoom) {
+        state.trick_room.active = true;
+        state.trick_room.turns_remaining = 5u8.saturating_sub(turns).max(1) as i8;
+    }
+    Some(())
 }
 
 fn conditions(side: &mut Side, public: &PublicSide) {
@@ -327,29 +368,13 @@ impl Projection {
 
     fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
               offsets: &mut [usize; 6], draw: usize) -> Option<State> {
-        if view.own.mons.len() != 6 || view.foe_side().mons.len() != 6 { return None; }
+        if view.foe_side().mons.len() != 6 { return None; }
         if self.reserve.is_some() && view.foe_side().mons.iter()
             .any(|m| !self.prior.contains_key(&m.details_species)) { return None; }
         let mut state = State::default();
         state.team_preview = matches!(legal.request(), Request::TeamPreview { .. });
         let own = &mut state.side_one;
-        for (i, m) in view.own.mons.iter().enumerate() {
-            let mut p = build(m.species, m.ability, m.item, &m.moves, m.tera_type, m.terastallized)?;
-            p.level = m.level as i8;
-            p.hp = m.hp as i16;
-            p.maxhp = m.max_hp as i16;
-            p.status = status(m.status);
-            [p.attack,p.defense,p.special_attack,p.special_defense,p.speed] = m.stats.map(|x| x as i16);
-            if i == 0 && let Some(a) = view.own.active[0] && let OwnMoves::Moves(moves) = a.moves {
-                if moves.len() != m.moves.len() { return None; }
-                for (j, request) in moves.iter().enumerate() {
-                    if request.id != m.moves[j] { return None; }
-                    p.moves[&SLOTS[j]].pp = request.pp as i8;
-                    p.moves[&SLOTS[j]].disabled = request.disabled;
-                }
-            }
-            own.pokemon.pkmn[i] = p;
-        }
+        party(own,view.own)?;
         own.force_switch = matches!(legal.request(), Request::ForceSwitch { .. }) && own.get_active_immutable().hp > 0;
         let foe = &mut state.side_two;
         for (i, m) in view.foe_side().mons.iter().enumerate() {
@@ -390,19 +415,7 @@ impl Projection {
             conditions(own, view.my_side());
             conditions(foe, view.foe_side());
             restrict_replies(foe, view.foe_side());
-            let field = &view.public.field;
-            if let Some(weather) = field.weather {
-                state.weather.weather_type = format!("{weather:?}").parse().ok()?;
-                state.weather.turns_remaining = 5u8.saturating_sub(field.weather_turns).max(1) as i8;
-            }
-            if let Some(terrain) = field.terrain {
-                state.terrain.terrain_type = format!("{terrain:?}terrain").parse().ok()?;
-                state.terrain.turns_remaining = 5u8.saturating_sub(field.terrain_turns).max(1) as i8;
-            }
-            if let Some(turns) = field.pseudo_weather(pikapro::event::FieldEffect::TrickRoom) {
-                state.trick_room.active = true;
-                state.trick_room.turns_remaining = 5u8.saturating_sub(turns).max(1) as i8;
-            }
+            field(&mut state,view)?;
         }
         state.set_conditional_mechanics();
         Some(state)
@@ -442,24 +455,31 @@ impl Projection {
     }
 
     fn rank_observed(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
-                     mut observe: impl FnMut(&poke_engine::mcts::MctsResult),
-                     mut record: Option<&mut Vec<forecast::Sample>>) -> Option<Vec<(Action, f64)>> {
+                     observe: impl FnMut(&poke_engine::mcts::MctsResult),
+                     record: Option<&mut Vec<forecast::Sample>>) -> Option<Vec<(Action, f64)>> {
+        let mut offsets = [0;6];
+        self.rank_from(v,legal,rng,observe,record,|rng,i| self.sample(v,legal,rng,&mut offsets,i))
+    }
+
+    fn rank_from(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
+                 mut observe: impl FnMut(&poke_engine::mcts::MctsResult),
+                 mut record: Option<&mut Vec<forecast::Sample>>,
+                 mut sample: impl FnMut(&mut BattleRng,usize) -> Option<State>) -> Option<Vec<(Action,f64)>> {
         if matches!(legal.request(), Request::Move) && !matches!(v.own.active[0]?.moves, OwnMoves::Moves(_)) {
             return None;
         }
         #[cfg(porygon_leaf)]
         if legal.request()==Request::Move && let Some(filter) = &self.replies {
-            return filter.rank(self,v,legal,rng,observe);
+            return filter.rank(self,legal,rng,observe,sample);
         }
         let mut scores: Vec<(Action, f64)> = Vec::new();
         let start = Instant::now();
         let mut samples = 0;
         let mut plan = self.allocation.as_ref().and_then(|a| a.begin(legal.request()));
         let count = self.policy.budget().0 + plan.as_ref().map_or(0, allocation::Plan::extra);
-        let mut offsets = [0; 6];
         for index in 0..count {
             if samples > 0 && start.elapsed() >= SEARCH_BUDGET { break; }
-            let mut state = self.sample(v, legal, rng, &mut offsets, index)?;
+            let mut state = sample(rng,index)?;
             let (mut ours, theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a, legal).is_some());
             let final_round = self.policy == Policy::Race && index >= 4;
@@ -613,6 +633,8 @@ fn visit_budget(text: &str) -> Result<Policy, &'static str> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
+        #[cfg(porygon_leaf)]
+        println!("{}",random::HELP);
         println!("{}",population::HELP);
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 porygon-search guided-reuse|guided-seeds OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
@@ -651,6 +673,10 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         #[cfg(porygon_leaf)]
         println!("{}\n{}\n{}", leaf::HELP,distill::replies::live::HELP,shared::HELP);
         return Ok(());
+    }
+    #[cfg(porygon_leaf)]
+    if std::env::args().nth(1).as_deref()==Some("random-open") {
+        return Ok(random::run(&std::env::args().skip(2).collect::<Vec<_>>())?);
     }
     if std::env::args().nth(1).as_deref()==Some("population") {
         return Ok(population::run(&std::env::args().skip(2).collect::<Vec<_>>())?);

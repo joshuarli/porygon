@@ -1,0 +1,4 @@
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=871628800 pairs=8 supported=16 points=[16, 12, 14] changed_01_12_20=[13, 3, 13] Cost { games: 48, turns: 865, decisions: 2133, refused: 0 }
+common_ns=25493000 cpu_ns=[509205000, 531341000] peak_ns=[37650000, 37388000] work=[290000, 299000] no_work=[0, 0] matched=true
+fit vs exchange48 gain=-0.06250000 lower=-0.60031849 hist=[0, 0, 2, 0, 5, 0, 1, 0, 0]
+fit vs visits gain=0.06250000 lower=-0.52719984 hist=[0, 0, 0, 0, 7, 0, 1, 0, 0]

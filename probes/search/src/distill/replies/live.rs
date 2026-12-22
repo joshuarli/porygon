@@ -1,4 +1,4 @@
-use super::{Action, BattleRng, DRAWS, Duration, FULL, Forecast, LegalActions, MctsResult, PlayerView,
+use super::{Action, BattleRng, DRAWS, Duration, FULL, Forecast, LegalActions, MctsResult,
             Projection, Row, Slate, State, WIDTH, WORK, distribution, projected};
 use crate::{Fnv1a, Policy, hex, map, pace};
 use crate::SEARCH_BUDGET;
@@ -99,8 +99,9 @@ fn add(scores: &mut Vec<(Action,f64)>, result: &MctsResult, weight: f64) {
 }
 
 impl Filter {
-    pub(crate) fn rank(&self, engine: &Projection, view: &PlayerView<'_>, legal: &LegalActions,
-                       rng: &mut BattleRng, mut observe: impl FnMut(&MctsResult)) -> Option<Vec<(Action,f64)>> {
+    pub(crate) fn rank(&self, engine: &Projection, legal: &LegalActions,
+                       rng: &mut BattleRng, mut observe: impl FnMut(&MctsResult),
+                       mut sample: impl FnMut(&mut BattleRng,usize) -> Option<State>) -> Option<Vec<(Action,f64)>> {
         let start = Instant::now();
         let expired = || start.elapsed()>=SEARCH_BUDGET;
         let mut worlds = Vec::with_capacity(DRAWS);
@@ -108,7 +109,7 @@ impl Filter {
         let mut scores = Vec::new();
         for i in 0..DRAWS {
             if i>0 && expired() { break; }
-            let state = engine.sample(view,legal,rng,&mut [0;6],i)?;
+            let state = sample(rng,i)?;
             let (mut ours,theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a,legal).is_some());
             if ours.is_empty() || theirs.is_empty() { return None; }
