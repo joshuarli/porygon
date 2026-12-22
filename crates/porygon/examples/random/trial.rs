@@ -33,14 +33,13 @@ pub(super) fn incumbent() -> Result<Exchange> {
     Exchange::decode(include_str!("../../tests/fixtures/exchange48.txt"))
 }
 
-fn bank(experiment: Experiment) -> Result<Bank> {
+fn bank(windows: &[(u64,usize)]) -> Result<Bank> {
     let source = generator()?;
     let mut seen = HashSet::new();
     let bank = Bank::build(&source,prior::COUNT,&mut seen)?;
     let mut draws = vec![(FIRST,GAMES),(zero::START[0],zero::PAIRS),(zero::START[1],zero::PAIRS),
                         (START[0],PAIRS),(START[1],PAIRS)];
-    if !matches!(experiment,Experiment::Prior) { draws.extend(REPLIES.map(|first| (first,PAIRS))); }
-    if matches!(experiment,Experiment::Select(_)) { draws.extend(SELECTION.map(|first| (first,TEST_PAIRS))); }
+    draws.extend_from_slice(windows);
     for (first,n) in draws {
         for key in 2*first..2*(first+n as u64) {
             if !seen.insert(roster(&generate(&source,key)?)) {
@@ -50,6 +49,13 @@ fn bank(experiment: Experiment) -> Result<Bank> {
     }
     eprintln!("unique_rosters={}",seen.len());
     Ok(bank)
+}
+
+pub(super) fn through_selection(extra: &[(u64,usize)]) -> Result<Bank> {
+    let mut windows = REPLIES.map(|first| (first,PAIRS)).to_vec();
+    windows.extend(SELECTION.map(|first| (first,TEST_PAIRS)));
+    windows.extend_from_slice(extra);
+    bank(&windows)
 }
 
 struct Row {
@@ -162,7 +168,11 @@ fn report(experiment: Experiment, mirror: bool, rows: &[[Row;2]]) -> bool {
 }
 
 pub(super) fn run(experiment: Experiment) -> Result<()> {
-    let bank = bank(experiment)?;
+    let bank = match experiment {
+        Experiment::Prior => bank(&[])?,
+        Experiment::Replies => bank(&REPLIES.map(|first| (first,PAIRS)))?,
+        Experiment::Select(_) => through_selection(&[])?,
+    };
     let header = header(experiment);
     let policy = incumbent()?;
     let mut id = Fnv1a::new();

@@ -3,6 +3,8 @@
 mod interval;
 #[path = "arena/simple.rs"]
 mod simple;
+#[path = "random/follow.rs"]
+mod follow;
 #[path = "random/play.rs"]
 mod play;
 #[path = "random/zero.rs"]
@@ -42,6 +44,10 @@ random responses
   Hold the matched worlds fixed and compare three simulated opponent policies.
   Write one row per player opening to stdout and the paired report to stderr.
   Example: cargo run --offline --locked --release -p porygon --example random -- responses > responses.tsv
+
+random support
+  Measure observation matches on the next request after one exchange, without scoring games.
+  Example: cargo run --offline --locked --release -p porygon --example random -- support > matches.tsv
 
 random select
   Fit a common opening rule to the frozen responses TSV on stdin and test three fresh rivals.
@@ -165,6 +171,7 @@ fn main() -> Result<()> {
         [mode] if mode == "zero" => zero::run(),
         [mode] if mode == "rollout" => trial::run(rollout::Experiment::Prior),
         [mode] if mode == "responses" => trial::run(rollout::Experiment::Replies),
+        [mode] if mode == "support" => follow::support(),
         [mode] if mode == "select" => trial::run(rollout::Experiment::Select(&select::Model::train()?)),
         [] => { println!("{HELP}"); Ok(()) }
         [mode] if matches!(mode.as_str(), "-h" | "--help") => { println!("{HELP}"); Ok(()) }

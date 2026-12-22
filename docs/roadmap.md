@@ -314,8 +314,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    cleared all three unmodified openings, including the held-out
    rival. Zero gains cleared the pooled control. Retire 32768 pairs
    each at 596377600, 599654400 and 602931200 and the six tests at
-   606208000. Test whether pooled simulations transfer to subsequent
-   decisions without revealed-set or clock leakage.
+   606208000. The [next request pilot](random-battle.md#after-the-first-exchange)
+   found four matching simulations in 1086 of 2724 eligible decisions.
+   Retire 512 pairs each at 832307200, 835584000 and 838860800 and
+   eight tests at 842137600. Test the pooled choice at the next request
+   against all three rivals with the first action unchanged.
 
 ## North star and constraints
 

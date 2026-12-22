@@ -374,3 +374,42 @@ scores hash to
 `cc90952c30853d7098beab242c0577b22e7df63afae7e1203e47b3a2bb5cd23b`
 with SHA-256. The nonzero exit follows verification and records the
 failed statistical gate.
+
+## After the first exchange
+
+Measure support before intervening. Use an ordinary Exchange48 first
+action in both seats and three independent windows of 512 paired draws.
+Keep the original 131072-team opening bank. Include the earlier smoke
+draws, eight at 842137600 and the three pilot windows in the overlap
+check. All 543800 rosters were distinct.
+
+Skip positions with no immediate decision, a forced singleton or more
+than one attempt by the actor on the first request. Start with teams
+consistent with the opening. Try up to 256 independent proposals,
+sampling with replacement. Each has a separate synthetic seed, the
+actor's original registration and a fair coin for Simple or Exchange48
+as the opposing opening policy. Replay the first exchange. Keep a
+proposal only if it reproduces the opening, own action, subsequent
+player-rendered events, own request overlay, request type, ordered
+menu and incumbent response. Stop at eight matches. The real opponent,
+actual chance stream and registration indexes from the public tracker
+are unavailable to the sampler. Different draws can reuse a candidate
+roster, so eight matches need not mean eight distinct opponents.
+
+```sh
+cargo build --release --locked --offline -p porygon --example random
+target/release/examples/random support > support.tsv
+```
+
+| Opponent | Start | Eligible of 1024 | ≥1 | ≥2 | ≥4 | 8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Simple | 832307200 | 901 | 651 | 560 | 470 | 360 |
+| Exchange48 | 835584000 | 932 | 508 | 382 | 275 | 198 |
+| Student32 | 838860800 | 891 | 477 | 406 | 341 | 261 |
+
+Of 2514 move menus, 940 had at least four matches. Of 210 forced
+switch menus, 146 did. The [pilot](../probes/search/evidence/random/support.tsv.gz)
+used 564823 proposals, 42.78 s elapsed, 41.40 CPU s and 68960256 bytes
+peak RSS on one shared M5 Max worker. The uncompressed TSV SHA-256 is
+`64d2bf859525bb92fb8ab7d235cfec59bab6ebdd55005a6ae408cfcbe5c0f103`.
+These are support measurements only.

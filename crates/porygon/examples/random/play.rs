@@ -1,6 +1,6 @@
-use super::prior::{Result, opening};
+use super::prior::{Opening, Result, opening};
 use pikapro::{Battle, BattleResult, BattleRng, Choice, Progress, Request, SideId, SlotAction, Team};
-use pikapro_protocol::format_choice;
+use pikapro_protocol::{Perspective, Renderer, format_choice};
 use pikapro_view::{OwnOverlay, PlayerView, PublicTracker, Unavailable};
 use porygon::{agent::Agent, contract::{Fnv1a, Stream, rng_for, stream_seed}, engine::MAX_REQUESTS};
 use std::fmt::Write;
@@ -18,6 +18,52 @@ enum Mode<'a> {
     Replay(&'a [Action]),
 }
 
+fn resolve(battle: &mut Battle, tracker: &mut PublicTracker, mode: &mut Mode<'_>, request: u32,
+           tape: &mut Vec<Action>) -> Result<()> {
+    for event in battle.drain_events() { tracker.apply(&event); }
+    let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
+    let mut left = pending.iter().filter(|&&x| x).count();
+    if left == 0 { return Err("empty request".into()); }
+    for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
+        let mut own = OwnOverlay::from_request(&battle.request_data(side));
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            if tries > 8 { return Err("unavailable action retry limit".into()); }
+            let shown = pikapro::legal::shown_actions(battle, side, &own.revealed());
+            let choice = match &mut *mode {
+                Mode::Play(agents, rngs) => agents[side.index()]
+                    .decide(&PlayerView::new(side, tracker, &own), &shown, &mut rngs[side.index()])
+                    .ok_or("empty decision")?,
+                Mode::Replay(entries) => entries.get(tape.len()).ok_or("short tape")?.choice,
+            };
+            if !shown.is_legal(&choice) { return Err("action outside shown menu".into()); }
+            let accepted = battle.legal_actions(side).is_legal(&choice);
+            let entry = Action { request, side, choice, accepted };
+            if let Mode::Replay(entries) = &*mode
+                && entries[tape.len()] != entry {
+                return Err("request, seat or refusal differs on replay".into());
+            }
+            tape.push(entry);
+            if accepted {
+                left -= 1;
+                let progress = battle.submit(side, choice).map_err(|e| format!("submit: {e:?}"))?;
+                let expected = if left == 0 { Progress::Resolved } else { Progress::Waiting };
+                if progress != expected { return Err("unexpected progress".into()); }
+                break;
+            }
+            let Choice::Actions(actions) = choice else { return Err("unexpected preview".into()) };
+            let hidden = match actions[0] {
+                SlotAction::Switch(_) => Unavailable::Switch,
+                SlotAction::Move { index, .. } => Unavailable::Move { index },
+                SlotAction::Pass => return Err("illegal pass".into()),
+            };
+            if !own.reject(battle, 0, hidden) { return Err("no new restriction".into()); }
+        }
+    }
+    Ok(())
+}
+
 fn play(mut battle: Battle, mut mode: Mode<'_>) -> Result<(BattleResult, Vec<Action>)> {
     if battle.format().id != "gen9randombattle" || battle.turn() != 1 {
         return Err("expected a Random Battle opening".into());
@@ -25,47 +71,7 @@ fn play(mut battle: Battle, mut mode: Mode<'_>) -> Result<(BattleResult, Vec<Act
     let mut tracker = PublicTracker::for_format(battle.format());
     let mut tape = Vec::new();
     for request in 1..=MAX_REQUESTS {
-        for event in battle.drain_events() { tracker.apply(&event); }
-        let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
-        let mut left = pending.iter().filter(|&&x| x).count();
-        if left == 0 { return Err("empty request".into()); }
-        for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
-            let mut own = OwnOverlay::from_request(&battle.request_data(side));
-            let mut tries = 0;
-            loop {
-                tries += 1;
-                if tries > 8 { return Err("unavailable action retry limit".into()); }
-                let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
-                let choice = match &mut mode {
-                    Mode::Play(agents, rngs) => agents[side.index()]
-                        .decide(&PlayerView::new(side, &tracker, &own), &shown, &mut rngs[side.index()])
-                        .ok_or("empty decision")?,
-                    Mode::Replay(entries) => entries.get(tape.len()).ok_or("short tape")?.choice,
-                };
-                if !shown.is_legal(&choice) { return Err("action outside shown menu".into()); }
-                let accepted = battle.legal_actions(side).is_legal(&choice);
-                let entry = Action { request, side, choice, accepted };
-                if let Mode::Replay(entries) = &mode
-                    && entries[tape.len()] != entry {
-                    return Err("request, seat or refusal differs on replay".into());
-                }
-                tape.push(entry);
-                if accepted {
-                    left -= 1;
-                    let progress = battle.submit(side, choice).map_err(|e| format!("submit: {e:?}"))?;
-                    let expected = if left == 0 { Progress::Resolved } else { Progress::Waiting };
-                    if progress != expected { return Err("unexpected progress".into()); }
-                    break;
-                }
-                let Choice::Actions(actions) = choice else { return Err("unexpected preview".into()) };
-                let hidden = match actions[0] {
-                    SlotAction::Switch(_) => Unavailable::Switch,
-                    SlotAction::Move { index, .. } => Unavailable::Move { index },
-                    SlotAction::Pass => return Err("illegal pass".into()),
-                };
-                if !own.reject(&battle, 0, hidden) { return Err("no new restriction".into()); }
-            }
-        }
+        resolve(&mut battle,&mut tracker,&mut mode,request,&mut tape)?;
         if let Some(result) = battle.result() {
             if matches!(mode, Mode::Replay(entries) if tape.len() != entries.len()) {
                 return Err("trailing actions".into());
@@ -74,6 +80,41 @@ fn play(mut battle: Battle, mut mode: Mode<'_>) -> Result<(BattleResult, Vec<Act
         }
     }
     Err("request cap exceeded".into())
+}
+
+#[derive(Debug,PartialEq,Eq)]
+pub(super) struct Next {
+    pub(super) opening: Opening,
+    played: Choice,
+    lines: Vec<String>,
+    own: OwnOverlay,
+    pub(super) request: Request,
+    pub(super) menu: Vec<SlotAction>,
+    pub(super) base: usize,
+}
+
+pub(super) fn after_one(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2], me: SideId) -> Result<Option<Next>> {
+    let mut battle = opening(&teams[0],&teams[1],SideId::P1,stream_seed(draw,Stream::Battle))?;
+    let first = Opening::observe(&battle,me)?;
+    let mut tracker = PublicTracker::for_format(battle.format());
+    let mut tape = Vec::new();
+    let mut mode = Mode::Play(agents,[Stream::AgentP1,Stream::AgentP2].map(|s| rng_for(draw,s)));
+    resolve(&mut battle,&mut tracker,&mut mode,1,&mut tape)?;
+    if battle.is_over() || battle.request(me)==Request::Wait { return Ok(None); }
+    let mut attempts = tape.iter().filter(|a| a.side==me);
+    let played = attempts.next().ok_or("no opening action")?;
+    if !played.accepted || attempts.next().is_some() { return Ok(None); }
+    let own = OwnOverlay::from_request(&battle.request_data(me));
+    let shown = pikapro::legal::shown_actions(&battle,me,&own.revealed());
+    if shown.slot(0).len()<2 { return Ok(None); }
+    let lines = Renderer::new(battle.format(),Perspective::Player(me)).log(battle.events());
+    for event in battle.drain_events() { tracker.apply(&event); }
+    let Mode::Play(_,mut rng) = mode else { return Err("expected live prefix".into()); };
+    let chosen = agents[me.index()].decide(&PlayerView::new(me,&tracker,&own),&shown,&mut rng[me.index()])
+        .ok_or("missing second decision")?;
+    let menu = shown.slot(0).to_vec();
+    let base = menu.iter().position(|&a| Choice::single(a)==chosen).ok_or("second decision outside menu")?;
+    Ok(Some(Next { opening:first, played:played.choice, lines, own, request:shown.request(), menu, base }))
 }
 
 pub(super) struct Game {
@@ -137,4 +178,20 @@ fn unsupported_agent_cannot_invoke_a_fallback() {
     let teams = [524288000,524288001].map(|key| super::generate(&source,key).unwrap());
     assert_eq!(verified(&teams, 7, [&Missing, &super::simple::Simple]).err().as_deref(),
         Some("empty decision"));
+}
+
+#[test]
+fn next_compares_public_events_and_private_requests() {
+    let draw = 842137601;
+    let source = super::generator().unwrap();
+    let teams = [2*draw,super::prior::BANK+1].map(|k| super::generate(&source,k).unwrap());
+    let policy = super::trial::incumbent().unwrap();
+    let run = || after_one(&teams,draw,[&policy,&policy],SideId::P1).unwrap().unwrap();
+    let frame = run();
+    let mut shorter = run();
+    assert!(shorter.lines.pop().is_some());
+    assert_ne!(shorter,frame);
+    let mut private = run();
+    private.own.updated = !private.own.updated;
+    assert_ne!(private,frame);
 }
