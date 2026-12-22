@@ -1620,3 +1620,12 @@ same cost and cap checks. The adjusted executable has SHA-256
 Advance that setting to both direct windows only if the confirmation
 passes. Neither the coefficients nor the external replication
 settings change.
+
+The 512 [confirmation games](../probes/search/evidence/series/confirmation.tar.gz)
+at 085eecc replayed. The [costs](../probes/search/evidence/series/confirmation.txt)
+were 360.074 and 367.431 CPU s, a 2.00% shortfall within tolerance.
+The peak per call was 60.43 and 65.78 ms respectively. The run
+took 384.56 s, 730.34 CPU s and 35176448 bytes peak process RSS.
+Freeze that build for the direct test. Use two workers across
+1024 pairs at 819200000 and 1024 at 822476800 with the two
+score and spending gates above.
