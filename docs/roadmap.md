@@ -185,11 +185,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Test alternate observation-conditioned priors on shared positions
    with matched work and measure transfer to a second independent opponent. Retire all
    projection trial and pilot draws, including the invalid 7k schedule.
-2. The reserve-order ablation retained the duel gains on Sets and
-   Uniform. Measure the effect of leading against a fast opponent
-   versus an unknown opening. Compare lead policies trained on diverse
-   opponent responses, then extend paired counterfactual training to
-   the first voluntary switch. Use only observation-conditioned
+2. The [opening matrices](exchange.md#full-opening-matrices) established
+   a larger Lead48 gain against fast opponents on all three populations.
+   The mixed head did not beat Lead48. Retire the training draws at
+   452198400 and three evaluation windows starting at 455475200.
+   Extend paired counterfactual training to the first voluntary switch
+   with Lead48 and Exchange48 frozen. Use only observation-conditioned
    proposals at decision time. Keep all existing test draws retired.
    Replicate on fresh archetypes and a second independent opponent
    before any external promotion.

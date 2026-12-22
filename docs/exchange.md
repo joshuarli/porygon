@@ -276,3 +276,50 @@ halving the paired difference of gains before bounding it. Use a
 threshold of 420 across all 21 one-sided bounds, reporting the
 interaction on the original scale. This diagnostic cannot promote
 a model or establish performance against Foul Play.
+
+### Full opening matrices
+
+**Lead48 gains more against fast leads, and also beats speed against
+unknown openings.** Both effects and the difference between them
+replicated on all three populations. Using a mixed response target
+did not establish an improvement over Lead48. Keep Lead48 frozen.
+
+Each entry gives the paired gain in percentage points with its
+simultaneous lower bound in parentheses.
+
+| Policy contrast | Response | Sets | Uniform | Hybrid |
+| --- | --- | ---: | ---: | ---: |
+| Lead48 vs speed | Fast | +1.96 (+0.60) | +2.07 (+1.01) | +1.96 (+0.68) |
+| Lead48 vs speed | Unknown | +0.79 (+0.03) | +0.73 (+0.10) | +0.80 (+0.06) |
+| Difference of Lead48 gains | Fast minus unknown | +1.17 (+0.10) | +1.34 (+0.53) | +1.16 (+0.13) |
+| Mixed vs Lead48 | Fast | +0.49 (−0.58) | −0.04 (−0.80) | −0.09 (−1.05) |
+| Mixed vs Lead48 | Unknown | +0.08 (−0.39) | +0.09 (−0.25) | −0.43 (−0.89) |
+| Fast vs unknown head | Fast | +0.76 (−0.72) | +0.85 (−0.21) | −0.18 (−1.49) |
+| Unknown vs fast head | Unknown | +0.85 (+0.22) | +0.27 (−0.21) | +0.98 (+0.37) |
+
+At 2065eba all 1179648 games passed replay. The 8192 training
+matrices and 24576 evaluation matrices had distinct seed and action
+checksums. There were 716263 distinct audited rosters including
+exclusions. The hybrid window reached 455549131 after 204 skipped
+registration pairs. Four workers on a shared macOS arm64 M5 Max used
+119.91 s elapsed, 385.49 s process CPU and 109707264 bytes peak RSS.
+No games with invalid registrations contributed a score.
+
+The [archive](../probes/search/evidence/openings) preserves all three
+heads, the response matrices and the paired histograms. Each matrix
+is a 36-character string in P1-major order, with a digit equal to
+twice the P1 score. Keep leading zeros. The checksum covers the
+36 ordered action shards. Slot strings use one-based registration
+indices for speed, Lead48 and, on test draws only, the fast, unknown
+and mixed heads. Regenerate with the locked workspace and a fresh
+output directory.
+
+```sh
+cargo build --release --locked --offline -p porygon --example transfer
+target/release/examples/transfer openings "$TMPDIR/openings" || exit 1
+r=probes/search/evidence/openings
+gzip -dc "$r/matrices.tsv.gz" | cmp - "$TMPDIR/openings/matrices.tsv"
+for file in fast.txt unknown.txt mixed.txt comparisons.tsv; do
+  cmp "$TMPDIR/openings/$file" "$r/$file" || exit 1
+done
+```
