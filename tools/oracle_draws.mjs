@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {checkSwitches} from './oracle_switches.mjs';
 
 const [, oracle, file] = process.argv;
 const {draws} = JSON.parse(readFileSync(file, 'utf8'));
@@ -16,37 +17,10 @@ let consumed = 0;
 let choice = 0;
 const switches = [];
 
-function checkSwitches(battle, id) {
-    const request = battle.getSide(id).activeRequest;
-    if (!request?.active?.[0]?.maybeTrapped) return;
-    for (const [slot, mon] of request.side.pokemon.entries()) {
-        if (mon.active || mon.condition === '0 fnt') continue;
-        const copy = Battle.fromJSON(battle.toJSON());
-        const side = copy.getSide(id);
-        const updates = [];
-        copy.send = (kind, text) => updates.push([kind, text]);
-        const accepted = side.choose(`switch ${slot + 1}`);
-        if (accepted) {
-            if (updates.length || !side.choice.cantUndo || side.choice.actions[0].target.position !== slot) {
-                throw new Error(`Unexpected switch at choice ${choice}`);
-            }
-        } else {
-            const active = side.activeRequest.active[0];
-            if (!active.trapped || active.maybeTrapped || !side.activeRequest.update ||
-                updates.length !== 2 || updates.some(([kind]) => kind !== 'sideupdate') ||
-                !updates[0][1].startsWith(`${id}\n|error|[Unavailable choice] Can't switch: The active Pokémon is trapped`) ||
-                !updates[1][1].startsWith(`${id}\n|request|`)) {
-                throw new Error(`Unexpected refusal at choice ${choice}`);
-            }
-        }
-        switches.push(`|switchcheck|${choice}|${id}|${slot + 1}|${accepted ? 'accepted' : 'trapped'}`);
-    }
-}
-
 BattleStream.prototype._writeLine = function(type, line) {
     if (type === 'p1' || type === 'p2') {
         ++choice;
-        checkSwitches(this.battle, type);
+        checkSwitches(Battle, this.battle, type, choice, switches);
     }
     const result = writeLine.call(this, type, line);
     if (type === 'start') {

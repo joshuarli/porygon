@@ -269,3 +269,50 @@ The SHA-256 of the generated scenario is
 `5f50d639fcc13539ac29ff520d9c2b3cf720720688899add108ed45c34d5805c`.
 The P1 prefix hashes to
 `7c7dce04fa5831fa25081d993773812954285d51a9c75a0a3c5dbe386bf530b2`.
+
+## Full archive comparison
+
+`oracle batch` accepts 1–8,192 contiguous, unswapped native Sets games from
+the frozen heuristic. It replays each tape and regenerates the entire shard
+with that agent, checking the manifest, choices and provenance. A fresh
+Showdown battle consumes precisely the recorded random words and decisions
+for each game, with both teams validated. The same trace comparison as the
+arena check covers requests, random draws, private and public channels,
+omniscient events and the alternative switches on maybe-trapped requests.
+This only exercises choices and counterfactual switches actually tested.
+
+```sh
+probes/pikapro/scripts/provision-oracle.sh
+export ORACLE="$PWD/.probe-cache/showdown-oracle/oracle.mjs"
+cargo build --release --offline --locked -p porygon --bin porygon
+cargo build --release --offline --locked --manifest-path probes/search/Cargo.toml --target-dir target/search --example oracle
+mkdir -p .work/tmp
+target/release/porygon batch 593100800 1024 4 heuristic .work/tmp/pilot
+target/search/release/examples/oracle batch "$ORACLE" .work/tmp/pilot 593100800 1024 .work/tmp/results
+cmp .work/tmp/results/results.tsv probes/search/evidence/oracle/batch-pilot.tsv
+```
+
+The Rust probe launches `node tools/oracle_batch.mjs "$ORACLE"` once per
+slice. The adapter checks the harness and lockfile hashes and resolves the
+simulator from that installation. Send one compact scenario per line. Each
+response begins with a status byte (0 trace, 1 error), a big-endian u32 byte
+count and UTF-8 text capped at 16 MiB by the reader. Each output directory
+must be new. Failed comparisons preserve the original JSON, trace or rejection
+and error under the seed and return failure. A partial slice has no accepted
+result. The digest binds source, pins, tapes, scenarios and trace lines except
+clock lines. Counters after `failed` include only passing games.
+
+Two independent pilot invocations on Node 26.14.0 produced identical rows
+for 1,024 games including 96,373 draws, 57,070 requests, ten candidate
+switches accepted and 34 refused. Wrong seed, other agent, zero count and
+output reuse all failed. The single-game comparison still reproduces all
+1,024 archived v10 records.
+
+For the separate million-game test freeze seeds 589824000 through
+590823999. Compare a six-worker build with a four-worker restart from
+131,072 games and a fully cached run. Require identical hashes across
+all 7,813 files, one million unique native records, then exact agreement
+on every game in 244 slices of 4,096 and one of 576. Check each slice
+against the original blocks before comparison. Retain all disagreements
+without replacing seeds. Even a complete pass applies only to this corpus,
+format and revision. The archive remains experimental.

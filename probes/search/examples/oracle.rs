@@ -1,3 +1,5 @@
+#[path = "oracle/batch.rs"]
+mod batch;
 #[path = "../src/interrupt.rs"]
 mod interrupt;
 
@@ -19,6 +21,10 @@ const HELP: &str = "oracle emit ARCHIVE NEW_DIR | oracle check ARCHIVE DIR
   Ctrl-C discards uncommitted work after the current game (130), twice stops immediately.
   Example: oracle emit probes/search/evidence/v8-21k cases
   See docs/qualification.md for the pinned capture command.
+oracle batch PATH/TO/oracle.mjs HEURISTIC_ARCHIVE FIRST COUNT NEW_DIR
+  Compare 1 to 8192 consecutive heuristic Sets games in one pinned Node process.
+  Keep discrepancies, print a TSV summary and exit nonzero on any divergence.
+  Example: oracle batch ./showdown-oracle/oracle.mjs games 593100800 128 receipts
 oracle ice-face emit > case.json
 oracle ice-face check TRACE > p1.channel
   Reproduce two Ice Face changes between player requests on the registered Sets teams.";
@@ -161,7 +167,19 @@ impl Game {
     fn check(&self, path: &Path, rival: SideId) -> Result<String> {
         let meta = path.metadata().map_err(|e| format!("{path:?}: {e}"))?;
         if !meta.is_file() || meta.len() > 16*1024*1024 { return Err("invalid capture size or type".into()); }
-        let mut theirs: Vec<_> = fs::read_to_string(path).map_err(|e| e.to_string())?.lines().map(str::to_owned).collect();
+        let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let reveals = self.compare_trace(&text)?;
+        let t = &self.triggers;
+        let requests = self.replay.requests.iter().map(Vec::len).sum::<usize>();
+        let cases = if t.requests.is_empty() { "-".into() } else { t.requests.join(",") };
+        Ok(format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{rival:?}\t{}\t{}\t{cases}", self.words.len(), requests,
+            self.scenario.choices.len(), t.moves, t.trapped, t.maybe_trapped, t.locked, t.recharge,
+            t.reviving, t.tera, reveals, t.accepted.iter().sum::<usize>(), t.refused.iter().sum::<usize>(),
+            t.accepted[rival.index()], t.refused[rival.index()]))
+    }
+
+    fn compare_trace(&self, text: &str) -> Result<usize> {
+        let mut theirs: Vec<_> = text.lines().map(str::to_owned).collect();
         let end = theirs.iter().position(|s| s.starts_with("|switchcheck|")).unwrap_or(theirs.len());
         if theirs[end..] != self.triggers.switches {
             return Err(format!("alternative switches: expected {:?}, observed {:?}", self.triggers.switches, &theirs[end..]));
@@ -177,14 +195,7 @@ impl Game {
         if let Some((side,diff)) = check_replay_channels(&self.scenario, &self.replay, &normalize(&theirs,true), true) {
             return Err(format!("{side:?} line {}: {diff}", diff.index+1));
         }
-        let t = &self.triggers;
-        let requests = self.replay.requests.iter().map(Vec::len).sum::<usize>();
-        let reveals = ours.iter().filter(|line| line.starts_with("|replace|")).count();
-        let cases = if t.requests.is_empty() { "-".into() } else { t.requests.join(",") };
-        Ok(format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{rival:?}\t{}\t{}\t{cases}", self.words.len(), requests,
-            self.scenario.choices.len(), t.moves, t.trapped, t.maybe_trapped, t.locked, t.recharge,
-            t.reviving, t.tera, reveals, t.accepted.iter().sum::<usize>(), t.refused.iter().sum::<usize>(),
-            t.accepted[rival.index()], t.refused[rival.index()]))
+        Ok(ours.iter().filter(|line| line.starts_with("|replace|")).count())
     }
 }
 
@@ -308,6 +319,14 @@ fn main() -> Result<()> {
         eprintln!("{}", game.check(trace.as_ref(), SideId::P1)?);
         print!("{}", ice_channel(&game)?);
         return Ok(());
+    }
+    if let [command,oracle,input,first,count,out] = args.as_slice() && command == "batch" {
+        interrupt::watch_signals().map_err(|e| e.to_string())?;
+        let first = first.to_str().and_then(|n| n.parse::<u64>().ok()).ok_or("invalid first seed")?;
+        let count = count.to_str().and_then(|n| n.parse::<u64>().ok()).ok_or("invalid game count")?;
+        let result = batch::compare(oracle.as_ref(),input.as_ref(),first,count,out.as_ref());
+        interrupt::checkpoint();
+        return result;
     }
     let [command, input, output] = args.as_slice() else { usage() };
     interrupt::watch_signals().map_err(|e| e.to_string())?;
