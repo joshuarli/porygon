@@ -24,6 +24,11 @@ fn visits_budget_matches_donor_batch_boundaries() {
     }
     assert_eq!(schedule(Policy::Race), [2000,2000,2000,2000,4000,4000,4000]);
     check_isolation(Policy::Visits22k);
+    for model in [posterior::Model::Uniform, posterior::Model::Calibrated] {
+        let policy = Policy::Inference(model);
+        assert_eq!(schedule(policy), schedule(Policy::Visits22k));
+        check_isolation(policy);
+    }
 }
 
 #[test]

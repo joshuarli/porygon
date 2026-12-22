@@ -100,3 +100,54 @@ Losing particles explains the deterioration relative to the complete
 preview pool. This says nothing about the 161 games with no survivors
 or about equal-compute playing strength. The same arena test above
 prints the count-matched control.
+
+## Calibrating the active opponent's set
+
+The pinned Sets generator draws uniformly among eligible set rows for
+a form before validation. Visits samples from the empirical frequencies
+in the same 4096-team pool used throughout. Compare three distributions
+on the same compatible candidates. The empirical control uses frequency,
+the uniform control assigns equal mass to distinct sets and the fitted
+model uses a linear softmax. A class ignores gender and move order.
+Within a class retain the observed distribution of move orders.
+
+Use the [frozen v7 development archives](arena.md#v7-process-cpu-calibration)
+4100 and 3550 for training (21957 active-foe observations), 3750 for
+validation and [v5](arena.md#v5-development-baseline) for replication.
+All four archives have distinct seeds and both seats. The score is for
+the native agent predicting the opposing registration. Use only move
+requests with at least two options and a living opposing active.
+The evaluator can align preview rows with the registration in this
+format. A disguise can still mislead the player. No truth, match ID,
+seed or final result enters candidate selection or prediction.
+
+The fit uses 24 passes of conditional log likelihood on represented
+targets with at least two classes. Use learning rate 0.025 divided by
+the square root of the one-based epoch, with L2 coefficient 0.0005.
+Features include log frequency, missing item and ability activations,
+previous equal-priority move order, entry hazards and different revealed
+moves on a potential Choice user. Current stages, paralysis, Choice Scarf,
+Tailwind and Trick Room approximate speed at the previous action. The
+features are fallible evidence. They never eliminate a legal candidate.
+
+Score exact-set multiclass Brier loss, keeping zero true probability if
+the correct class is missing. Exclude and count empty pools. For five
+independent draws from p, expected histogram loss adds
+(1 − sum of squared probabilities)/5. Expected inclusion of the true
+class is 1 − (1 − p_true)^5. Average observations within each team seed,
+then take the mean and paired standard error across the 256 seeds.
+These expectations assume five samples without the search deadline.
+Build the [search probe](paired-search.md#reproduction) and run
+`target/search/release/porygon-search posterior` to refit, check each
+frozen coefficient within 1e-10 and replay the four archives.
+
+| Archive | Observations / empty / represented | Empirical | Uniform | Fitted | Fitted minus empirical ± SE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| v7-3750 | 11519 / 93 / 11330 | .63862 | .61942 | .60500 | −.03362 ± .00419 |
+| v5 | 11119 / 56 / 10970 | .64530 | .62610 | .61171 | −.03359 ± .00421 |
+
+Expected five-draw loss fell from .75784 to .72544 on v7 and .76656
+to .73377 on v5. Expected inclusion rose from .73173 to .76084 and
+from .73066 to .75485. The two equal-weight controls had expected
+inclusion .74805 and .74386. This tests inference on synthetic Sets
+and does not measure strategic improvement.

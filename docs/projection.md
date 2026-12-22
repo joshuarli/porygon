@@ -384,3 +384,35 @@ tar -xzf probes/search/evidence/controls/matches.tar.gz -C "$TMPDIR/controls"
 for d in "$TMPDIR/controls"/*; do target/release/porygon verify "$d" || exit 1; done
 target/release/examples/transfer controls "$TMPDIR/controls"
 ```
+
+## Active set weighting
+
+Compare Visits22k with uniform and [fitted](reconstruction.md#calibrating-the-active-opponents-set)
+set weights for the active opponent on move requests only. Keep bench,
+preview, fallback, revealed constraints, 60 ms start cutoff and five
+sample budgets fixed. The three-arm calibration on 16 pairs from
+373555200 used respectively 17.895 / 18.728, 21.737 / 20.988 and
+18.872 / 19.142 native / v7 CPU seconds. All 96 games replayed.
+Retire these games from scoring.
+
+Freeze two v7 windows of 128 pairs at 376832000 and 380108800 and a
+Simple control of 128 pairs at 383385600. Use eight blocks of 16 per
+window. Interleave arms at each block with three workers. The primary
+development contrast is fitted minus Visits against v7, averaged
+across the 256 seed pairs. Secondary contrasts are uniform minus
+Visits and fitted minus uniform against v7 and all three contrasts
+against Simple. Report paired standard errors, the one-sided mixture
+lower bound at threshold 120 (six contrasts), actual CPU per window,
+search coverage, warnings, work and memory. No early stopping. Require
+a positive primary bound and native / v7 CPU within 0.95–1.05 for
+both arms in each window before advancing to independent replication.
+This screen cannot promote a champion. Keep all draws retired.
+
+```sh
+PORYGON_SEARCH="$arm" "$s" projection "$opponent" 5 250 "$((first+16*i))" 16 "$out" 2>"$out.log"
+target/release/porygon verify "$out"
+```
+
+Use visits-22k, uniform-sets and calibrated-sets as arm values.
+The opponent is v7:$PRIOR or simple. Use the pinned environment and
+the same process clocks as the v7 baseline. Simple's time is elapsed.

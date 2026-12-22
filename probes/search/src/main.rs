@@ -3,6 +3,7 @@
 mod arena;
 mod continuations;
 mod reanalysis;
+mod posterior;
 #[cfg(test)]
 mod tests;
 
@@ -73,6 +74,13 @@ fn build(species: SpeciesId, ability: AbilityId, item: Option<ItemId>, moves: &[
         m.pp = data.pp as i8;
     }
     Some(p)
+}
+
+fn compatible(m: &MonView, s: &PokemonSet) -> bool {
+    m.level == s.level && m.moves.iter().all(|x| s.moves.contains(&x.id)) &&
+        m.own_item.of(m.item).is_none_or(|item| Some(item) == s.item) &&
+        m.base_ability.known().is_none_or(|a| a == s.ability) &&
+        m.tera_type.is_none_or(|t| Some(t) == s.tera_type)
 }
 
 fn enemy(mon: &MonView, set: &PokemonSet) -> Option<Pokemon> {
@@ -173,6 +181,7 @@ fn read_clock(clock: libc::clockid_t) -> Option<Duration> {
 enum Policy {
     Visits,
     Visits22k,
+    Inference(posterior::Model),
     SmallPrior,
     HeuristicFallback,
     ExchangeOnly,
@@ -188,7 +197,7 @@ enum Policy {
 impl Policy {
     fn budget(self) -> (usize, u32) {
         match self {
-            Self::Visits | Self::Visits22k | Self::SmallPrior | Self::HeuristicFallback
+            Self::Visits | Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback
             | Self::Values | Self::Stratified | Self::Advice => (5, 4000),
             Self::ExchangeOnly => (0, 0),
             Self::BudgetedVisits(iterations) => (5, iterations),
@@ -200,7 +209,7 @@ impl Policy {
 
     fn iterations(self, index: usize) -> u32 {
         match self {
-            Self::Visits22k | Self::SmallPrior | Self::HeuristicFallback if matches!(index, 1 | 3) => 5000,
+            Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback if matches!(index, 1 | 3) => 5000,
             Self::Race if index >= 4 => 4000,
             _ => self.budget().1.div_ceil(1000) * 1000,
         }
@@ -208,7 +217,7 @@ impl Policy {
 
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
-            Self::Visits | Self::Visits22k | Self::SmallPrior | Self::HeuristicFallback
+            Self::Visits | Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback
             | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
                 f64::from(node.visits) / f64::from(iterations.max(1))
             }
@@ -226,6 +235,7 @@ struct Projection {
     policy: Policy,
     judge: Option<porygon::student::Student>,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
+    posterior: Option<(posterior::Pool, posterior::Model)>,
     fallback: Exchange,
     name: String,
 }
@@ -259,7 +269,11 @@ impl Projection {
         id.write(include_bytes!("../Cargo.lock"));
         id.write(include_bytes!("../Cargo.toml"));
         id.write(fallback.name().as_bytes());
-        Ok(Self { policy, prior, fallback, judge: None, name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
+        let posterior = if let Policy::Inference(model) = policy {
+            id.write(include_bytes!("posterior.rs"));
+            Some((posterior::Pool::new(&prior), model))
+        } else { None };
+        Ok(Self { policy, prior, posterior, fallback, judge: None, name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
     fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
@@ -289,12 +303,13 @@ impl Projection {
         let foe = &mut state.side_two;
         for (i, m) in view.foe_side().mons.iter().enumerate() {
             let sets = self.prior.get(&m.details_species)?;
-            let compatible: Vec<_> = sets.iter().filter(|s| {
-                m.level == s.level && m.moves.iter().all(|x| s.moves.contains(&x.id)) &&
-                m.own_item.of(m.item).is_none_or(|item| Some(item) == s.item) &&
-                m.base_ability.known().is_none_or(|a| a == s.ability) &&
-                m.tera_type.is_none_or(|t| Some(t) == s.tera_type)
-            }).collect();
+            if let Some((pool, model)) = &self.posterior && legal.request() == Request::Move
+                && view.foe_side().slots[0].row == Some(i as u8)
+            {
+                foe.pokemon.pkmn[i] = enemy(m, sets.get(pool.draw(*model, view, rng)?)?)?;
+                continue;
+            }
+            let compatible: Vec<_> = sets.iter().filter(|s| compatible(m, s)).collect();
             if compatible.is_empty() { return None; }
             let set = if self.policy == Policy::Stratified {
                 let count = self.policy.budget().0;
@@ -384,7 +399,7 @@ impl Projection {
             if ours.is_empty() || theirs.is_empty() { return None; }
             let work = self.policy.iterations(index);
             let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, work);
-            if matches!(self.policy, Policy::Visits22k | Policy::SmallPrior | Policy::HeuristicFallback) {
+            if matches!(self.policy, Policy::Visits22k | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
                 assert_eq!(result.iteration_count, work, "donor iteration drift");
                 eprintln!("projection_iterations {}", result.iteration_count);
             }
@@ -473,6 +488,9 @@ Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1
 Use visits-22k for up to five samples of 4000, 5000, 4000, 5000 and 4000 iterations.
 Controls for visits-22k: small-prior uses 1024 teams, heuristic-fallback changes unsupported decisions,
 exchange-only skips search and uses Exchange48 on all non-forced decisions.
+uniform-sets and calibrated-sets use visits-22k with uniform or fitted active foe set weights on move requests.
+Example: PORYGON_SEARCH=calibrated-sets porygon-search projection simple 5 250 373555200 2 trial
+{}
 {}
 porygon-search collect DIR... > rows
 porygon-search transfer V7_DIR... > comparison.tsv
@@ -482,8 +500,15 @@ porygon-search relabel REPEATS V7_DIR... > targets.tsv
 porygon-search fit-search value|policy TARGETS V7_DIR... > model
 porygon-search score-search MODEL TRANSFER V7_DIR... > decisions.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
-Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP);
+Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP, posterior::HELP);
         return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some(posterior::COMMAND) {
+        if std::env::args_os().len() != 2 {
+            eprintln!("{}", posterior::HELP);
+            std::process::exit(2);
+        }
+        return posterior::run();
     }
     if std::env::args().nth(1).as_deref() == Some(reanalysis::COMMAND) {
         let Some(selected) = reanalysis::range(&std::env::args().skip(2).collect::<Vec<_>>()) else {
@@ -512,6 +537,8 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         let policy = match std::env::var("PORYGON_SEARCH").as_deref() {
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
             Ok("visits-22k") => Policy::Visits22k,
+            Ok("uniform-sets") => Policy::Inference(posterior::Model::Uniform),
+            Ok("calibrated-sets") => Policy::Inference(posterior::Model::Calibrated),
             Ok("small-prior") => Policy::SmallPrior,
             Ok("heuristic-fallback") => Policy::HeuristicFallback,
             Ok("exchange-only") => Policy::ExchangeOnly,
