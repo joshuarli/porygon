@@ -14,6 +14,7 @@ mod reanalysis;
 mod intervention;
 mod interrupt;
 mod posterior;
+mod population;
 #[cfg(test)]
 mod tests;
 
@@ -264,6 +265,7 @@ struct Projection {
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
     posterior: Option<(posterior::Pool, posterior::Model)>,
     fallback: Exchange,
+    reserve: Option<arena::lead::Lead>,
     name: String,
 }
 
@@ -307,7 +309,7 @@ impl Projection {
             id.write(include_bytes!("posterior.rs"));
             (posterior::Pool::new(&prior),model)
         });
-        Ok(Self { policy, prior, posterior, fallback, judge: None, allocation: None, forecast: None,
+        Ok(Self { policy, prior, posterior, fallback, reserve: None, judge: None, allocation: None, forecast: None,
             #[cfg(porygon_leaf)]
             leaf: None,
             #[cfg(porygon_leaf)]
@@ -320,6 +322,8 @@ impl Projection {
     fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
               offsets: &mut [usize; 6], draw: usize) -> Option<State> {
         if view.own.mons.len() != 6 || view.foe_side().mons.len() != 6 { return None; }
+        if self.reserve.is_some() && view.foe_side().mons.iter()
+            .any(|m| !self.prior.contains_key(&m.details_species)) { return None; }
         let mut state = State::default();
         state.team_preview = matches!(legal.request(), Request::TeamPreview { .. });
         let own = &mut state.side_one;
@@ -547,6 +551,7 @@ impl Projection {
             return Some((c, true));
         }
         eprintln!("fallback {:?}", legal.request());
+        if let Some(reserve) = &self.reserve { return reserve.decide(v,legal,rng).map(|choice| (choice,false)); }
         match self.policy {
             Policy::HeuristicFallback => porygon::agents::Heuristic.decide(v, legal, rng),
             _ => self.fallback.decide(v, legal, rng),
@@ -586,6 +591,7 @@ fn visit_budget(text: &str) -> Result<Policy, &'static str> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
+        println!("{}",population::HELP);
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 porygon-search guided-reuse|guided-seeds OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
   Meter guided strategies in process CPU nanoseconds per request, including waits and retries.
@@ -623,6 +629,9 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         #[cfg(porygon_leaf)]
         println!("{}\n{}\n{}", leaf::HELP,distill::replies::live::HELP,shared::HELP);
         return Ok(());
+    }
+    if std::env::args().nth(1).as_deref()==Some("population") {
+        return Ok(population::run(&std::env::args().skip(2).collect::<Vec<_>>())?);
     }
     if std::env::args().nth(1).as_deref() == Some("distill") {
         return distill::run(&std::env::args().skip(2).collect::<Vec<_>>());
@@ -672,6 +681,9 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
             Ok("visits-21k") => Policy::Visits21k,
             Ok(text) if text.starts_with("paced-visits:") => pace(&text[13..])?,
+            Ok(text) if text.starts_with("reserve-visits:") => {
+                return arena::run(Some(Box::new(population::engine(text)?)),None);
+            }
             Ok("visits-22k") => Policy::Visits22k,
             Ok(mode) if matches!(mode.split(':').next(), Some("confidence-visits" | "distilled-visits")) => {
                 let agent = allocation::engine(mode)?;

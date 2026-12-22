@@ -1,0 +1,25 @@
+smoke/sets/simple pairs=4 half_points=[12, 8, 12, 8] calls=179 games_with_search=8 work=3421654000,29648000,29677833,155,22,775,4056000
+smoke/sets/simple vs epoch64 delta=0.25000000 lower=-0.93119016 hist=[1, 0, 0, 0, 0, 0, 2, 0, 1]
+smoke/sets/simple vs student32 delta=0.00000000 lower=-0.94537016 hist=[1, 0, 0, 0, 1, 0, 2, 0, 0]
+smoke/sets/simple vs lead48 delta=0.25000000 lower=-0.83876674 hist=[0, 0, 0, 0, 2, 0, 2, 0, 0]
+smoke/sets/duel pairs=4 half_points=[14, 8, 10, 10] calls=164 games_with_search=8 work=4051482000,35069000,35956666,161,0,805,3414000
+smoke/sets/duel vs epoch64 delta=0.37500000 lower=-0.82159375 hist=[0, 0, 0, 0, 1, 0, 3, 0, 0]
+smoke/sets/duel vs student32 delta=0.25000000 lower=-0.84933268 hist=[0, 0, 1, 0, 0, 0, 3, 0, 0]
+smoke/sets/duel vs lead48 delta=0.25000000 lower=-0.83876674 hist=[0, 0, 0, 0, 2, 0, 2, 0, 0]
+smoke/uniform/simple pairs=4 half_points=[10, 8, 4, 10] calls=203 games_with_search=1 work=49947000,23651000,23674000,2,187,10,38000
+smoke/uniform/simple vs epoch64 delta=0.12500000 lower=-0.85434100 hist=[0, 0, 0, 0, 3, 0, 1, 0, 0]
+smoke/uniform/simple vs student32 delta=0.37500000 lower=-0.82660846 hist=[0, 0, 0, 0, 2, 0, 1, 0, 1]
+smoke/uniform/simple vs lead48 delta=0.00000000 lower=-0.86845194 hist=[0, 0, 0, 0, 4, 0, 0, 0, 0]
+smoke/uniform/duel pairs=4 half_points=[8, 10, 6, 8] calls=238 games_with_search=0 work=3910000,53000,53083,0,223,0,0
+smoke/uniform/duel vs epoch64 delta=-0.12500000 lower=-0.95227838 hist=[1, 0, 0, 0, 2, 0, 1, 0, 0]
+smoke/uniform/duel vs student32 delta=0.12500000 lower=-0.85434100 hist=[0, 0, 0, 0, 3, 0, 1, 0, 0]
+smoke/uniform/duel vs lead48 delta=0.00000000 lower=-0.86845194 hist=[0, 0, 0, 0, 4, 0, 0, 0, 0]
+smoke/hybrid/simple pairs=4 half_points=[14, 14, 8, 14] calls=160 games_with_search=2 work=84731000,28623000,28809750,3,155,15,55000
+smoke/hybrid/simple vs epoch64 delta=0.00000000 lower=-0.86845194 hist=[0, 0, 0, 0, 4, 0, 0, 0, 0]
+smoke/hybrid/simple vs student32 delta=0.37500000 lower=-0.82159375 hist=[0, 0, 0, 0, 1, 0, 3, 0, 0]
+smoke/hybrid/simple vs lead48 delta=0.00000000 lower=-0.86845194 hist=[0, 0, 0, 0, 4, 0, 0, 0, 0]
+smoke/hybrid/duel pairs=4 half_points=[12, 14, 12, 12] calls=150 games_with_search=0 work=2572000,73000,72709,0,146,0,0
+smoke/hybrid/duel vs epoch64 delta=-0.12500000 lower=-0.88918101 hist=[0, 0, 1, 0, 3, 0, 0, 0, 0]
+smoke/hybrid/duel vs student32 delta=0.00000000 lower=-0.87720573 hist=[0, 0, 1, 0, 2, 0, 1, 0, 0]
+smoke/hybrid/duel vs lead48 delta=0.00000000 lower=-0.86845194 hist=[0, 0, 0, 0, 4, 0, 0, 0, 0]
+blocks=6 passed=[0, 0, 0]

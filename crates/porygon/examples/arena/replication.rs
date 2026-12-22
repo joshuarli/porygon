@@ -77,7 +77,7 @@ fn reserve(seen: &mut Rosters, draw: &Draw) -> bool {
 }
 
 fn schedule(sets: &Teams, uniform: &Teams, mut seen: Rosters)
-    -> Result<(BTreeMap<u64, Vec<u64>>,usize)> {
+    -> Result<(BTreeMap<u64, Vec<u64>>,Rosters)> {
     let mut overlaps = Vec::new();
     for block in 0..12 {
         let first = 671744000 + 32768 * block;
@@ -114,7 +114,27 @@ fn schedule(sets: &Teams, uniform: &Teams, mut seen: Rosters)
     }
     if seen.len() != prior + 2 * PAIRS * plan.len() { return Err("roster count mismatch".into()); }
     eprintln!("reserved {} blocks prior={prior} distinct={}",plan.len(),seen.len());
-    Ok((plan,seen.len()))
+    Ok((plan,seen))
+}
+
+fn panels(sets: &Teams,uniform: &Teams) -> Result<(BTreeMap<u64,Vec<u64>>,Rosters)> {
+    let mut seen = openings::exclusions(sets, uniform)?;
+    let mut draw = |seed, pool, n| openings::draw(sets, uniform, &mut seen, seed, pool, n);
+    draw(openings::TRAIN,"train",openings::PAIRS)?;
+    for (i,pool) in POOLS.into_iter().enumerate() {
+        draw(openings::TEST+32768*i as u64,pool,openings::PAIRS)?;
+    }
+    for i in 0..4 { draw(478412800+32768*i,"train",16384)?; }
+    for i in 0..24 { draw(481689600+32768*i,POOLS[i as usize/8],PAIRS)?; }
+    draw(665190400,"train",5)?;
+    for i in 0..29 {
+        draw(668467200+32768*i,POOLS[i as usize/(2*BLOCKS)],PAIRS)?;
+    }
+    schedule(sets,uniform,seen)
+}
+
+pub(super) fn exclusions(sets: &Teams,uniform: &Teams) -> Result<Rosters> {
+    panels(sets,uniform).map(|(_,seen)| seen)
 }
 
 fn experiment(dir: &Path) -> std::result::Result<bool, Box<dyn std::error::Error>> {
@@ -131,19 +151,9 @@ fn experiment(dir: &Path) -> std::result::Result<bool, Box<dyn std::error::Error
     }
     let sets = Teams::gen9ou_sets()?;
     let uniform = Teams::gen9ou_uniform()?;
-    let mut seen = openings::exclusions(&sets, &uniform)?;
-    let mut draw = |seed, pool, n| openings::draw(&sets, &uniform, &mut seen, seed, pool, n);
-    draw(openings::TRAIN,"train",openings::PAIRS)?;
-    for (i,pool) in POOLS.into_iter().enumerate() {
-        draw(openings::TEST+32768*i as u64,pool,openings::PAIRS)?;
-    }
-    for i in 0..4 { draw(478412800+32768*i,"train",16384)?; }
-    for i in 0..24 { draw(481689600+32768*i,POOLS[i as usize/8],PAIRS)?; }
-    draw(665190400,"train",5)?;
-    for i in 0..29 {
-        draw(668467200+32768*i,POOLS[i as usize/(2*BLOCKS)],PAIRS)?;
-    }
-    let (plan, distinct) = schedule(&sets,&uniform,seen)?;
+    let (plan, seen) = panels(&sets,&uniform)?;
+    let distinct = seen.len();
+    drop(seen);
     let mut rows = BufWriter::new(File::create_new(dir.join("pairs.tsv"))?);
     writeln!(rows,"seed\tlead48\tepoch64\tstudent32\texchange48")?;
     let mut blocks = File::create_new(dir.join("blocks.tsv"))?;

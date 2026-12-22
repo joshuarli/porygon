@@ -4,7 +4,7 @@ pub(crate) mod arbiter;
 #[path = "arena/belief.rs"]
 pub(crate) mod belief;
 #[path = "arena/lead.rs"]
-mod lead;
+pub(crate) mod lead;
 #[path = "arena/strata.rs"]
 mod strata;
 #[path = "arena/tree.rs"]
@@ -88,7 +88,7 @@ impl Peer {
 }
 
 #[path = "arena/simple.rs"]
-mod simple;
+pub(crate) mod simple;
 use simple::Simple;
 
 fn linear(text: &str) -> Result<porygon::policy::Policy> {

@@ -198,6 +198,8 @@ mod lead;
 mod openings;
 #[path = "arena/replication.rs"]
 mod replication;
+#[path = "arena/qualification.rs"]
+mod qualification;
 #[path = "arena/pair.rs"]
 mod alternatives;
 #[path = "arena/switches.rs"]
@@ -599,6 +601,10 @@ impl SearchTrial {
 }
 
 fn search_draws(schedule: SearchSchedule) -> Result<usize, String> {
+    search_rosters(schedule).map(|s| s.len())
+}
+
+fn search_rosters(schedule: SearchSchedule) -> Result<HashSet<Vec<pikapro::data::SpeciesId>>,String> {
     let source = Teams::gen9ou_sets()?;
     let mut seen = HashSet::new();
     let wide = schedule==SearchSchedule::Support;
@@ -639,7 +645,7 @@ fn search_draws(schedule: SearchSchedule) -> Result<usize, String> {
         for (_,_,_,starts,size) in trial.windows() {
             for start in starts { add(start,32*size as u64)?; }
         }
-        if trial.schedule==schedule { return Ok(seen.len()); }
+        if trial.schedule==schedule { return Ok(seen); }
     }
     Err("missing search schedule".into())
 }
@@ -781,6 +787,7 @@ transfer support DIRECTORY
 transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
+transfer qualification NEW_FILE
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
 the matching checkpoint and exit nonzero on an unmet gate. Screen uses
@@ -800,6 +807,8 @@ Support tests systematic sampling against independent draws and the original Vis
 Example: transfer support trials
 Replication tests frozen Lead48 on two fresh panels (see docs/exchange.md).
 Example: transfer replication panels
+Qualification excludes earlier search and native draws before reserving both challenger panels.
+Example: transfer qualification schedule.tsv
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
 It writes three models, the response matrices and paired bounds. Use an absent directory.
 Example: transfer openings measured
@@ -825,6 +834,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("openings") => return openings::run(Path::new(model)),
             Some("switches") => return switches::run(Path::new(model)),
             Some("replication") => return replication::run(Path::new(model)),
+            Some("qualification") => return qualification::plan(Path::new(model)),
             Some("student") => Some(Trial::Student),
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),

@@ -1,0 +1,20 @@
+reserved 72 blocks prior=2444784 distinct=4214256
+prior=4336487 distinct=4882327 schedule=3a0a9e677a667970c330aa9c32e71bab9411fb57ce10bc3baaf19932fc1af8eb
+      272.60 real       270.49 user         0.39 sys
+           725712896  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               57799  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+               46442  involuntary context switches
+       3132022498642  instructions retired
+        985253588608  cycles elapsed
+           705692488  peak memory footprint
