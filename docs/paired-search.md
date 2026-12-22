@@ -3160,6 +3160,50 @@ sample summaries omit 535 such samples. The learned policy made
 Calibration used spending alone. No score from these games selects
 a policy.
 
+### Choosing on match scores
+
+**Narrow won selection with 1098 points from 2048 games.** All
+six policies matched the teacher's CPU and passed reliability. None
+cleared 50% on the lower bound. This is a discrete fit on match
+results. The filter coefficients are unchanged. Only the held-out
+comparisons below can establish a second gain against the teacher.
+
+| Policy | Terminal and adjudicated | Lower | Challenger CPU s | Parent CPU s |
+| --- | ---: | ---: | ---: | ---: |
+| Focus | 53.32% | 49.33% | 1434.129 | 1449.095 |
+| Narrow | 53.61% | 49.53% | 1431.716 | 1447.743 |
+| Wide | 43.75% | 39.64% | 1400.467 | 1378.092 |
+| Uncertain | 50.63% | 46.65% | 1441.203 | 1440.243 |
+| Budget | 50.39% | 46.56% | 1426.086 | 1422.055 |
+| Regret | 52.00% | 47.92% | 1420.346 | 1424.195 |
+
+The [192 blocks](../probes/search/evidence/regret/selection.tar.gz)
+at c236a10 replayed all 12288 games. Five of 722594 decisions
+needed retries. None ran late. The largest challenger and parent
+charges were 60.579 and 70.394 ms. The [replay](../probes/search/evidence/regret/selection.txt)
+counted 5833603 searches with 12592492000 iterations. The
+[work ledger](../probes/search/evidence/regret/selection-work.tsv)
+agreed on iterations and omitted 2530 samples from the sample
+summaries before fallback. Regret chose Parent 7512 times, Focus
+15159, Narrow 13311, Wide 3314, Uncertain 3853 and Budget 3917.
+
+Three groups of two workers covered offsets 0–11, 12–23 and
+24–31. They took 6181.67, 6262.70 and 4141.79 seconds elapsed
+respectively and used 17209.04 CPU s together. Peak process RSS
+was 31309824 bytes. Reproduce with the [frozen release](#playing-and-replaying-the-allocations).
+
+```sh
+mkdir panels
+for stage in smoke calibration selection; do
+  tar -xzf "probes/search/evidence/regret/$stage.tar.gz" -C panels
+done
+"$engine" distill series allocate select panels
+```
+
+The selection scores and bounds are descriptive. Keep both holdouts
+at six batches, with `narrow-replies` alone facing the guarded
+six-batch teacher.
+
 ### Which close action deserves protection
 
 The [first paired fit](#fitted-intervention-result) used aggregate

@@ -182,7 +182,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    All six [calibrations](paired-search.md#allocation-spending-result)
    matched CPU with no late decisions. Retire the smoke and both
    spending windows from 1045299200 through 1051852800. Keep six
-   fixed batches and use selection draws starting at 1055129600.
+   fixed batches. Retire the [12288 selection games](paired-search.md#choosing-on-match-scores)
+   starting at 1055129600. Narrow scored 53.61% on training.
+   Require both lower bounds above 50% in each independent window
+   at 1058406400 and 1061683200. No fallback to another contender.
    [Estimate what each reply is worth](paired-search.md#what-one-opponent-reply-is-worth)
    by playing every distinct move the three searches choose. Compare
    [early and full decisions](paired-search.md#the-value-of-a-second-pass)
