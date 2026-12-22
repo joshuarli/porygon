@@ -1,0 +1,8 @@
+a pairs=1024 digest=9579d480eaf73a2caa3ac1705b96c8a161a53a27d39f4da3e505471ce1b1c4a2 matched=true
+fit Meter { ns: 1405418857000, peak: 65132000, calls: 56999, samples: 504475, iterations: 1322283000, partial: 177, forced: 1357, fallback: 911 }
+base Meter { ns: 1439294421000, peak: 71563000, calls: 58374, samples: 277114, iterations: 1284450000, partial: 116, forced: 1814, fallback: 1100 }
+points=1201 score=0.58642578 lower=0.55160413 hist=[101, 0, 645, 0, 278]
+b pairs=1024 digest=b4fd6c2e9a31d0823abb3c712cbcba4f4a0731f7ddfc1f8e9c28118e969a625f matched=true
+fit Meter { ns: 1379003110000, peak: 68177000, calls: 56182, samples: 495063, iterations: 1297477000, partial: 188, forced: 1354, fallback: 1101 }
+base Meter { ns: 1416524622000, peak: 73924000, calls: 57634, samples: 272789, iterations: 1260881000, partial: 115, forced: 1789, fallback: 1248 }
+points=1246 score=0.60839844 lower=0.57332498 hist=[90, 0, 622, 0, 312]

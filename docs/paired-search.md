@@ -1632,6 +1632,33 @@ Freeze that build for the direct test. Use two workers across
 1024 pairs at 819200000 and 1024 at 822476800 with the two
 score and spending gates above.
 
+### Direct search improvement
+
+**The first fitted reply generation beat its teacher in both
+windows.** All 4096 games in the
+[64 blocks](../probes/search/evidence/series/trial.tar.gz) replayed.
+The [report](../probes/search/evidence/series/trial.txt) gives both
+players' exact spending and the paired histograms. The actor here
+uses the unguarded six-batch schedule at 085eecc. Keep the guarded
+five-batch v10 replication separate.
+
+| First draw | Score | Lower | Filter CPU s | Teacher CPU s | Difference |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 819200000 | 1201/2048 (58.64%) | 55.16% | 1405.419 | 1439.294 | −2.35% |
+| 822476800 | 1246/2048 (60.84%) | 57.33% | 1379.003 | 1416.525 | −2.65% |
+
+Two workers on the shared M5 Max took 2942.00 s and 5662.34 CPU s
+with 36765696 bytes peak process RSS. The longest decision in
+process CPU was 68.177 ms for the filter and 73.924 ms for the
+teacher. Extract both windows into a single directory and run
+`distill series verify trial DIRECTORY` at 085eecc. Replaying the
+extracted archive took 1.46 s and 15368192 resident bytes.
+
+This supports one policy improvement against the search teacher
+on fresh Sets. It supplies a parent for a separate self-play
+experiment. Keep the direct matches out of training and require
+independent opponent tests before replacing the general champion.
+
 ## Interrupting a long batch
 
 The [v10 replication](#matched-v10-replication) is ineligible.

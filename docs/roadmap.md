@@ -225,8 +225,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    failed the wall ceiling at 806093116. Retire both windows and
    both reserved calibrations at 796262400 through 806092800 and
    the four guarded smoke pairs at 855244800. Recalibrate with
-   the shared clock check. Require independent search opponents
-   before advancing the teacher.
+   the shared clock check. The [six-batch direct comparison](paired-search.md#direct-search-improvement)
+   beat its Paced Visits teacher twice at matched CPU (58.64% and
+   60.84%). Retire the smoke through both direct windows beginning
+   at 809369600 through 822476800. Use this policy in both seats
+   for the reserved train and test games. Keep the independent
+   opponent requirement for general promotion.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training
    and test draws at 442368000, 445644800 and 448921600. The
