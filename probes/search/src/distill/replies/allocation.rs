@@ -16,7 +16,7 @@ const OPTIONS: [Plan;ARMS] = [Plan::Focus,Plan::Narrow,Plan::Wide,Plan::Uncertai
 const ORIGINAL: [usize;DRAWS] = [0,1,2,3,4];
 
 pub(super) struct Profile {
-    features: Features,
+    pub(super) features: Features,
     gaps: [u32;DRAWS],
 }
 
@@ -171,47 +171,75 @@ struct Comparison {
     visits: u64,
 }
 
-fn compare(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, pair: [Choice;2],
-           key: u64) -> Option<Comparison> {
-    let mut worlds = Vec::with_capacity(DRAWS);
-    let forecast = preliminary(engine,v,legal,key,|state,result,_,_| {
-        let pilot = MctsResult { s1:result.s1.clone(),s2:result.s2.clone(),iteration_count:result.iteration_count };
-        worlds.push((state.clone(),pilot));
-        Some(())
-    })?;
-    let probabilities = distribution(&live::frozen()?,&forecast.rows);
-    let profile = Profile::new(&worlds,&forecast,&probabilities)?;
-    let mut cache = Vec::<Follow>::new();
-    let mut control = Vec::new();
-    for (_,result) in &worlds { live::add(&mut control,result,1.); }
-    let mut run = |plan| {
-        let mut votes = control.clone();
-        let (coverage,protect) = profile.settings(plan);
-        for (slot,world) in profile.order(plan).into_iter().enumerate() {
-            let (state,pilot) = &worlds[world];
-            let replies = forecast.restrict(&probabilities,state,pilot,coverage,protect)?;
+pub(super) struct Trials {
+    pub(super) worlds: Vec<(State,MctsResult)>,
+    pub(super) forecast: Forecast,
+    pub(super) probabilities: Vec<f64>,
+    key: u64,
+    cache: Vec<Follow>,
+    control: Vec<(Action,f64)>,
+}
+
+impl Trials {
+    pub(super) fn new(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, key: u64) -> Option<Self> {
+        let mut worlds = Vec::with_capacity(DRAWS);
+        let forecast = preliminary(engine,v,legal,key,|state,result,_,_| {
+            let pilot = MctsResult { s1:result.s1.clone(),s2:result.s2.clone(),iteration_count:result.iteration_count };
+            worlds.push((state.clone(),pilot));
+            Some(())
+        })?;
+        let probabilities = distribution(&live::frozen()?,&forecast.rows);
+        let mut control = Vec::new();
+        for (_,result) in &worlds { live::add(&mut control,result,1.); }
+        Some(Self {worlds,forecast,probabilities,key,cache:Vec::new(),control})
+    }
+
+    pub(super) fn visits(&self) -> u64 {
+        u64::from(super::WORK)*DRAWS as u64+self.cache.iter().map(|f|u64::from(f.work)).sum::<u64>()
+    }
+
+    pub(super) fn scores(&mut self, order: [usize;DRAWS],
+            mut select: impl FnMut(&Self,usize) -> Option<Vec<Action>>) -> Option<Vec<(Action,f64)>> {
+        let mut votes = self.control.clone();
+        for (slot,world) in order.into_iter().enumerate() {
+            let (state,pilot) = &self.worlds[world];
+            let replies = select(self,world)?;
+            if replies.is_empty() { return None; }
             let work = if matches!(slot,0|2) { 4000 } else { 2000 };
-            let index = match cache.iter().position(|e|e.world==world && e.work==work && e.replies==replies) {
+            let index = match self.cache.iter().position(|e|e.world==world && e.work==work && e.replies==replies) {
                 Some(i) => i,
                 None => {
                     interrupt::checkpoint();
-                    let seed = Some(splitmix64(key ^ 0xd365574911229bc3 ^ world as u64));
+                    let seed = Some(splitmix64(self.key ^ 0xd365574911229bc3 ^ world as u64));
                     let ours = pilot.s1.iter().map(|n|n.move_choice).collect();
                     let result = perform_mcts_with_eval(&mut state.clone(),ours,replies.clone(),
                         Duration::ZERO,work,&evaluate,seed,None);
                     if result.iteration_count!=work { return None; }
-                    cache.push(Follow {world,work,replies,result});
-                    cache.len()-1
+                    self.cache.push(Follow {world,work,replies,result});
+                    self.cache.len()-1
                 }
             };
-            live::add(&mut votes,&cache[index].result,3.);
+            live::add(&mut votes,&self.cache[index].result,3.);
         }
+        Some(votes)
+    }
+}
+
+fn compare(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, pair: [Choice;2],
+           key: u64) -> Option<Comparison> {
+    let mut trials = Trials::new(engine,v,legal,key)?;
+    let profile = Profile::new(&trials.worlds,&trials.forecast,&trials.probabilities)?;
+    let mut run = |plan| {
+        let (coverage,protect) = profile.settings(plan);
+        let votes = trials.scores(profile.order(plan),|probe,i| {
+            let (state,pilot) = &probe.worlds[i];
+            probe.forecast.restrict(&probe.probabilities,state,pilot,coverage,protect)
+        })?;
         vote(&votes,legal,pair)
     };
     let parent = run(Plan::Parent)?;
-    let trials = OPTIONS.into_iter().map(run).collect::<Option<Vec<_>>>()?.try_into().ok()?;
-    let visits = u64::from(super::WORK)*DRAWS as u64+cache.iter().map(|f|u64::from(f.work)).sum::<u64>();
-    Some(Comparison {profile,parent,trials,visits})
+    let options = OPTIONS.into_iter().map(run).collect::<Option<Vec<_>>>()?.try_into().ok()?;
+    Some(Comparison {profile,parent,trials:options,visits:trials.visits()})
 }
 
 type Games = Vec<(u64,[Option<Decision>;2])>;

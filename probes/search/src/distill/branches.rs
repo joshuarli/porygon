@@ -10,6 +10,7 @@ const WIDTH: usize = 12;
 type Features = [f64;WIDTH];
 
 mod learn;
+pub(super) mod single;
 
 struct Root {
     index: usize,
@@ -22,6 +23,7 @@ pub(super) struct Positions {
     attempts: Vec<(SideId,Vec<Choice>)>,
     moves: [usize;2],
     roots: [Option<Root>;2],
+    candidates: [Vec<usize>;2],
 }
 
 fn stream(me: SideId) -> Stream {
@@ -67,8 +69,13 @@ impl Positions {
     pub(super) fn consider(&mut self, seed: u64, v: &PlayerView<'_>, legal: &LegalActions,
                           first: usize, p: &[f64], counts: &str) -> Option<()> {
         let i = v.me.index();
+        if counts.split(';').count()!=10 { return Some(()); }
+        let skip = 4*(stream_seed(seed^(1<<53),stream(v.me)) as usize & 3);
+        if self.candidates[i].len()<3 && self.moves[i]>skip {
+            self.candidates[i].push(self.attempts.len().checked_sub(1)?);
+        }
         let skip = 2*(stream_seed(seed^(1<<59),stream(v.me)) as usize & 3);
-        if self.roots[i].is_some() || self.moves[i]<=skip || counts.split(';').count()!=10 {
+        if self.roots[i].is_some() || self.moves[i]<=skip {
             return Some(());
         }
         let Some(next) = runner_up(p,first) else { return Some(()); };
@@ -81,7 +88,11 @@ impl Positions {
     }
 
     fn prefix(&self, tape: &Shard, me: SideId, root: &Root, change: bool) -> Result<Prefix> {
-        let decision = tape.decisions.get(root.index).ok_or("missing intervention")?;
+        self.intervene(tape,me,root.index,change.then_some(root.other))
+    }
+
+    fn intervene(&self, tape: &Shard, me: SideId, index: usize, action: Option<Choice>) -> Result<Prefix> {
+        let decision = tape.decisions.get(index).ok_or("missing intervention")?;
         if decision.side!=me || self.attempts.len()!=tape.decisions.len() {
             return Err("intervention index drift".into());
         }
@@ -91,8 +102,8 @@ impl Positions {
             if *side!=d.side || d.choice!=format_choice(choices.last().ok_or("empty request")?,1) {
                 return Err("attempt sequence drift".into());
             }
-            if k==root.index {
-                prefix[me.index()].push(if change {root.other} else {choices[0]});
+            if k==index {
+                prefix[me.index()].push(action.unwrap_or(choices[0]));
             } else {
                 prefix[d.side.index()].extend_from_slice(choices);
             }

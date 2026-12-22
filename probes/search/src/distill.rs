@@ -85,6 +85,12 @@ porygon-search distill generation choices TRAIN.tsv TEST.tsv NEW_DIR
 porygon-search distill allocate TRAIN.tsv TRAIN_PAIRS.tsv TEST.tsv TEST_PAIRS.tsv NEW_DIR
   Compare search allocations on the recorded decisions and learn from their terminal regret.
   Example: porygon-search distill allocate train.tsv a.tsv test.tsv b.tsv regret
+porygon-search distill marginal collect train|test BLOCK PARENT.tsv
+  Change one opponent reply at a time. Continue each distinct resulting choice with the parent.
+  Example: porygon-search distill marginal collect train 0 train.tsv > roots-000.tsv
+porygon-search distill marginal fit TRAIN.tsv TRAIN_ROOTS.tsv TEST.tsv TEST_ROOTS.tsv NEW_DIR
+  Recompute reply edits, verify full continuations and estimate their change in terminal score.
+  Example: porygon-search distill marginal fit train.tsv roots.tsv test.tsv held.tsv marginal
 porygon-search distill branches collect train|test BLOCK PARENT.tsv
   Continue paired attempts with the fitted parent in both seats. Emit one checked block.
   Example: porygon-search distill branches collect train 0 train.tsv > train-000.tsv
@@ -208,6 +214,8 @@ pub fn run(args: &[String]) -> Result<()> {
         [cmd, tail @ ..] if cmd == "series" => series::run(tail),
         #[cfg(porygon_leaf)]
         [cmd, tail @ ..] if cmd == "generation" => generation::run(tail),
+        #[cfg(porygon_leaf)]
+        [cmd, tail @ ..] if cmd == "marginal" => branches::single::run(tail),
         #[cfg(porygon_leaf)]
         [cmd, tail @ ..] if cmd == "branches" => branches::run(tail),
         #[cfg(porygon_leaf)]

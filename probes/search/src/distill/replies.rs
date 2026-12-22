@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 pub(crate) mod live;
 pub(super) mod allocation;
+pub(super) mod marginal;
 pub(super) mod capacity;
 mod report;
 pub(super) use report::{refit,run};

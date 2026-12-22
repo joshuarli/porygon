@@ -2910,3 +2910,81 @@ elapsed and 54.84 CPU s with 23396352 bytes peak RSS. There were
 neither empty. In 142 complete allocation decisions the learned
 player chose Focus 46 times, Narrow 56, Wide 4, Uncertain 7, Budget
 9 and Parent 20.
+
+### What one opponent reply is worth
+
+The two-action diagnostic above cannot value a third winning move.
+Here the three searches vote over every legal player action and we
+play out **each distinct choice**. This measures the benefit of
+spending some of the same search on a specific reply. It also measures
+the cost of diverting iterations from the other replies.
+
+Reuse the [fitted self-play archive](#self-play-archive)
+as development data only. Freeze the following before collecting
+these outcomes.
+
+* For each of 4096 training and 1024 diagnostic games, consider
+  both seats independently. Skip 0, 4, 8 or 12 move requests from
+  the two low bits of the seat stream seed after flipping bit 53
+  of the match seed. Take up to three subsequent initial move
+  attempts with a choice and ten complete searches in the parent.
+  Stop at the first changed decision per seat. Preserve unavailable
+  probes and require at least 90% of attempted probes to complete
+  on each split. Never replace a seed.
+* Reconstruct the observation before submission. Project five
+  worlds and give each a 1000-iteration pilot. Use the original
+  fitted probabilities and retain the local visit leaders and
+  85% rule, including ties. For each of Restore and Drop, choose
+  the canonical opponent action that could change the most worlds.
+  Break ties by higher and lower probability divided by support,
+  respectively, then by the first canonical index. Restore that one
+  omitted action wherever available. Drop that one retained action
+  wherever at least two remain before the edit. Preserve donor
+  order. The two edits are independent.
+* Use 4000, 2000, 4000, 2000 and 2000 iterations, respectively,
+  for the five follow-ups in all arms. Share the world, RNG seed
+  and identical searches across arms. The key is SplitMix64 of the
+  modified match seed XOR the request rotated left 32 and the seat
+  index. Keep the parent's 1 to 3 pilot to follow-up vote weights.
+  This deterministic probe approximates its two timed searches.
+  It is separate from metering the deployed player.
+* Hold all earlier attempts and the peer's simultaneous attempts
+  fixed. After the intervention use guarded fitted replies with
+  six batches on **both** seats, including retries. Use the
+  [paired continuation](#paired-decisions-in-fitted-self-play)
+  chance and policy streams and rotate arm order by seed plus seat
+  modulo three. Score the forced move by terminal win, half draw or
+  loss from the acting seat. Identical choices have exactly zero
+  difference and need no duplicate game. Keep every distinct
+  continuation and replay its complete trace.
+* For each edit separately, regress edited minus parent terminal
+  points on the full set of available proposals, including zeros.
+  Use standardized ridge slopes with penalty 100 and an unpenalized
+  intercept. Inputs are Tera, switch, support, pilot visit share,
+  fraction leading, pilot score margin, fitted probability, its
+  support correction, fraction of edited worlds, average menu
+  length, reply concentration and maximum, own vote margin and
+  concentration, leader agreement and mean local margin. All are
+  available before follow-up search. Select the largest positive
+  predicted gain, preferring Restore on a tie and keeping the
+  parent on zero.
+* Report always Restore, always Drop and the fitted rule. Average
+  the signed changes over both seats of each original seed. Null
+  and unavailable opportunities contribute zero. The stopping
+  rule permits at most one nonzero contribution per seat. Use
+  the paired lower bound at threshold 600 as a diagnostic. This
+  reuses old development games and cannot promote a player.
+  Require new games, paired bounds, symmetric deadlines and
+  matched CPU for promotion.
+
+Use the staged probe and the two self-play TSVs. Collect blocks
+0 through 127 for train and 0 through 31 for test. Concatenate
+each split in block order as roots.tsv and held.tsv. Fitting
+recomputes every menu and vote, checks the archive against the
+parent decision prefix and replays the outcomes before training.
+
+```sh
+"$engine" distill marginal collect train 0 train.tsv > train-000.tsv
+"$engine" distill marginal collect test 0 test.tsv > test-000.tsv
+"$engine" distill marginal fit train.tsv roots.tsv test.tsv held.tsv marginal
+```
