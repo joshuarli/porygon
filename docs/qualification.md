@@ -534,6 +534,21 @@ refused 933, including 539 and 471 respectively on the rival side.
 One worker on the shared M5 Max used 714.20 s elapsed, 862.57 CPU s
 including the Node process and 296583168 bytes peak process RSS.
 
+### Guarded trial differential
+
+Repeat the [interrupted procedure](#interrupted-reply-differential)
+on the [guarded v10 archive](paired-search.md#guarded-v10-outcome).
+The [383 complete blocks](../probes/search/evidence/oracle/guard.tsv.gz)
+cover 24512 games. For the [20 other games](../probes/search/evidence/oracle/guard-prefix.tsv.gz)
+copy the shards from a44-base with just the header from a00-base.
+All 24532 match IDs were distinct. Pinned Showdown and the native
+engine agreed on 2435007 draws, 1559246 requests, 1365889 accepted
+commands and 587 Illusion replacements. They accepted 511 alternative
+switches and rejected 1091 including 265 accepted and 600 rejected
+for the rival. The two runs together took 652.41 s elapsed and
+833.49 CPU s at peak process RSS 289308672 bytes. This comparison
+does not repair the missing games or qualify the failed opponent.
+
 ### Guarded calibration differential
 
 Apply the same paired check to each of the 24 blocks per adapter
