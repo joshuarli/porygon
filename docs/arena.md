@@ -42,6 +42,41 @@ target/release/examples/channel "$TMPDIR"/ice-smoke/* > "$TMPDIR/ice-smoke.chann
 python3 tools/foul_play_audit.py --adapter v10 --menus "$PRIOR" < "$TMPDIR/ice-smoke.channel"
 ```
 
+### V10 mixed-budget calibration
+
+At 32fe0a4 use the v9 mixed-budget mechanism against v10. Keep both
+seats on 64 Sets draws from 488243200 for calibration alone. Using
+four workers rotate 10, 11 and 12 batches left by block index across
+eight blocks of eight pairs each. All [384 games](../probes/search/evidence/v10-calibration)
+replayed. Pick the ratio closest to one without selecting on outcomes.
+
+| Fixed batches | Native CPU s | Rival CPU s | Ratio |
+| ---: | ---: | ---: | ---: |
+| 10 | 87.969605 | 89.266464 | 0.98547 |
+| 11 | 94.859748 | 91.777846 | 1.03358 |
+| 12 | 99.096363 | 90.608059 | 1.09368 |
+
+Freeze ten batches, with 5 ms time limits for the first and third
+hypotheses and fixed work of 4000, 3000 and 3000 iterations in the
+other three. Use the unchanged 4096-team prior. Alternate 32-pair
+blocks between two fresh Sets windows at 491520000 and 494796800.
+Run eight blocks per window with four workers. Require all 1024
+games, both seats, distinct rosters and process CPU within 5% of v10
+per window. Give half credit for draws. Report a paired Hoeffding
+interval with factor 160 for up to four development attempts.
+No failed game can be replaced. Keep this spending control separate
+from qualification and from any learned comparison.
+
+```sh
+PORYGON_SEARCH=paced-visits:10 "$s" projection "v10:$PRIOR" 5 250 "$((first+32*i))" 32 "$out" 2>"$out.log"
+porygon verify "$out"
+target/release/examples/v4 v10-paced pack "$raw" "$new"
+```
+
+Use `a0` through `a7` and `b0` through `b7` for the trial directories.
+Assemble the CPU rows (see [the allocation procedure](paired-search.md#allocation-calibration-and-live-screen))
+in seed and seat order with one header at `$raw/cpu.tsv` before packing.
+
 ## Internal actions and v9
 
 The [Showdown replay](qualification.md#archived-arena-decisions)
