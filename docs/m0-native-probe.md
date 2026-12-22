@@ -163,3 +163,52 @@ The Metamon [sample and weights](metamon.md) remain separate from
 these artifacts. Leave donor notices with donor artifacts and resolve all
 applicable notices, data provenance and redistribution rights before
 shipping any compiled bundle. The probe is not published as a binary.
+
+## Compiled dex and validation rules
+
+Use the pinned donor's generator and the same provisioned oracle
+directory as for battle replay. Keep both installed. The check
+requires Git, Cargo, Rust, Node, jaq, ripgrep and shasum. The
+[receipt](../probes/pikapro/fixtures/dex.sha256) used Node 26.14.0
+and Rust 1.100.1 on macOS arm64.
+
+```sh
+probes/pikapro/scripts/check-dex.sh .work/tmp/showdown-oracle
+```
+
+The [script](../probes/pikapro/scripts/check-dex.sh) extracts a
+private copy of the pinned generator and data crate. It uses the
+donor's generator functions up to the output writer and emits the
+four raw Rust tables twice. It skips the donor's formatting and
+other output files. Both raw outputs must agree. It then compiles
+the pinned and regenerated tables with legality enabled and compares
+the [row exports](../probes/pikapro/scripts/dex.rs) byte for byte,
+including the indexes, learned move sources and events. The Rust
+debug representation is a check at this toolchain revision, not a
+portable interchange encoding. Keep the generated source and data
+under scratch. Only digests are committed.
+
+| Dex | Species | Moves | Items | Abilities | Learnset entries |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gen 9 | 1388 | 851 | 581 | 319 | 85505 |
+| Champions | 1388 | 851 | 581 | 319 | 79192 |
+
+The exports agreed over 10228606 bytes. All four append-only
+ledgers matched. Name lookups returned the original row index for
+every entry and every learned move resolved within its dex. The
+six generated-table and two ledger tests passed. In a disposable
+copy, changing Gen 9 Protect from 10 PP to 9 broke both the export
+comparison and the override test. Champions is an override check
+only. The check grants no battle support there.
+
+The receipt binds the generator, 432 Showdown source files, 431
+runtime files, ledgers, resolved rules, normalized entries and
+generated output. The native validator transcribes its format
+rules. Compare the [compiled Gen 9 OU preset](../probes/pikapro/examples/rules.rs)
+to the resolved Showdown table, including the limits, ten flags,
+three ordered team hooks, zero set hooks, all 33 ban keys and
+sources, and four ordered tag rules. Both resolve the OHKO and
+sleep-move clauses to explicit bans. The general OU validator
+accepts team sizes one through six. The registered battle interface
+requires six. Checksums bind the remaining rule entries. Behavioral
+qualification still needs battle fixtures and differential replay.
