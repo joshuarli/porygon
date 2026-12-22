@@ -342,3 +342,30 @@ index, both zero based. Require all 3072 games to replay, all arms
 within 5% of base process CPU on each rival and within 5% of v10 CPU
 on the v10 window. Report whole-process costs separately. Generating
 the larger prior at startup is outside the per-decision clock.
+
+### Prior calibration and screen
+
+All 3072 [calibration games](../probes/search/evidence/support/calibration.tar.gz)
+at 20cb295 replayed. The [ledger](../probes/search/evidence/support/calibration.tsv)
+reports every block. Both challengers met both CPU conditions. The
+full calibration took 735.01 s elapsed, 2808.76 s user and 29.44 s
+system. Maximum process RSS was 91406336 bytes on the shared M5 Max.
+
+| Arm | Native / v10 CPU s | Native CPU s vs Simple | Fallbacks v10 / Simple |
+| --- | ---: | ---: | ---: |
+| Base | 339.825 / 347.226 | 238.755 | 305 / 140 |
+| Wide | 333.277 / 341.482 | 239.259 | 228 / 72 |
+| Cycle | 332.634 / 344.129 | 241.308 | 201 / 68 |
+
+Use the same binary and settings with six workers and four interleaved
+windows. Take 32 blocks of 32 pairs in each. Use windows a and b at
+675020800 and 678297600 against v10, c and d at 681574400 and
+684851200 against Simple. Check 116080 unique displayed rosters across
+the larger prior, posterior learning and test archives, previous
+distillation and search windows and this test. Apply the calibration
+spending rules separately per window. Use paired lower bounds for
+Cycle against Base and Wide on each opponent following the
+[reply screen](paired-search.md#reply-calibration-and-live-screen)
+at threshold 80 for four contrasts. Reject incomplete runs or any
+missed gate. Use `transfer support DIRECTORY` after extracting and
+replaying each block. Reserve any promotion decision for replication.
