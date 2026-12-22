@@ -1792,6 +1792,26 @@ Two workers took 1074.00 s elapsed and 2084.58 CPU s. Peak RSS
 was 90013696 bytes. Retire x and y and keep all three policies
 fixed for the 384 trial blocks.
 
+### Guarded v10 outcome
+
+The [guarded archive](../probes/search/evidence/guard/interrupted.tar.gz)
+contains 383 complete blocks and 20 committed games in a44-base.
+All 24532 games passed native replay. V10 [failed](../probes/search/evidence/guard/interrupted.txt)
+the Taunt assertion at draw 865076618, request 14 for P2, with
+the challenger in P1. Extract to a fresh directory, run
+`porygon verify` on every child and require `transfer guard` to
+reject the directory. The failed block has no completed pairs table.
+Neither window supplies score evidence.
+
+The [latency ledger](../probes/search/evidence/guard/interrupted-latency.tsv)
+shows 307 guard stops on 681752 native decisions, including two stops
+before the first completed batch. Maximum native decision CPU was
+61.990 ms. The [block totals](../probes/search/evidence/guard/interrupted.tsv)
+include work before the adapter failed. Five workers took 7137.24 s
+elapsed and 34794.68 CPU s with peak process RSS 91357184 bytes.
+Use the separate [v11 test](#matched-v11-comparison) for the
+corrected adapter.
+
 ## Self-play with the first fitted filter
 
 Use the [direct winner](#direct-search-improvement) as the parent in

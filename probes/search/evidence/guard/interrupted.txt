@@ -1,0 +1,10 @@
+checker=transfer guard
+Error: "\"./a44-base\": No such file or directory (os error 2)"
+archive
+   1 verified 20 unique records, replayed 20 samples
+ 383 verified 64 unique records, replayed 64 samples
+failed_requests
+./a44-base.log:Error: "seed 865076618, challenger P1: request 14 P2: peer closed or exceeded 255 bytes"
+./a44-base.log:pyo3_runtime.PanicException: Taunt duration cannot be 3 when taunt volatile is active
+     7137.24 real     34425.62 user       369.06 sys
+            91357184  maximum resident set size
