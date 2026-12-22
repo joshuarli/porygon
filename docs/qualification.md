@@ -534,6 +534,23 @@ refused 933, including 539 and 471 respectively on the rival side.
 One worker on the shared M5 Max used 714.20 s elapsed, 862.57 CPU s
 including the Node process and 296583168 bytes peak process RSS.
 
+### Guarded calibration differential
+
+Apply the same paired check to each of the 24 blocks per adapter
+after extracting the [v10](paired-search.md#guarded-calibration)
+and [v11](paired-search.md#v11-spending-result) spending archives.
+Each ledger contains 1536 distinct matches and no divergences.
+Calibration games are excluded from scoring. The alternatives count
+switches outside the recorded trajectory, with the rival's subset
+in parentheses.
+
+| Ledger | Draws | Requests | Choices | Illusion replacements | Switch accepted | Switch refused | Elapsed s | CPU s | Peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [v10](../probes/search/evidence/oracle/guard-cal.tsv.gz) | 151353 | 99104 | 86984 | 84 | 15 (10) | 72 (38) | 40.16 | 51.80 | 287358976 |
+| [v11](../probes/search/evidence/oracle/v11-cal.tsv.gz) | 158178 | 100246 | 88174 | 24 | 0 | 8 (0) | 40.59 | 52.14 | 290242560 |
+
+Use one worker including the Node child on the shared M5 Max.
+
 ## Taunt before a pivot replacement
 
 In the interrupted v10 trial the adapter aborted on the ninth game
