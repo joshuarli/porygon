@@ -189,9 +189,13 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Only a pass opens the [paired v11 transfer test](challenger.md#transferring-the-narrower-reply-policy).
    Reserve the five stages from 1127219200 through 1146880000.
    Retire all 8192 draws at each of 1140326400 and 1143603200
-   after roster collisions before play.
+   after roster collisions before play. All 16 [smoke games](challenger.md#paired-deadline-smoke-result)
+   replayed without late requests. Both cost checks missed. Retire
+   1127219200 and retain the conditional six-batch calibration.
    [Estimate what each reply is worth](paired-search.md#what-one-opponent-reply-is-worth)
-   by playing every distinct move the three searches choose. Compare
+   by playing every distinct move the three searches choose.
+   [Measure when to spend Tera](paired-search.md#what-spending-tera-changes)
+   with paired continuations on the same move and target. Compare
    [early and full decisions](paired-search.md#the-value-of-a-second-pass)
    to learn when the second search pass earns its cost. The
    [two additional direct tests](paired-search.md#direct-tests-of-marginal-replies-and-search-depth)

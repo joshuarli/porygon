@@ -622,3 +622,30 @@ with SHA-256
 `b41efaf0b7cd3c0ca97acbac0002efd06e46c073e48af96e1b334cb43f6f467a`
 ran the successful check in 533.54 s with 287.97 CPU s and peak
 RSS 725041152 bytes.
+
+### Paired deadline smoke result
+
+The [16 games](../probes/search/evidence/successor/smoke.tar.gz)
+passed [native replay](../probes/search/evidence/successor/smoke.txt)
+and [Showdown](../probes/search/evidence/oracle/successor-smoke.tsv.gz)
+at f723c96. No late decision among 744 charges. **Neither window
+matched CPU.** Both individual cost checks exited 1, while
+`successor smoke` verified all blocks without releasing scores.
+Keep the six-batch calibration plan conditional on the direct tests.
+
+| Player | CPU s | v11 CPU s | Iterations | Search / fallback | Replies kept / offered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Narrow | 4.043 | 4.862 | 3465400 | 159 / 15 | 802 / 5596 |
+| Teacher | 4.504 | 5.160 | 3915500 | 177 / 3 | 1671 / 6198 |
+
+Use the enclosing decision charges for matching. The
+[work ledger](../probes/search/evidence/successor/smoke-work.tsv)
+records the inner projection clocks. Narrow took 19.88 s elapsed,
+11.72 CPU s and 80658432 bytes peak RSS. The teacher took 20.41 s,
+12.44 CPU s and 80969728 bytes. Native verification took 0.02 s.
+Run `oracle paired` separately on both `blocks/0000` directories
+as in the [paired checks](qualification.md). The two blocks used
+1223 random words and 864 side requests, taking 1.95 s elapsed and
+1.52 CPU s with peak RSS 244563968 bytes. The native checker rejected
+swapping the player archives, adding a clock row, removing the clock
+file, adding an extra block and proceeding to trial without calibration.

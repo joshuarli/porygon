@@ -1,0 +1,3 @@
+player	block	games	turns	requests	cpu_ns	searches	fallbacks	iterations	cutoffs	empty_calls	replies	retained
+narrow	0000	8	144	177	4040295000	159	15	3465400	6	0	5596	802
+fitted	0000	8	150	184	4500862000	177	3	3915500	6	0	6198	1671

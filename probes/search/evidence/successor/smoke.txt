@@ -1,0 +1,10 @@
+window=smoke batches=6
+id=b990378d19f03afe0094d044b210d5711401b061e1a01c0c5a5dbd2a3440fd33 first=1127219200 pairs=4 blocks=1 digest=081a843d8e3b76ba7bbbf6ff9bed7e9bacb23afd52b1fdee99289b7445b6c23b
+challenger=Costs { decisions: 177, cpu_ns: 4043359000, peak_ns: 39317000, late: 0, affected: 0 } reliable=true
+rival=Costs { decisions: 188, cpu_ns: 4862369000, peak_ns: 53136000, late: 0, affected: 0 } reliable=true
+matched=false
+id=cf578d1fc14cfd6d9939eee141b21499c9ffa7eb0d1548157c7d642340a37ba6 first=1127219200 pairs=4 blocks=1 digest=79f68698635ba116f981440e1d444edcce39e57910926bed0d696b3da9848464
+challenger=Costs { decisions: 184, cpu_ns: 4504021000, peak_ns: 40474000, late: 0, affected: 0 } reliable=true
+rival=Costs { decisions: 195, cpu_ns: 5159744000, peak_ns: 59129000, late: 0, affected: 0 } reliable=true
+matched=false
+native_matched=false reliable=true clocks=false
