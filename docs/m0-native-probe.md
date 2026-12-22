@@ -150,13 +150,16 @@ verified, and it is not a qualification claim for the donor.
 | Candidate and source pin | Observed role and gap |
 | --- | --- |
 | [Pikapro bd86e072](https://github.com/spedr/pikapro-engine/tree/bd86e0728a719207e564e6a3e05baf08c35d5f27) | MIT code. Actual Rust engine, typed OU validator and protocol compiled here; compare against reference before choosing it. The donor supplies a generated dex and upstream notices, not independent rights to arbitrary datasets or assets. |
-| [Pokémon Showdown 7aa073fb](https://github.com/smogon/pokemon-showdown/tree/7aa073fb2e466ad984fa24619312f87e42543a46) | MIT simulator code. Exact dev oracle candidate; Node/package admission is pending, not a production runtime. |
-| [poke-engine f7b147f1](https://github.com/pmariglia/poke-engine/tree/f7b147f13637ceecc1b0d1e9172ec232af4d45d0) | MIT Rust; manifest has Gen 9 and optional Tera, intended for search. No OU legality or equivalence receipt. |
+| [Pokémon Showdown 7aa073fb](https://github.com/smogon/pokemon-showdown/tree/7aa073fb2e466ad984fa24619312f87e42543a46) | MIT simulator code. The [differential matrix](qualification.md) uses this Node oracle offline. |
+| [poke-engine bcf13823](https://github.com/pmariglia/poke-engine/tree/bcf13823abc162a608e187b26bbf683f759f385e) | MIT Rust. The [search probe](../probes/search/Cargo.toml) enables Tera at this pin, superseding the original f7b147f1 source screen. Preserve the [notice](../probes/search/LICENSE.poke-engine). Pikapro adjudicates games. See the [projection limits](projection.md). |
+| [Foul Play 8f541f80](https://github.com/pmariglia/foul-play/tree/8f541f80f91f960603673796559f796b10ccf0fb) | GPL-3.0 Python opponent in a separate offline process. The [arena](arena.md) records actual play, adapter revisions and unresolved inference cases. It shares search code with the challenger. |
+| [vgc-engine 250c98d2](https://github.com/colefoster/vgc-engine/tree/250c98d2d8b8976879d1a9373218cd53234970c0) | Rust workspace declares MIT or Apache-2.0. Review its [third-party notices](https://github.com/colefoster/vgc-engine/blob/250c98d2d8b8976879d1a9373218cd53234970c0/NOTICE) before reuse. The [battle source](https://github.com/colefoster/vgc-engine/blob/250c98d2d8b8976879d1a9373218cd53234970c0/crates/vgc-engine-core/src/battle.rs) defines doubles by default, singles slot handling and an action queue. Its golden fixtures cover both formats. Source inspection only. Branch isolation and oracle parity remain untested here. |
 | [pkmn/engine 0d7a6e36](https://github.com/pkmn/engine/tree/0d7a6e3692fdb9a1b94f041069e7bb8c55cdde40) | MIT Zig; its roadmap is still implementing the Gen I/II stage. Use as a historical performance reference, not a Gen 9 backend. |
 | [battler 2126bc4a](https://github.com/jackson-nestelroad/battler/tree/2126bc4a81b633a2362899441f881e9380adcf1e) | Rust with an extensive optional services workspace; no license grant established in this screen. No incorporation or comparison. |
 
-No upstream code, generated dex, models, replay corpus, artwork or weights
-are copied into this repository. The two fixture sets are authored here
-for the probe. Leave donor notices with donor artifacts and resolve all
+The two fixture sets are authored here for the probe. The search
+evidence includes generated match archives and locally fitted models.
+The Metamon [sample and weights](metamon.md) remain separate from
+these artifacts. Leave donor notices with donor artifacts and resolve all
 applicable notices, data provenance and redistribution rights before
 shipping any compiled bundle. The probe is not published as a binary.
