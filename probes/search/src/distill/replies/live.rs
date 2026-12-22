@@ -30,12 +30,16 @@ fn decode(text: &str) -> Option<Row> {
     lines.next().is_none().then_some(weights)
 }
 
+pub(super) fn frozen() -> Option<Row> {
+    decode(MODEL)
+}
+
 pub(crate) fn engine(text: &str) -> Result<Projection,String> {
     let (mode,n) = text.split_once(':').ok_or(HELP)?;
     let follow = pace(n)?;
     let weights = match mode {
         "raw-replies" => None,
-        "fitted-replies" => Some(decode(MODEL).ok_or("invalid reply coefficients")?),
+        "fitted-replies" => Some(frozen().ok_or("invalid reply coefficients")?),
         _ => return Err(HELP.into()),
     };
     let mut engine = Projection::new(Policy::PacedVisits(10))?;

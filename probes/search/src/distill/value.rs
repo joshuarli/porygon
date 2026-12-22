@@ -15,10 +15,12 @@ pub(super) fn corpus() -> Result<Manifest> {
 
 const WIDTH: usize = 32;
 type Row = [f64; WIDTH];
+const ENDGAME: [usize;16] = [1,2,3,4,5,8,9,11,12,13,14,15,16,17,18,23];
+const EXPANDED: usize = WIDTH + ENDGAME.len();
 
 pub(super) struct Position {
     seat: SideId,
-    row: Row,
+    row: [f64;EXPANDED],
 }
 
 pub(super) fn project(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions,
@@ -26,7 +28,7 @@ pub(super) fn project(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActi
     let key = splitmix64(seed ^ 0xc58d6725c290faa2 ^ (call as u64).rotate_left(32));
     let mut rng = BattleRng::new(Seed::fast(key));
     let state = engine.sample(v, legal, &mut rng, &mut [0; 6], 0)?;
-    Some(Position { seat: v.me, row: features(&state) })
+    Some(Position { seat: v.me, row: expanded(&state) })
 }
 
 fn stage(n: i8) -> f64 {
@@ -124,6 +126,16 @@ pub(crate) fn features(state: &State) -> Row {
     x
 }
 
+pub(crate) fn expanded(state: &State) -> [f64;EXPANDED] {
+    let row = features(state);
+    let alive = |s: &Side| s.pokemon.pkmn.iter().filter(|m| m.hp>0).count();
+    let phase = (12-alive(&state.side_one)-alive(&state.side_two)).min(10) as f64/10.;
+    let mut result = [0.;EXPANDED];
+    result[..WIDTH].copy_from_slice(&row);
+    for (x,i) in result[WIDTH..].iter_mut().zip(ENDGAME) { *x = phase * row[i]; }
+    result
+}
+
 struct Game {
     seed: u64,
     outcome: Outcome,
@@ -132,11 +144,14 @@ struct Game {
 }
 
 fn read(engine: &Projection, path: &Path, train: bool) -> Result<(Vec<Game>, String)> {
+    read_split(path,&corpus()?,if train { TRAIN } else { TEST },fit::Purpose::Value(engine))
+}
+
+fn read_split(path: &Path, manifest: &Manifest, seeds: std::ops::Range<u64>, purpose: fit::Purpose<'_>)
+        -> Result<(Vec<Game>, String)> {
     let source = Teams::gen9ou_sets()?;
-    let manifest = corpus()?;
     let mut games = Vec::new();
-    let seeds = if train { TRAIN } else { TEST };
-    let id = fit::read(&source, &manifest, path, seeds, fit::Purpose::Value(engine), |seed, report| {
+    let id = fit::read(&source,manifest,path,seeds,purpose,|seed, report| {
         let outcome = report.outcome.ok_or("missing final outcome")?;
         if outcome == Outcome::Aborted || report.positions.is_empty() {
             return Err(format!("unscorable game {seed}").into());
@@ -190,7 +205,7 @@ fn loss(game: &Game, slope: f64, weights: &Row) -> [f64;3] {
     let mut errors = [0.;3];
     for p in &game.positions {
         let y = target(p.seat, game.outcome);
-        for (sum, x) in errors.iter_mut().zip([1.25*p.row[0], slope*p.row[0], dot(weights,&p.row)]) {
+        for (sum, x) in errors.iter_mut().zip([1.25*p.row[0], slope*p.row[0], dot(weights,p.row.first_chunk().unwrap())]) {
             *sum += (sigmoid(x)-y).powi(2);
         }
     }
@@ -247,6 +262,51 @@ fn compare(train: &Path, test: &Path, dir: &Path) -> Result<()> {
 
 pub(super) fn run(train: &Path, test: &Path, dir: &Path) -> Result<()> {
     fit::publish(dir, |staging| compare(train, test, staging))
+}
+
+#[cfg(porygon_leaf)]
+pub(super) fn refit(train: &Path, test: &Path, dir: &Path) -> Result<()> {
+    use super::generation;
+    let manifest = generation::corpus()?;
+    let filter = generation::parent()?;
+    let split = |name,path| read_split(path,&manifest,generation::seeds(name)?,fit::Purpose::Generation(Some(&filter)));
+    let (training,id) = split("train",train)?;
+    let (_,old) = decode(FROZEN)?;
+    let base = logistic::<WIDTH>(&training)?;
+    let late = logistic::<EXPANDED>(&training)?;
+    let mut model = fs::File::create_new(dir.join("model.txt"))?;
+    writeln!(model,"reply-value-1 {id}")?;
+    for w in base.into_iter().chain(late) { writeln!(model,"{w}")?; }
+    let mut summary = fs::File::create_new(dir.join("comparison.txt"))?;
+    let mut score = |label:&str, games:&[Game], digest:&str| -> Result<()> {
+        let mut out = fs::File::create_new(dir.join(format!("{label}.tsv")))?;
+        writeln!(out,"seed\toutcome\tpositions\tunavailable\tdonor\tfrozen\trefit\texpanded")?;
+        let mut losses = Vec::with_capacity(games.len());
+        let (mut positions,mut unavailable,mut donor) = (0,0,0.);
+        for g in games {
+            let mut errors = [0.;4];
+            for p in &g.positions {
+                let x = p.row.first_chunk().unwrap();
+                let y = target(p.seat,g.outcome);
+                let predictions = [1.25*p.row[0],dot(&old,x),dot(&base,x),dot(&late,&p.row)];
+                for (sum,z) in errors.iter_mut().zip(predictions) { *sum += (sigmoid(z)-y).powi(2); }
+            }
+            let [a,b,c,d] = errors.map(|s| s/g.positions.len() as f64);
+            positions+=g.positions.len();
+            unavailable+=g.unavailable;
+            donor+=a;
+            losses.push([b,c,d]);
+            writeln!(out,"{}\t{}\t{}\t{}\t{a}\t{b}\t{c}\t{d}",g.seed,g.outcome.as_str(),g.positions.len(),g.unavailable)?;
+        }
+        writeln!(summary,"{label} {digest} games={} positions={positions} unavailable={unavailable} donor={:.9}",
+                 games.len(),donor/games.len() as f64)?;
+        if label=="test" { generation::contrasts(&mut summary,&losses,1.)?; }
+        Ok(())
+    };
+    score("train",&training,&id)?;
+    drop(training);
+    let (validation,test_id) = split("test",test)?;
+    score("test",&validation,&test_id)
 }
 
 const FROZEN: &str = include_str!("../../evidence/value/value.txt");
@@ -375,7 +435,7 @@ fn seat_complements_and_material_reverse_together() {
 fn equal_game_weight_survives_long_and_mirrored_trajectories() {
     let game = |outcome, length| {
         let positions = (0..length).map(|i| {
-            let mut row = [0.; WIDTH];
+            let mut row = [0.; EXPANDED];
             row[0] = if i%2 == 0 { 1. } else { -1. };
             Position { seat: SideId::BOTH[i%2], row }
         }).collect();
@@ -391,5 +451,20 @@ fn equal_game_weight_survives_long_and_mirrored_trajectories() {
     let errors = loss(&games[1], 0., &weights);
     assert_eq!(errors[1], 0.25);
     assert!(errors[2] < errors[1]);
-    assert!(logistic::<33>(&games).is_err());
+    assert!(logistic::<{EXPANDED+1}>(&games).is_err());
+}
+
+#[test]
+fn late_terms_use_both_parties_and_reverse_with_the_player() {
+    let mut state = State::default();
+    assert!(expanded(&state)[WIDTH..].iter().all(|x| *x==0.));
+    state.side_one.pokemon.pkmn[2].hp = 0;
+    state.side_two.pokemon.pkmn[3].hp = 0;
+    state.side_two.pokemon.pkmn[4].hp = 0;
+    let x = expanded(&state);
+    assert_eq!(&x[..WIDTH],features(&state).as_slice());
+    assert_eq!(x[WIDTH],0.3);
+    std::mem::swap(&mut state.side_one,&mut state.side_two);
+    let other = expanded(&state);
+    for i in WIDTH..EXPANDED { assert!((x[i]+other[i]).abs()<1e-12); }
 }

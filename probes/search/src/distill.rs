@@ -48,7 +48,13 @@ porygon-search distill generation play train|test BLOCK
   Example: porygon-search distill generation play train 0 > train-000.tsv
 porygon-search distill generation verify train|test FILE
   Replay a complete split in seed order and check votes and CPU for both seats.
-  Example: porygon-search distill generation verify train train.tsv";
+  Example: porygon-search distill generation verify train train.tsv
+porygon-search distill generation value TRAIN.tsv TEST.tsv NEW_DIR
+  Refit the win model only on the frozen eca24b7 filter's self-play and score complete games.
+  Example: porygon-search distill generation value train.tsv test.tsv refit
+porygon-search distill generation replies TRAIN.tsv TEST.tsv NEW_DIR
+  Refit both reply models on eca24b7 self-play and compare with the parent on complete games.
+  Example: porygon-search distill generation replies train.tsv test.tsv predicted";
 
 fn range(first: u64, count: u64) -> Option<Range<u64>> {
     let end = first.checked_add(count)?;

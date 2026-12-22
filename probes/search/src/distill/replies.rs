@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 pub(crate) mod live;
 mod report;
-pub(super) use report::run;
+pub(super) use report::{refit,run};
 
 const DRAWS: usize = 5;
 const WORK: u32 = 1000;
@@ -172,16 +172,18 @@ impl Example {
         Self { forecast, target }
     }
 
+    fn metrics(&self, p: &[f64]) -> [f64;3] {
+        let hit = self.target.map_or(0.,|j| p[j]);
+        let best = p.iter().copied().fold(0.,f64::max);
+        let loss = 1.-2.*hit+p.iter().map(|v| v*v).sum::<f64>();
+        let share = if hit==best { 1./p.iter().filter(|&&x| x==best).count() as f64 } else { 0. };
+        [loss,hit,share]
+    }
+
     fn scores(&self, weights: &[Row;2]) -> [[f64;3];4] {
         let rows = &self.forecast.rows;
         let raw = |j: usize| rows.iter().map(|x| x[j]).collect::<Vec<f64>>();
-        [raw(3),raw(FULL),distribution(&weights[0],rows),distribution(&weights[1],rows)].map(|p| {
-            let hit = self.target.map_or(0.,|j| p[j]);
-            let best = p.iter().copied().fold(0.,f64::max);
-            let loss = 1.-2.*hit+p.iter().map(|v| v*v).sum::<f64>();
-            let share = if hit==best { 1./p.iter().filter(|&&x| x==best).count() as f64 } else { 0. };
-            [loss,hit,share]
-        })
+        [raw(3),raw(FULL),distribution(&weights[0],rows),distribution(&weights[1],rows)].map(|p| self.metrics(&p))
     }
 }
 

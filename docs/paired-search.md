@@ -1800,3 +1800,48 @@ parent's actual terminal outcomes and replies from its own actions.
 Compare against the existing predictors on the parent's held-out
 games. Distinguish lower prediction loss from a replicated gain in
 play. Require the latter before advancing another generation.
+
+### Predicting the next generation
+
+Pin the self-play manifest and seeds from eca24b7 when fitting the
+two models. Use a fresh staged build for the commands below. Each
+command validates all rows against the parent before publishing.
+The input files contain both players' original choices, vote counts
+and clocks. The digest of the training set identifies the coefficients.
+The test split cannot affect the training weights.
+
+```sh
+"$engine" distill generation value train.tsv test.tsv values
+"$engine" distill generation replies train.tsv test.tsv forecasts
+```
+
+For win probability, compute a public projection from each eligible
+observation in replay order. Weight each game equally across all
+its projected positions from both seats. Use actual terminal results,
+with a half for draws. Compare the frozen Visits model with a refit
+of the same 32 coefficients and an expanded refit. Both use ridge
+penalty 2. Add 16 interactions between existing features and the
+fraction of the first ten knockouts that have occurred, capped at 1.
+Use squared error. Report the donor's original estimate separately.
+
+For replies, use the [same sampling and masking](#reply-prediction-results)
+as the first fit. Forecast both directions on simultaneous moves
+with multiple choices at turns 1, 5, 9 and so on, before reading
+the opposing choice. Score all forecastable requests including
+missing actions, which receive zero probability. Compare the parent's
+frozen weights, the same eight-feature fit on the parent's own
+actions and a 13-feature fit adding votes from masked states.
+Use the same 24 passes and fixed learning rate schedule as before.
+Report multiclass Brier loss, target probability and top-action
+accuracy, sharing credit on ties. Require at least 90% of attempts
+scored and no more than 2% empty games in each split. Empty games
+contribute zero paired difference. Report conditional means separately.
+
+Use one paired observation per game. For each prediction task test
+refit versus frozen, expanded versus frozen and expanded versus refit.
+Scale differences by the maximum possible loss (1 for values and 2
+for replies) before applying the 99-bet lower bound with threshold
+120 for the six tests together. Report gains in original units. Use
+only the 1024 held-out games for inference. These tests measure
+forecast quality on the parent's distribution. They do not count as
+additional matches against any opponent.

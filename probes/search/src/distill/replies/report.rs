@@ -1,5 +1,5 @@
-use super::{Example, FULL, Projection, Request, Result, Row, WIDTH, interrupt, learn, predict, recorded};
-use super::super::{Shard, SideId, TEACHER, TEST, TRAIN, Teams, continuations, fit, hex, value};
+use super::{Example, FULL, Projection, Request, Result, Row, WIDTH, distribution, interrupt, learn, live, predict, recorded};
+use super::super::{Manifest, Shard, SideId, TEACHER, TEST, TRAIN, Teams, continuations, fit, generation, hex, value};
 use crate::{intervention::{estimate, lower_at}, reanalysis::{V10, games}};
 use porygon::contract::{Fnv1a, splitmix64};
 use std::{collections::BTreeMap, fs, io::Write, ops::Range, path::Path};
@@ -61,10 +61,10 @@ impl Corpus {
         Ok(())
     }
 
-    fn collect(engine: &Projection, source: &Teams, path: &Path, seeds: Range<u64>) -> Result<Self> {
-        let manifest = value::corpus()?;
+    fn collect(engine: &Projection, source: &Teams, path: &Path, seeds: Range<u64>,
+               manifest: &Manifest, purpose: fit::Purpose<'_>) -> Result<Self> {
         let mut corpus = Corpus::default();
-        let id = fit::read(source,&manifest,path,seeds,fit::Purpose::Recover,|seed,report| {
+        let id = fit::read(source,manifest,path,seeds,purpose,|seed,report| {
             let tape = report.tape.ok_or("missing self-play game")?;
             for me in SideId::BOTH { corpus.game(engine,source,&tape,me)?; }
             if (seed+1).is_multiple_of(128) { eprintln!("replayed through {seed}"); }
@@ -74,23 +74,23 @@ impl Corpus {
         Ok(corpus)
     }
 
-    fn summarize(&self, summary: &mut fs::File, dir: &Path, label: &str, weights: &[Row;2]) -> Result<bool> {
+    fn score<const N: usize>(&self, summary: &mut fs::File, dir: &Path, label: &str, labels: [&str;N],
+                             scores: impl Fn(&Example) -> [[f64;3];N]) -> Result<(bool, Vec<[f64;N]>)> {
         let mut out = fs::File::create_new(dir.join(format!("{label}.tsv")))?;
-        let labels = ["full","public","calibrated","both"];
         write!(out,"seed\tattempts\tscored\tmissing")?;
         for arm in labels { write!(out,"\t{arm}_loss\t{arm}_mass\t{arm}_top")?; }
         writeln!(out)?;
-        let mut sums = [[0.;3];4];
-        let mut deltas = [Vec::new(),Vec::new()];
+        let mut sums = [[0.;3];N];
+        let mut losses = Vec::with_capacity(self.groups.len());
         let mut unsupported = 0;
         let mut absent = 0;
         for group in &self.groups {
             let data = &self.examples[group.examples.clone()];
             let missing = data.iter().filter(|x| x.target.is_none()).count();
             absent += missing;
-            let mut values = [[0.;3];4];
+            let mut values = [[0.;3];N];
             for example in data {
-                for (row,scores) in values.iter_mut().zip(example.scores(weights)) {
+                for (row,scores) in values.iter_mut().zip(scores(example)) {
                     for (a,x) in row.iter_mut().zip(scores) { *a += x/data.len() as f64; }
                 }
             }
@@ -103,9 +103,7 @@ impl Corpus {
                 }
             }
             writeln!(out)?;
-            for (j,i) in [0,2].into_iter().enumerate() {
-                deltas[j].push((values[i][0]-values[3][0])/2.);
-            }
+            losses.push(values.map(|row| row[0]));
         }
         let n = self.groups.len();
         let attempts: usize = self.groups.iter().map(|g| g.attempts).sum();
@@ -117,11 +115,16 @@ impl Corpus {
             let [loss,mass,top] = row.map(|x| x/(n-unsupported) as f64);
             writeln!(summary,"{name} loss={loss:.8} mass={mass:.8} top={top:.8}")?;
         }
-        let mut pass = count*10>=attempts*9 && unsupported*50<=n;
+        Ok((count*10>=attempts*9 && unsupported*50<=n, losses))
+    }
+
+    fn summarize(&self, summary: &mut fs::File, dir: &Path, label: &str, weights: &[Row;2]) -> Result<bool> {
+        let (mut pass,losses) = self.score(summary,dir,label,["full","public","calibrated","both"],|x| x.scores(weights))?;
         if label!="train" {
-            for (name,samples) in ["full","calibrated"].into_iter().zip(&deltas) {
-                let (gain,se) = estimate(samples);
-                let lower = 2.*lower_at(samples,80.);
+            for (name,i) in [("full",0),("calibrated",2)] {
+                let samples = losses.iter().map(|v| (v[i]-v[3])/2.).collect::<Vec<_>>();
+                let (gain,se) = estimate(&samples);
+                let lower = 2.*lower_at(&samples,80.);
                 pass &= lower>0.;
                 writeln!(summary,"vs {name} gain={:.8} se={:.8} lower={lower:.8}",gain*2.,se*2.)?;
             }
@@ -141,14 +144,15 @@ fn compare(train: &Path, test: &Path, dir: &Path) -> Result<()> {
     eprintln!("distinct including v10 {}",seen.len());
     let engine = Projection::new(TEACHER)?;
     let mut summary = fs::File::create_new(dir.join("comparison.txt"))?;
-    let development = Corpus::collect(&engine,&source,train,TRAIN)?;
+    let manifest = value::corpus()?;
+    let development = Corpus::collect(&engine,&source,train,TRAIN,&manifest,fit::Purpose::Recover)?;
     let weights = [learn(&development.examples,FULL),learn(&development.examples,WIDTH)];
     let mut model = fs::File::create_new(dir.join("model.txt"))?;
     writeln!(model,"visits-replies-1 {}",hex(&development.hash.digest()))?;
     for (a,b) in weights[0].into_iter().zip(weights[1]) { writeln!(model,"{a} {b}")?; }
     let mut pass = development.summarize(&mut summary,dir,"train",&weights)?;
     drop(development);
-    let validation = Corpus::collect(&engine,&source,test,TEST)?;
+    let validation = Corpus::collect(&engine,&source,test,TEST,&manifest,fit::Purpose::Recover)?;
     pass &= validation.summarize(&mut summary,dir,"test",&weights)?;
     let mut external = Corpus::default();
     for (me,tape) in games(&V10,0..u64::MAX)? {
@@ -163,4 +167,31 @@ fn compare(train: &Path, test: &Path, dir: &Path) -> Result<()> {
 
 pub(in crate::distill) fn run(train: &Path, test: &Path, dir: &Path) -> Result<()> {
     fit::publish(dir,|staging| compare(train,test,staging))
+}
+
+pub(in crate::distill) fn refit(train: &Path, test: &Path, dir: &Path) -> Result<()> {
+    let source = Teams::gen9ou_sets()?;
+    let manifest = generation::corpus()?;
+    let engine = generation::parent()?;
+    let split = |name,path| Corpus::collect(&engine,&source,path,generation::seeds(name)?,&manifest,fit::Purpose::Generation(None));
+    let data = split("train",train)?;
+    let frozen = live::frozen().ok_or("invalid frozen reply model")?;
+    let base = learn(&data.examples,FULL);
+    let expanded = learn(&data.examples,WIDTH);
+    let mut model = fs::File::create_new(dir.join("model.txt"))?;
+    writeln!(model,"reply-forecast-1 {}",hex(&data.hash.digest()))?;
+    for (a,b) in base.into_iter().zip(expanded) { writeln!(model,"{a} {b}")?; }
+    let mut summary = fs::File::create_new(dir.join("comparison.txt"))?;
+    let mut score = |label,corpus: &Corpus| -> Result<_> {
+        let (pass,losses) = corpus.score(&mut summary,dir,label,["frozen","refit","expanded"],|x| {
+            [&frozen,&base,&expanded].map(|w| x.metrics(&distribution(w,&x.forecast.rows)))
+        })?;
+        if label=="test" { generation::contrasts(&mut summary,&losses,2.)?; }
+        Ok(pass)
+    };
+    let train_coverage = score("train",&data)?;
+    drop(data);
+    let test_coverage = score("test",&split("test",test)?)?;
+    writeln!(summary,"coverage_passed={}",train_coverage && test_coverage)?;
+    Ok(())
 }

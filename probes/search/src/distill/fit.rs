@@ -17,7 +17,7 @@ pub(super) enum Purpose<'a> {
     #[cfg(porygon_leaf)]
     Series(SideId),
     #[cfg(porygon_leaf)]
-    Generation,
+    Generation(Option<&'a Projection>),
 }
 
 #[derive(Default)]
@@ -125,7 +125,13 @@ impl Replay<'_> {
         let side = match row.next()? { "P1" => SideId::P1, "P2" => SideId::P2, _ => return None };
         if v.me != side { return None; }
         let preview = matches!(legal.request(), Request::TeamPreview { .. });
-        if !preview && !v.own.updated && let Purpose::Value(engine) = self.purpose {
+        let model = match self.purpose {
+            Purpose::Value(engine) => Some(engine),
+            #[cfg(porygon_leaf)]
+            Purpose::Generation(model) => model,
+            _ => None,
+        };
+        if !preview && !v.own.updated && let Some(engine) = model {
             if let Some(p) = super::value::project(engine, v, legal, self.seed, report.calls) {
                 report.positions.push(p);
             } else { report.unavailable += 1; }
@@ -139,7 +145,7 @@ impl Replay<'_> {
         #[cfg(porygon_leaf)]
         let votes = match self.purpose {
             Purpose::Series(actor) if actor==side => Votes::Filter(legal.request()==Request::Move),
-            Purpose::Generation => Votes::Filter(legal.request()==Request::Move),
+            Purpose::Generation(_) => Votes::Filter(legal.request()==Request::Move),
             _ => Votes::Teacher,
         };
         let visits = row.next()?;
@@ -168,7 +174,7 @@ impl Replay<'_> {
         match self.purpose {
             Purpose::Check | Purpose::Value(_) => {}
             #[cfg(porygon_leaf)]
-            Purpose::Recover | Purpose::Series(_) | Purpose::Generation => {}
+            Purpose::Recover | Purpose::Series(_) | Purpose::Generation(_) => {}
             Purpose::Learn { soft } => {
                 report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
             }
@@ -193,7 +199,7 @@ impl Agent for Reader<'_> {
         interrupt::checkpoint();
         let mut replay = self.0.lock().ok()?;
         #[cfg(porygon_leaf)]
-        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Generation) {
+        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Generation(_)) {
             let r = &replay.report;
             let before = (r.ns,r.samples,r.iterations,r.forced,r.fallback,r.partial);
             let action = replay.next(v,legal,rng)?;
@@ -228,7 +234,7 @@ pub(super) fn replay(manifest: &Manifest, teams: [Team; 2], seed: u64, line: &st
     let game = result.map_err(|e| format!("{seed} decision {}: {e}", replay.report.calls))?;
     replay.report.outcome = Some(game.outcome);
     #[cfg(porygon_leaf)]
-    if matches!(purpose,Purpose::Recover | Purpose::Generation) {
+    if matches!(purpose,Purpose::Recover | Purpose::Generation(None)) {
         replay.report.tape = Some(porygon::Shard::new(manifest,seed,false,game.outcome,game.turns,game.decisions.clone()));
     }
     if game.outcome.as_str() != winner || game.turns != turns || game.decisions.len() != decisions
