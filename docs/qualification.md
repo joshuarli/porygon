@@ -710,3 +710,19 @@ Altering a digest, a draw or an opponent prevented results from being
 published. The batch process rejects mixed team sources and missing
 OU validation. The [guarded OU block](#guarded-trial-differential)
 a00-fit reproduced all 64 previous rows byte for byte.
+
+## Common root differential
+
+Use the [interrupted procedure](#interrupted-reply-differential)
+with the [frozen common root archive](joint-search.md#frozen-comparison-outcome).
+Check the [383 complete blocks](../probes/search/evidence/oracle/joint.tsv.gz)
+with two workers. Check the [52 earlier games](../probes/search/evidence/oracle/joint-prefix.tsv.gz)
+in a10-prior with just the header from a00-prior and the original
+shards. The 24564 distinct match IDs cover 4096 draws of team pairs.
+All agreed with pinned Showdown across 2159177 chance words,
+1381634 requests, 1194128 accepted commands and 502 Illusion
+replacements. Of 1519 switch probes, 673 succeeded and 846 were
+trapped. These included 383 successes and 319 refusals for rivals.
+Both checks together used 756.53 CPU s in 286.63 s elapsed with peak
+process RSS 295141376 bytes on the shared M5 Max. The missing games
+and the search deadline failure remain outside this comparison.

@@ -223,7 +223,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    four windows at 711065600 through 720896000. Both deadline
    regressions [passed on repeat](joint-search.md#stopping-between-shared-updates).
    The [incomplete screen](joint-search.md#frozen-comparison-outcome)
-   retained and replayed 24564 games. The scoring command refused it.
+   retained and replayed 24564 games. All [agreed with Showdown](qualification.md#common-root-differential).
+   The scoring command refused the incomplete experiment.
    The [reply fits](paired-search.md#reply-prediction-results)
    reduced Brier loss against v10. The extra gain from concealing
    our sets failed the external bound. The [live reply screen](paired-search.md#reply-screen-results)
