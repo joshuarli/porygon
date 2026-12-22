@@ -181,15 +181,15 @@ target/release/examples/transfer leads "$f/lead48.txt"
    The [switch audit](random-battle.md#which-switches-the-sampler-can-see)
    recovered 218 of 218 already visible targets in at least one
    world and only 31 of 717 unseen targets. Distinct species
-   already filled 97.9% of hidden slots. Test targeted public
-   matchup proposals against the old sampler and a diversity
-   control. Start with [public switch preferences](random-battle.md#learning-likely-switch-destinations-in-ou)
+   already filled 97.9% of hidden slots.
+   [Public switch preferences](random-battle.md#learning-likely-switch-destinations-in-ou)
    fit on 4096 OU games. The [diagnostic](random-battle.md#ou-switch-preference-result)
    reduced Brier loss from 0.72050 to 0.58272 on 1851 switches.
-   Test [targeted switch coverage](random-battle.md#five-world-coverage-protocol)
-   on both retired panels. All [935 calibration switches](random-battle.md#replaying-hypothesis-comparisons)
-   matched the original counts. Measure exact support, allocation and
-   decision quality separately.
+   [Targeting proposals](random-battle.md#five-world-coverage-results)
+   raised unseen support from 907 to 1212 of 22667. It failed
+   calibration in both panels. Estimate probability over the
+   full prior, then test targeted completion of the five worlds.
+   Measure exact support, allocation and decision quality separately.
    Freeze the original zero-shot studies throughout.
    Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
    on paired terminal regret and [choose among them on wins](paired-search.md#training-on-entire-matches).

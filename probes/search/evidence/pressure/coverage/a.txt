@@ -1,0 +1,16 @@
+pikapro-simple-setup-tera pairs=2048 hidden=[1173, 51, 53, 58] known=[116, 116, 116, 116] in_pool=407 frequency_brier=1.004212922 model_brier=1.013412669
+pikapro-simple-setup-tera vs=original gain=0.00439453 se=0.00343338 lower=-0.01045251
+pikapro-simple-setup-tera vs=spread gain=0.00333659 se=0.00345608 lower=-0.01176930
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 pairs=2048 hidden=[6403, 253, 261, 322] known=[1942, 1942, 1942, 1942] in_pool=2365 frequency_brier=1.003485106 model_brier=1.012036411
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 vs=original gain=0.01316150 se=0.00393722 lower=-0.00320285
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 vs=spread gain=0.01235933 se=0.00394837 lower=-0.00404356
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 pairs=2048 hidden=[3822, 154, 164, 207] known=[1410, 1410, 1410, 1410] in_pool=1357 frequency_brier=1.003874333 model_brier=1.011755421
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 vs=original gain=0.01085612 se=0.00407501 lower=-0.00663662
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 vs=spread gain=0.00891113 se=0.00407417 lower=-0.00859379
+a pairs=6144 hidden=[11398, 458, 478, 587] known=[3468, 3468, 3468, 3468] in_pool=4129 frequency_brier=1.003690524 model_brier=1.012083823
+a vs=original gain=0.00947072 se=0.00220860 lower=0.00003974
+a vs=spread gain=0.00820235 se=0.00221457 lower=-0.00127548
+panel=a input=5b52195ca273c6f14b90377e2a63fe82d2f0d81b28ec4f18bcd3bf2e492daaeb gates=false
+Error: "switch coverage test failed"
+      230.00 real       168.27 user         3.96 sys
+            99876864  maximum resident set size

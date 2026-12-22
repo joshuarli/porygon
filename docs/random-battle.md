@@ -1174,3 +1174,50 @@ visible switches. Target's Brier loss of 1.01233 exceeded the
 frequency baseline of 1.00362. These numbers check the procedure
 only. On the shared M5 Max it took 20.00 s elapsed and 16.38 CPU s
 with 74366976 bytes peak RSS.
+
+### Five-world coverage results
+
+Target recovered more unseen switches in both panels, but it
+failed the coverage protocol. Its advantage over Spread was
+uncertain in A and its probability estimates were worse than
+frequency alone in both. Retire this rule before testing allocation
+or playing new games. The archived [A](../probes/search/evidence/pressure/coverage/a.tsv.gz)
+and [B](../probes/search/evidence/pressure/coverage/b.tsv.gz) rows
+include all 29550 switches from 24576 fitted games.
+
+| Panel and rival | Unseen | In proposals | Original | Spread | Target |
+|---|---:|---:|---:|---:|---:|
+| A Simple | 1173 | 407 | 51 | 53 | 58 |
+| A Exchange48 | 6403 | 2365 | 253 | 261 | 322 |
+| A Student32 | 3822 | 1357 | 154 | 164 | 207 |
+| B Simple | 1161 | 402 | 41 | 40 | 57 |
+| B Exchange48 | 6308 | 2318 | 259 | 267 | 322 |
+| B Student32 | 3800 | 1378 | 149 | 149 | 246 |
+
+The paired gains below weight each draw equally and include
+draws without a switch. They differ from ratios of totals in
+the table. Gains and lower bounds use percentage points.
+
+| Panel | Over Original | Lower | Over Spread | Lower | Frequency Brier | Target Brier |
+|---|---:|---:|---:|---:|---:|---:|
+| [A](../probes/search/evidence/pressure/coverage/a.txt) | +0.947 | +0.004 | +0.820 | −0.128 | 1.00369 | 1.01208 |
+| [B](../probes/search/evidence/pressure/coverage/b.txt) | +1.327 | +0.442 | +1.233 | +0.326 | 1.00361 | 1.01176 |
+
+All three rules covered 3468 of 3468 previously displayed
+targets in A and 3414 of 3415 in B. The shared miss was turn 1
+of draw 996147239 as P1 against Student32. Regenerate P2 with
+`gen5,620e768cc7a41261`, the seed for team key 1992294479.
+Zoroark led with Illusion and Gengar was last. The actual
+switch into Gengar matched the displayed active species.
+The public display alone cannot establish identity. Preserve
+this case and the original counts.
+
+Only 8227 of 22667 unseen targets appeared anywhere in the
+proposals. A probability forecast normalized within a finite
+sample gives every omitted species zero mass. Test a distribution
+over the full prior separately from which worlds enter search.
+Both panels are development data for that investigation.
+
+The same staged executable as the rehearsal took 230.00 and
+231.81 elapsed seconds, 172.23 and 173.65 CPU seconds, with
+99876864 and 99713024 bytes peak RSS on the shared M5 Max.
