@@ -172,7 +172,7 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Learn from the incumbent's full search distribution and evaluate
+   Run the [full-policy distillation test](paired-search.md#distilling-the-complete-visits-policy)
    on fresh decisions. Keep the all-Visits intervention labels for
    development. Reserve fresh seeds for every generation. Calibrate spending separately
    from the screen. Require two fresh matched-CPU windows before
@@ -201,10 +201,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    locked, revival, Illusion and recharge events on recorded paths.
    All 207 [alternative switches](qualification.md#alternative-switches)
    under possible trapping agreed, including 106 refusals. Preserve
-   the conservative upstream policy. Trace Choice item,
-   Throat Chop and Substitute warnings. Start the 33 reverse damage
-   discrepancies with 68812810 P1 request 27 and the 12 Avalanche
-   cases. Replay all 512 reference games before new independent gates.
+   the conservative upstream policy. The [512 v3 games](laboratory.md#v3-intervention-replay)
+   passed the same differential. The single-factor replay cleared
+   all 12 Avalanche cases. V9 retained 18 of 33 discrepancies. Trace
+   the remaining cases, Choice item, Throat Chop and Substitute warnings.
+   Check [premature pruning](arena.md#reverse-inference-through-illusion)
+   at 419430433 P2 request 18 before changing the live adapter.
    Compare fixed work, matched CPU and deadlines separately.
 5. The [Metamon sample](metamon.md) has 103 missing live actions and
    1024 observed live labels within parser candidate masks. Recover

@@ -238,6 +238,51 @@ Avalanche knocked out Grumpig. A rejected spread implied a loss of
 with missing conditional power. It does not establish which component
 is at fault. The other 21 contradictions cover 14 moves. Keep v3 frozen.
 
+### V3 intervention replay
+
+All 512 [archived games](qualification.md#v3-reference-games) passed
+the Showdown comparison. Using their fixed decisions, the original
+filter reproduced 33 contradictions. Changing only the [preceding-hit
+input](arena.md#public-hit-audit) removed **all 12 Avalanche cases**,
+including 68812810 P1 request 27. The other 21 JSON records matched
+after compact serialization. V9 retained 18 of those records unchanged,
+with no new contradictions. This tests inference on recorded positions.
+An updated agent taking different actions can visit other positions.
+
+| Offline pass | Games | Empty intersections | Process CPU s | Peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: |
+| V3 | 512 | 33 | 177.51 | 76120064 |
+| V3 plus preceding hit | 512 | 21 | 230.46 | 76251136 |
+| V9 | 512 | 18 | 228.80 | 76922880 |
+
+For the other three changes, replay both policies as P2's opponent on
+seeds 68812857, 68812894 and 68812907. V3 and v6 each reproduced
+two critical Zamazenta Body Press contradictions at requests 12 and
+16 and one Hydrapple Leaf Storm contradiction against Regigigas at
+request 37. V7 left only Leaf Storm. V7 with `--slow-start` removed it.
+The adapter can change the filtered sets before a later damage check.
+
+Use the channel outputs from the archived replay, the original prior
+and the [pinned environment](arena.md). The measured run used original
+block order. For the regrouped archive compare sorted records, retaining
+duplicates. The probe runs a subprocess per affected roll. These busy
+macOS measurements exclude channel generation and do not estimate
+live adapter overhead.
+
+```sh
+cat "$TMPDIR/guided.channel" "$TMPDIR/rescue.channel" > "$TMPDIR/v3.channel"
+probe=target/search/release/examples/avalanche
+cargo build --offline --locked --release --manifest-path probes/search/Cargo.toml --target-dir target/search --example avalanche
+for a in v3 hit v9; do
+  set -- --adapter "$a"
+  if test "$a" = hit; then set -- --adapter v3 --avalanche "$probe"; fi
+  python3 tools/foul_play_audit.py "$@" "$PRIOR" < "$TMPDIR/v3.channel" > "$TMPDIR/$a.jsonl" || exit 1
+  jaq -c . "$TMPDIR/$a.jsonl" | LC_ALL=C sort > "$TMPDIR/$a.rows"
+done
+jaq -c 'select(.move != "avalanche")' "$TMPDIR/v3.rows" | cmp - "$TMPDIR/hit.rows"
+jaq -c 'select(.move != "bodypress" and .move != "leafstorm")' "$TMPDIR/hit.rows" | cmp - "$TMPDIR/v9.rows"
+```
+
 ## Independent training replicas
 
 Three additional training streams changed both the perturbation sequence

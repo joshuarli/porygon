@@ -248,6 +248,40 @@ target/release/examples/channel blocks probes/search/evidence/v8-21k > "$out/cha
 python3 tools/foul_play_audit.py --adapter v8 "$PRIOR" < "$out/channel" > "$out/v8.jsonl"
 ```
 
+## Reverse inference through Illusion
+
+On verified v3, v4, v5, v8 and v9 channels, ten damage events were
+checked against another species before a same-turn Illusion reveal.
+The [two-pool trace](../probes/search/evidence/oracle/disguises.tsv)
+records each event twice. On four v4 events and one v9 event the
+filter removed all 245 affected full-set entries. It rejected the
+same 245 trait rows but the backup pool retained them under its
+empty-intersection guard. On five events neither pool lost a row.
+These are per-check counts and can include repeated spreads.
+
+At 419430433 P2 request 18 Greninja knocked out the apparent Farigiraf
+with Dark Pulse. The player channel then revealed Zoroark. The v9
+adapter calls the damage filter before processing the replacement.
+All 80 Farigiraf entries were removed from the team pool. Distinguish
+419430486 P1 request 15, where the check already targeted Zoroark-Hisui.
+This trace measures premature pruning. It does not measure whether a
+later choice or outcome changed.
+
+For each [archived channel](qualification.md#archived-arena-decisions),
+including both [v3 arms](qualification.md#v3-reference-games), run
+`python3 tools/foul_play_audit.py --adapter "$a" --illusions "$PRIOR"`
+with that channel on standard input. Use its original adapter and
+the 4096-team prior. Only 98 games contained a replacement in delivered
+events, so the audit replayed those games from preview. Without a
+replacement there can be no trace row. The observer checks the normalized
+events remaining when the move is processed, stopping at a change of
+opposing active, faint, upkeep or new turn. It requires a matching
+replacement immediately followed by the Illusion end in the raw
+channel. Normalization consumes the end marker. The observer preserves
+the original filter and measures both actual pool sizes after the call.
+It misses earlier requests, earlier turns and undisclosed disguises.
+The frozen live adapters are unchanged.
+
 ## Known Avalanche discrepancy
 
 Both v7 contradictions at 298188926 follow direct hits on Avalugg.

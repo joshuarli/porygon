@@ -14,7 +14,7 @@ from unittest.mock import patch
 from poke_engine import State
 from fp import __file__ as fp_file
 from fp.battle import inference, protocol
-from fp.battle.state import Battle, LastUsedMove
+from fp.battle.state import Battle, DamageDealt, LastUsedMove
 from fp.config import FoulPlayConfig
 from fp.search.poke_engine_helpers import battle_to_poke_engine_state
 from foul_play_match import REVISION, load_prior, preview, revival_target
@@ -29,6 +29,24 @@ import foul_play_menus
 from foul_play_v8 import preceding_hit, slow_start_speed, upstream_speed
 
 upstream_form_change = protocol.form_change
+upstream_damage = protocol.get_damage_dealt
+
+
+def revealed_opponent(seat: str, following: list[str], raw: list[str]) -> str | None:
+    for event in following:
+        match event.split("|"):
+            case ["", "turn" | "upkeep", *_]:
+                break
+            case ["", "switch" | "drag" | "faint", who, *_] if who.startswith(seat + "a:"):
+                break
+            case ["", "replace", who, details, *_] if who.startswith(seat + "a:"):
+                species = protocol.normalize_name(details.split(",")[0])
+                if species in {"zoroark", "zoroarkhisui"} and any(
+                    a == event and b == f"|-end|{who}|Illusion" for a, b in zip(raw, raw[1:])
+                ):
+                    return species
+                break
+    return None
 
 
 def shields_down(battle: Battle, fields: list[str]) -> None:
@@ -49,13 +67,19 @@ def avalanche_rolls(helper: Path, state: State, actor: str, hit: str) -> list[in
 
 
 class Audit(logging.Handler):
-    def __init__(self, helper: Path | None = None, *, menus: bool = False) -> None:
+    def __init__(self, helper: Path | None = None, *, menus: bool = False, illusions: bool = False) -> None:
         super().__init__()
         self.helper = helper
         self.menus = menus
+        self.illusions = illusions
+        self.reveal: str | None = None
         self.context = {}
         self.rejected = []
         self.original = inference._do_check
+
+    def observe(self, battle: Battle, move: list[str], following: list[str]) -> DamageDealt | None:
+        self.reveal = revealed_opponent(battle.opponent.name, following, self.context["events"])
+        return upstream_damage(battle, move, following)
 
     @override
     def emit(self, record: logging.LogRecord) -> None:
@@ -64,7 +88,7 @@ class Audit(logging.Handler):
         message = record.getMessage()
         if " is invalid based on reverse damage calc." in message:
             self.rejected.append(message)
-        elif message == "Would remove all possibilities, not removing any":
+        elif not self.illusions and message == "Would remove all possibilities, not removing any":
             print(json.dumps({**self.context, "rejected": list(dict.fromkeys(self.rejected))}), flush=True)
 
     def check(self, battle, copy, candidates, kind, damage, first, lower, **kwargs):
@@ -87,6 +111,10 @@ class Audit(logging.Handler):
                     self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
                 return
         self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
+        if self.illusions and self.reveal and self.reveal != battle.opponent.active.name:
+            print(json.dumps({**self.context, "revealed": self.reveal,
+                              "pool": "team" if kwargs.get("allow_emptying") else "smogon",
+                              "rejected": len(self.rejected), "retained": len(candidates)}), flush=True)
 
 
 def selected(battle: Battle, request: dict, text: str) -> None:
@@ -157,15 +185,18 @@ def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False, re
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prior", type=Path)
-    parser.add_argument("--avalanche", type=Path, help="v7 only, path to the offline Rust roll probe")
+    parser.add_argument("--avalanche", type=Path, help="v3 or v7, path to the offline Rust roll probe")
     parser.add_argument("--shields-down", action="store_true",
                         help="v7 audit only, preserve event-time HP during own Minior form changes")
     parser.add_argument("--slow-start", action="store_true",
                         help="v7 audit only, halve own speed during the observed Slow Start volatile")
     parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7", "v8", "v9"), default="v3",
                         help="replay protocol handling (default v3)")
-    parser.add_argument("--menus", action="store_true",
-                        help="inspect raw and constrained roots instead of damage warnings (v4 through v9)")
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument("--menus", action="store_true",
+                         help="inspect raw and constrained roots instead of damage warnings (v4 through v9)")
+    reports.add_argument("--illusions", action="store_true",
+                         help="trace reverse checks against a disguise revealed in the same update")
     args = parser.parse_args()
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
@@ -173,8 +204,8 @@ def main() -> None:
         raise ValueError("unexpected Foul Play or poke-engine revision")
     subprocess.run(["git", "-C", root, "diff", "--quiet", "HEAD", "--", "fp"], check=True)
     FoulPlayConfig.pokemon_format = "gen9ou"
-    if args.avalanche and args.adapter != "v7":
-        parser.error("--avalanche requires --adapter v7")
+    if args.avalanche and args.adapter not in {"v3", "v7"}:
+        parser.error("--avalanche requires --adapter v3 or v7")
     if args.shields_down and args.adapter != "v7":
         parser.error("--shields-down requires --adapter v7")
     if args.slow_start and args.adapter != "v7":
@@ -184,7 +215,9 @@ def main() -> None:
             parser.error("--menus requires --adapter v4 or later")
         FoulPlayConfig.parallelism = FoulPlayConfig.search_threads = 1
         FoulPlayConfig.search_time_ms = 5
-    audit = Audit(args.avalanche, menus=args.menus)
+    if args.illusions and args.avalanche:
+        parser.error("--illusions requires the adapter's own damage checks")
+    audit = Audit(args.avalanche, menus=args.menus, illusions=args.illusions)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
     live_rolls = args.adapter in {"v8", "v9"}
@@ -195,6 +228,7 @@ def main() -> None:
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
     with patch.object(inference, "_do_check", audit.check), \
+         patch.object(protocol, "get_damage_dealt", audit.observe if args.illusions else upstream_damage), \
          patch.object(Battle, "get_effective_speed", speed), \
          patch.object(protocol, "form_change", shields_down if args.shields_down else protocol.form_change), \
          patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7"} or live_rolls else protocol.move), \

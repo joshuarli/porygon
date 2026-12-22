@@ -150,6 +150,45 @@ The fresh v9 channel had six requests with 19 omissions, five
 accepted at one request and 14 refused at five. The original v5
 channel lacks a separate selector audit.
 
+### V3 reference games
+
+The original 8f831bd development tapes survived for both arms of all
+four [v3 screens](laboratory.md#replaying-damage-contradictions).
+The [archive](../probes/search/evidence/oracle/v3.tar.gz) groups the
+eight 16-pair blocks per policy in seed order. Each group retains the
+original header, outcomes and 256 individual shards. Both policies
+played the **same** 128 draws in both seats. All 512 games replayed
+from the extracted archive. Showdown agreed on every recorded path
+and all 92 alternative switches. These are additional mechanics checks
+on retired development games.
+
+| Trial | Games | Draws | Requests | Choices | Trapped | Maybe | Locked | Recharge | Reviving | Tera offered | Replace lines | Switch accepted / refused | Rival accepted / refused |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Guided](../probes/search/evidence/oracle/v3-guided.tsv) | 256 | 22230 | 15132 | 13148 | 68 | 25 | 45 | 3 | 0 | 4861 | 9 | 9 / 65 | 9 / 57 |
+| [Rescue](../probes/search/evidence/oracle/v3-rescue.tsv) | 256 | 22033 | 14914 | 12952 | 60 | 5 | 45 | 3 | 1 | 4640 | 9 | 0 / 18 | 0 / 4 |
+
+Use the provisioning and environment below, with the production
+binary and channel example built from the locked workspace. The Node
+runs used two workers, 109.04 and 158.87 CPU seconds respectively,
+and at most 218234880 bytes of child RSS on the same busy host.
+
+```sh
+mkdir "$TMPDIR/v3"
+tar -xzf "$e/oracle/v3.tar.gz" -C "$TMPDIR/v3"
+for arm in guided rescue; do
+  src="$TMPDIR/v3/$arm"
+  dir="$TMPDIR/cases-v3-$arm"
+  target/release/porygon verify "$src" || exit 1
+  target/release/examples/channel "$src" > "$TMPDIR/$arm.channel" || exit 1
+  "$o" emit "$src" "$dir" || exit 1
+  (cd "$dir" && printf '%s\n' *.json | xargs -P 2 -n 1 sh -c '
+    nice -n 10 node --import "$PRELOAD" "$ORACLE" "$1" > "${1%.json}.partial" 2>"${1%.json}.log" &&
+    mv "${1%.json}.partial" "${1%.json}.trace"' worker) || exit 1
+  "$o" check "$src" "$dir" > "$dir/results.tsv" || exit 1
+  cmp "$dir/results.tsv" "$e/oracle/v3-$arm.tsv" || exit 1
+done
+```
+
 ### Reproducing archived comparisons
 
 Run from the repository root with a fresh writable scratch directory

@@ -8,12 +8,28 @@ import poke_engine
 from fp import constants
 from fp.battle.state import Battle, Pokemon
 from fp.config import FoulPlayConfig
-from foul_play_audit import Audit, avalanche_rolls, replay, selected, shields_down
+from foul_play_audit import Audit, avalanche_rolls, replay, revealed_opponent, selected, shields_down
 from foul_play_v7 import boosted_press
 from foul_play_v8 import library_path, maxima, native, preceding_hit, slow_start_speed
 
 
 class ChannelTests(unittest.TestCase):
+    def test_illusion_requires_the_same_active_slot_and_an_explicit_end(self):
+        hit = "|-damage|p1a: Farigiraf|0 fnt"
+        end = "|-end|p1a: Zoroark|Illusion"
+        reveal = ["|replace|p1a: Zoroark|Zoroark, M", end]
+        self.assertEqual(revealed_opponent("p1", [hit, reveal[0]], [hit, *reveal]), "zoroark")
+        hisui = ["|replace|p1a: Zoroark|Zoroark-Hisui, M", end]
+        self.assertEqual(revealed_opponent("p1", [hit, hisui[0]], [hit, *hisui]), "zoroarkhisui")
+        self.assertIsNone(revealed_opponent("p2", [hit, reveal[0]], reveal))
+        for boundary in ("|turn|4", "|upkeep", "|switch|p1a: Azelf|Azelf|100/100",
+                         "|drag|p1a: Azelf|Azelf|84/100", "|faint|p1a: Farigiraf"):
+            self.assertIsNone(revealed_opponent("p1", [hit, boundary, reveal[0]], [hit, boundary, *reveal]))
+        self.assertIsNone(revealed_opponent("p1", [hit, reveal[0]], [hit, reveal[0]]))
+        self.assertIsNone(revealed_opponent("p1", [hit, reveal[0]], [reveal[0], end.replace("p1a", "p2a")]))
+        other = "|replace|p1a: Zoroark|Azelf"
+        self.assertIsNone(revealed_opponent("p1", [other], [other, end]))
+
     def test_slow_start_requires_own_active_volatile(self):
         FoulPlayConfig.pokemon_format = "gen9ou"
         battle = Battle("audit")
