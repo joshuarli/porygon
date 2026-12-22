@@ -1259,6 +1259,32 @@ Preflight requires 32608 distinct rosters across the learning, prior,
 development and screen schedules. Positive results still need fresh
 replication before a new generation can use the policy.
 
+### Blended leaf results
+
+Keep Paced Visits. The [archive](../probes/search/evidence/leaf/paired.tar.gz)
+at 65fc55b passed all 384 block replays after extraction. The checker
+at a32f6ce confirmed 32608 distinct rosters and all twelve spending
+checks. It rejected the strength gate. No paired lower bound cleared
+zero. Each row gives wins in 4096 decisive games per arm and gains of
+the blend in percentage points with simultaneous bounds in parentheses.
+
+| Opponent | Visits | Slope | Blend | vs Visits | vs Slope |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v10 | 1885 | 1760 | 1782 | −2.515 (−6.025) | +0.537 (−2.914) |
+| Simple | 3424 | 3397 | 3447 | +0.562 (−1.692) | +1.221 (−1.036) |
+
+Against v10 the blend spent 2723.945 CPU seconds for 1.726 billion
+iterations versus 2669.020 seconds for 2.372 billion with Visits.
+The slope intervention also scored below Visits. The test cannot
+separate the cost of fewer iterations from the accuracy of leaf
+evaluation. The [block ledger](../probes/search/evidence/leaf/paired.tsv)
+includes fallbacks, item warnings, clocks and memory. The combined
+run used 3868.47 s elapsed, 22324.87 s user and 218.21 s system
+on the shared M5 Max. Peak RSS for the largest process was 90374144
+bytes. To check the [paired report](../probes/search/evidence/leaf/results.txt)
+use the extraction and verification commands above. A nonzero exit
+with matched spending and failed improvement is expected.
+
 ## Predicting replies from both players' information
 
 A sampled search gives the simulated opponent our exact team. Test

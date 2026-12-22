@@ -194,8 +194,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    [one-turn forecast](paired-search.md#forecast-screen-results)
    passed all spending checks but none of four improvement tests.
    Retire calibration at 498073600 and all four windows from
-   501350400 through 511180800. Keep the model frozen for a test
-   inside search against the same Paced Visits control.
+   501350400 through 511180800. The [blended leaf test](paired-search.md#blended-leaf-results)
+   also matched spending but failed all four comparisons. Retire
+   smoke at 543948800, calibrations at 547225600, 550502400 and
+   576716800 through 586547200 and all four screen windows from
+   553779200 through 563609600. Keep Paced Visits as the teacher.
    The [reply fits](paired-search.md#reply-prediction-results)
    reduced Brier loss against v10. The extra gain from concealing
    our sets failed the external bound. Test the calibrated reply

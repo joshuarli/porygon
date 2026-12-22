@@ -1,0 +1,18 @@
+distinct rosters including prior, calibration and distillation=32608
+v10 553779200 base native_ns=1348607816000 rival_cpu_us=1391551513 matched=true
+v10 553779200 scale native_ns=1359306562000 rival_cpu_us=1378294385 matched=true
+v10 553779200 blend native_ns=1364852688000 rival_cpu_us=1390230653 matched=true
+v10 557056000 base native_ns=1320411721000 rival_cpu_us=1372587975 matched=true
+v10 557056000 scale native_ns=1347110828000 rival_cpu_us=1384053388 matched=true
+v10 557056000 blend native_ns=1359091822000 rival_cpu_us=1384666554 matched=true
+v10/base n=2048 points=1782 vs 1885 delta=-0.02515 lower=-0.06025 Hoeffding=[-0.08517,0.03487] [75, 0, 492, 0, 998, 0, 427, 0, 56]
+v10/scale n=2048 points=1782 vs 1760 delta=0.00537 lower=-0.02914 Hoeffding=[-0.05465,0.06539] [60, 0, 441, 0, 1032, 0, 447, 0, 68]
+simple 560332800 base native_ns=962944842000 rival_wall_us=66864 matched=true
+simple 560332800 scale native_ns=976447834000 rival_wall_us=69001 matched=true
+simple 560332800 blend native_ns=971735344000 rival_wall_us=63978 matched=true
+simple 563609600 base native_ns=970450520000 rival_wall_us=96663 matched=true
+simple 563609600 scale native_ns=986562972000 rival_wall_us=67178 matched=true
+simple 563609600 blend native_ns=977331310000 rival_wall_us=66951 matched=true
+simple/base n=2048 points=3447 vs 3424 delta=0.00562 lower=-0.01692 Hoeffding=[-0.05440,0.06564] [12, 0, 256, 0, 1487, 0, 283, 0, 10]
+simple/scale n=2048 points=3447 vs 3397 delta=0.01221 lower=-0.01036 Hoeffding=[-0.04781,0.07223] [12, 0, 245, 0, 1481, 0, 301, 0, 9]
+Error: "leaf screen failed: matched=true improved=false"
