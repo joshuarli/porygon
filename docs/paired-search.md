@@ -2536,3 +2536,44 @@ The block recorded 6675 searched calls, 204 fallbacks and 172734000
 iterations. The split verifier consumed all 128 traces before rejecting
 the short file. Swapping the first two rows triggered a key mismatch.
 Use this block once as the beginning of training.
+
+## Learning which replies to keep at fixed capacity
+
+The [self-play refit](#reply-refit-result) improved Brier loss
+against the fitted parent but [lost in direct play](#direct-refit-result).
+Its probabilities changed both which replies we considered and how
+many we searched. Separate these decisions. Freeze **the exact number
+of replies per world** using the parent's existing 85% rule, including
+any additional local leaders. Compare three ways of filling those slots.
+
+* The original filter keeps its exact choices.
+* The pooled refit ranks by its predicted probability divided by the
+  fraction of worlds offering the reply. Keep local visit leaders
+  and fill remaining slots from the top of that list.
+* Learn a separate conditional ranking using the pooled eight features
+  and the five corresponding search statistics in the current world.
+  Keep the same leaders, fill the remaining slots from this ranking
+  and break ties in both new rankings by the common reply key.
+
+Use the [original self-play splits](#self-play-archive) once each.
+On each side, take normal move requests on turns 1, 5, 9 and so on
+with at least two shown actions. Repeat the five deterministic
+1000-iteration initial searches from the [reply forecast](#predicting-replies-from-both-players-information).
+Use the acting player's view. Form the menus and features before
+reading the rival's recorded action. Train the conditional softmax
+on worlds with a real choice of nonleader replies and the actual
+action among them, excluding leaders from its normalization. Use
+the original 24 epochs, step size and penalty, in game, seat, request
+and world order. Neither fit sees any action from the diagnostic
+split during training.
+
+For every eligible request, score each rule by the fraction of five
+worlds retaining the move actually played, including Tera. Missing
+moves and unavailable forecasts contribute zero. Average within
+a game, using zero for games with no eligible request. Require a
+forecast on at least 90% of requests in each split and exact capacity
+and leader preservation everywhere. Advance the conditional ranker
+only for positive paired lower bounds against **both** controls on
+1024 diagnostic games, using threshold 400 (0.005 across two).
+This reused split is for screening. A pass would still require fresh
+live matches, CPU calibration and independent replication.
