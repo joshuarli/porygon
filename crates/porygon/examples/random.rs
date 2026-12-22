@@ -9,6 +9,10 @@ mod play;
 mod zero;
 #[path = "random/prior.rs"]
 mod prior;
+#[path = "random/rollout.rs"]
+mod rollout;
+#[path = "random/trial.rs"]
+mod trial;
 
 use pikapro::{SideId, Team};
 use prior::{Bank, Opening, Proposals, Result, generate, generator, opening, roster};
@@ -25,7 +29,12 @@ const HELP: &str = "random prior
 random zero
   Evaluate four frozen OU policies against two fixed opponents without preview.
   Write a TSV of both seats and replay digests to stdout and the paired report to stderr.
-  Example: cargo run --offline --locked --release -p porygon --example random -- zero > zero.tsv";
+  Example: cargo run --offline --locked --release -p porygon --example random -- zero > zero.tsv
+
+random rollout
+  Compare lead-number and full-observation samples at the first decision.
+  Write one row per player opening to stdout and the paired report to stderr.
+  Example: cargo run --offline --locked --release -p porygon --example random -- rollout > rollout.tsv";
 
 #[derive(Clone,Copy,Debug,Eq,Ord,PartialEq,PartialOrd)]
 enum Fact {
@@ -142,6 +151,7 @@ fn main() -> Result<()> {
     match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
         [mode] if mode == "prior" => score(),
         [mode] if mode == "zero" => zero::run(),
+        [mode] if mode == "rollout" => trial::run(),
         [] => { println!("{HELP}"); Ok(()) }
         [mode] if matches!(mode.as_str(), "-h" | "--help") => { println!("{HELP}"); Ok(()) }
         _ => Err(HELP.into()),

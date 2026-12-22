@@ -7,8 +7,8 @@ use porygon::{agent::Agent, contract::{DONOR_REV, Fnv1a}, exchange::Exchange,
 use prior::{Result, generate, generator, roster};
 use std::{collections::HashSet, io::{self, Write}, thread};
 
-const START: [u64;2] = [524288000,527564800];
-const PAIRS: usize = 32768;
+pub(super) const START: [u64;2] = [524288000,527564800];
+pub(super) const PAIRS: usize = 32768;
 const WORKERS: usize = 4;
 const NAMES: [&str;4] = ["epoch64","student32","exchange48","soft"];
 const THRESHOLD: f64 = 240.;

@@ -153,3 +153,56 @@ and 23216128 bytes peak RSS on a busy M5 Max. The release binary had
 SHA-256 `63ba17f4b3bb2bae836ff0f5e79bd15647acac39bcbcfbf75206e7ec4c70a358`.
 Run the protocol at cc58441 and compare the decompressed TSV and
 standard error report byte for byte, excluding the external timer.
+
+## Opening rollout protocol
+
+Use the frozen Exchange48 both after the opening and as the model of
+both players in every continuation. Compare the incumbent to two
+single-decision interventions. Give the planner the player's own team,
+opening channel, public tracker, private overlay, shown menu and
+agent RNG. Keep the actual opponent, draw key and battle RNG outside
+the planner. Compute the incumbent opening and sample in a separate
+copy of the agent stream, so real continuations can reuse the original
+agent streams.
+
+* The coarse arm samples whole teams by the apparent lead number.
+  Require that number and exactly the player's shown actions when
+  starting each simulation. Deliberately ignore other opening clues
+  in the proposed opponent distribution. The incumbent still uses
+  the player's full observation.
+* The exact arm samples from the observation matches in the
+  [opening bank](#opening-prior). Check the whole player channel,
+  overlay and menu again with fresh simulated chance. A match can
+  still have the wrong underlying set.
+
+Draw eight worlds with replacement for each arm using the same
+eight synthetic keys. For each key sample via the Teams stream.
+Allow up to 64 proposals per arm per key. If either arm cannot
+fill the complete schedule, play the incumbent in both and count
+the opening as unsupported. Otherwise play every displayed action
+on every world to termination. Share the streams within each world,
+including the opponent's simultaneous reply. A hidden refusal permits
+the same private retry as in the real game. Replay every branch.
+
+Rank by total half points over eight continuations. Keep the
+incumbent unless the best alternative gains at least four half
+points. Break remaining ties by displayed order. Play and verify
+all three actual games from scratch, requiring identical tapes
+when a choice stays unchanged.
+
+Freeze 8192 draws per opponent, Simple at 534118400 and Exchange48
+at 537395200. Retire the test keys at 540672000–540672006. Reuse the
+[seat assignment, streams and roster checks](#zero-shot-policy-protocol)
+including the zero-shot windows. Require positive paired 99-bet
+lower bounds at threshold 80 against both the incumbent and coarse
+arm on both opponents. Include unsupported openings in the score.
+This tests the choice under equal rollout counts. The baseline uses
+no rollouts and the two search arms share proposal generation for
+this experiment. Report aggregate process costs, without inferring
+a matched-CPU advantage. The six-worker command exits nonzero if
+the score gate fails, after writing complete results.
+
+```sh
+cargo build --release --locked --offline -p porygon --example random
+/usr/bin/time -l target/release/examples/random rollout > "$TMPDIR/rollout.tsv"
+```

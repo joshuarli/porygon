@@ -44,6 +44,10 @@ pub(super) struct Opening {
 }
 
 impl Opening {
+    pub(super) fn same_lead(&self, other: &Self) -> bool {
+        self.me == other.me && self.visible == other.visible
+    }
+
     pub(super) fn observe(battle: &Battle, me: SideId) -> Result<Self> {
         if battle.format().id != "gen9randombattle" || battle.turn() != 1 || battle.request(me) != Request::Move {
             return Err("expected a first Random Battle move request".into());

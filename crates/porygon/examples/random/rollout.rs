@@ -1,0 +1,192 @@
+use super::{play::{self, Game}, prior::{Bank, Opening, Result, opening}};
+use pikapro::{Battle, BattleRng, Choice, LegalActions, SideId, SlotAction, Team};
+use pikapro_view::{OwnOverlay, PlayerView, PublicTracker};
+use porygon::{agent::Agent, contract::{Fnv1a, Stream, rng_for, stream_seed}, exchange::Exchange};
+use std::sync::OnceLock;
+
+const WORLDS: usize = 8;
+const MIN_GAIN: u8 = 4;
+
+struct First<'a> {
+    policy: &'a Exchange,
+    proposal: Choice,
+    actual: OnceLock<Choice>,
+}
+
+impl Agent for First<'_> {
+    fn name(&self) -> &str { "exchange48-opening" }
+
+    fn decide(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        let base = self.policy.decide(view, legal, rng)?;
+        Some(if self.actual.set(base).is_ok() { self.proposal } else { base })
+    }
+}
+
+#[derive(Default,Debug,PartialEq,Eq)]
+pub(super) struct Cost {
+    pub(super) games: usize,
+    pub(super) turns: usize,
+    pub(super) decisions: usize,
+    pub(super) refused: usize,
+}
+
+impl Cost {
+    pub(super) fn add(&mut self, game: &Game) {
+        self.games += 1;
+        self.turns += usize::from(game.result.turns);
+        self.decisions += game.decisions;
+        self.refused += game.refused;
+    }
+}
+
+pub(super) fn points(game: &Game, me: SideId) -> u8 {
+    match game.result.winner {
+        None => 1,
+        Some(winner) => u8::from(winner == me) * 2,
+    }
+}
+
+pub(super) fn intervene(teams: &[Team;2], draw: u64, me: SideId, policy: &Exchange,
+                        rival: &dyn Agent, proposal: Choice) -> Result<(Game, Choice)> {
+    let first = First { policy, proposal, actual: OnceLock::new() };
+    let agents = SideId::BOTH.map(|s| if s == me { &first as &dyn Agent } else { rival });
+    let game = play::verified(teams, draw, agents)?;
+    Ok((game, first.actual.into_inner().ok_or("missing opening action")?))
+}
+
+#[derive(Debug,PartialEq,Eq)]
+pub(super) struct Plan {
+    pub(super) menu: Vec<SlotAction>,
+    pub(super) base: usize,
+    pub(super) counts: [usize;2],
+    pub(super) examined: [usize;2],
+    pub(super) scores: [Vec<u8>;2],
+    pub(super) selected: [usize;2],
+    pub(super) cost: Cost,
+    pub(super) digest: [u8;32],
+}
+
+fn choose(scores: &[u8], base: usize) -> usize {
+    let mut best = base;
+    for (i,&points) in scores.iter().enumerate() {
+        if points > scores[best] { best = i; }
+    }
+    if scores[best] >= scores[base] + MIN_GAIN { best } else { base }
+}
+
+fn shown(battle: &Battle, me: SideId) -> (OwnOverlay,LegalActions) {
+    let overlay = OwnOverlay::from_request(&battle.request_data(me));
+    let menu = pikapro::legal::shown_actions(battle, me, &overlay.revealed());
+    (overlay, menu)
+}
+
+pub(super) struct Root {
+    me: SideId,
+    observed: Opening,
+    tracker: PublicTracker,
+    overlay: OwnOverlay,
+    menu: LegalActions,
+}
+
+impl Root {
+    pub(super) fn capture(battle: &Battle, me: SideId) -> Result<Self> {
+        let observed = Opening::observe(battle,me)?;
+        let mut tracker = PublicTracker::for_format(battle.format());
+        for event in battle.events() { tracker.apply(event); }
+        let (overlay,menu) = shown(battle,me);
+        Ok(Self { me, observed, tracker, overlay, menu })
+    }
+}
+
+pub(super) struct Planner<'a> {
+    pub(super) bank: &'a Bank,
+    pub(super) policy: &'a Exchange,
+    pub(super) own: &'a Team,
+}
+
+impl Planner<'_> {
+    pub(super) fn choose(&self, root: Root, mut rng: BattleRng) -> Result<Plan> {
+        let Root { me, observed, tracker, overlay, menu } = root;
+        let view = PlayerView::new(me,&tracker,&overlay);
+        let incumbent = self.policy.decide(&view,&menu,&mut rng).ok_or("missing incumbent")?;
+        let base = menu.slot(0).iter().position(|&a| Choice::single(a) == incumbent)
+            .ok_or("incumbent outside menu")?;
+        self.plan(me,&observed,menu.slot(0),base,&mut rng)
+    }
+
+    fn plan(&self, me: SideId, observed: &Opening, menu: &[SlotAction],
+            base: usize, rng: &mut BattleRng) -> Result<Plan> {
+        let pool = self.bank.condition(self.own, observed)?;
+        let pools = [&pool.number,&pool.matched];
+        let mut plan = Plan {
+            menu: menu.to_vec(), base, counts: pools.map(|p| p.len()), examined: [0;2],
+            scores: [Vec::new(),Vec::new()], selected: [base;2], cost: Cost::default(), digest: [0;32],
+        };
+        if plan.counts.contains(&0) { return Ok(plan); }
+        let mut worlds = Vec::with_capacity(2*WORLDS);
+        for _ in 0..WORLDS {
+            let seed = u64::from(rng.next_u32()) << 32 | u64::from(rng.next_u32());
+            let mut samples = [rng_for(seed,Stream::Teams),rng_for(seed,Stream::Teams)];
+            for (arm,entries) in pools.into_iter().enumerate() {
+                let mut found = None;
+                for _ in 0..64 {
+                    plan.examined[arm] += 1;
+                    let team = *samples[arm].sample(entries);
+                    let state = opening(self.own,team,me,stream_seed(seed,Stream::Battle))?;
+                    let view = Opening::observe(&state,me)?;
+                    let matches = if arm == 0 { observed.same_lead(&view) } else { observed == &view };
+                    if matches && shown(&state,me).1.slot(0) == menu {
+                        found = Some(team);
+                        break;
+                    }
+                }
+                let Some(foe) = found else { return Ok(plan) };
+                worlds.push((arm,seed,foe));
+            }
+        }
+        let mut id = Fnv1a::new();
+        plan.scores = std::array::from_fn(|_| vec![0;menu.len()]);
+        for (arm,seed,foe) in worlds {
+            let teams = SideId::BOTH.map(|s| if s == me { self.own.clone() } else { foe.clone() });
+            for (i,&choice) in menu.iter().enumerate() {
+                let (game,_) = intervene(&teams,seed,me,self.policy,self.policy,Choice::single(choice))?;
+                plan.scores[arm][i] += points(&game,me);
+                plan.cost.add(&game);
+                id.write(&game.digest);
+            }
+        }
+        plan.digest = id.digest();
+        plan.selected = plan.scores.each_ref().map(|s| choose(s,base));
+        Ok(plan)
+    }
+}
+
+#[test]
+fn conservative_ties_and_clear_gains() {
+    assert_eq!(choose(&[12,12,8],1),1);
+    assert_eq!(choose(&[12,9,11],1),1);
+    assert_eq!(choose(&[12,8,12],1),0);
+}
+
+#[test]
+fn opening_search_is_blind_to_private_reordering_and_future_draws() {
+    let source = super::generator().unwrap();
+    let mut seen = std::collections::HashSet::new();
+    let bank = Bank::build(&source,64,&mut seen).unwrap();
+    let policy = super::trial::incumbent().unwrap();
+    let own = super::generate(&source,540672000).unwrap();
+    let foe = super::generate(&source,super::prior::BANK).unwrap();
+    let mut altered = foe.clone();
+    altered.sets.swap(2,3);
+    altered.sets[0].moves.swap(0,1);
+    let planner = Planner { bank: &bank, policy: &policy, own: &own };
+    for me in SideId::BOTH {
+        let rng = rng_for(870,Stream::AgentP1);
+        let root = |rival,seed| Root::capture(&opening(&own,rival,me,seed).unwrap(),me).unwrap();
+        let a = planner.choose(root(&foe,17),rng.clone()).unwrap();
+        let b = planner.choose(root(&altered,29),rng).unwrap();
+        assert_eq!(a,b);
+        assert_eq!(a.cost.games,2*WORLDS*a.menu.len());
+        assert!(a.scores.iter().all(|s| s.iter().all(|&n| usize::from(n)<=2*WORLDS)));
+    }
+}
