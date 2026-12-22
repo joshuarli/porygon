@@ -1024,3 +1024,36 @@ order left by block number over twelve blocks of eight pairs.
 Choose one common batch count minimizing the worst absolute deviation
 of each policy's aggregate CPU ratio from one. Ignore calibration
 outcomes. Keep the original 4096-team prior and 5 ms / 250 ms limits.
+
+### Forecast calibration and screen
+
+At db85323 all [1152 calibration games](../probes/search/evidence/forecast/calibration.tar.gz)
+replayed. With ten batches the largest absolute deviation from
+v10 spending was 1.94%, versus 3.61% with eleven. The
+[ledger](../probes/search/evidence/forecast/calibration.tsv)
+counts 735 learned overrides and 531 recalibrated overrides at ten
+batches. These counts come from separately played games.
+
+| Batches | Visits CPU s / v10 | Recalibrated CPU s / v10 | Learned CPU s / v10 |
+| --- | --- | --- | --- |
+| 10 | 114.711 / 116.976 | 121.193 / 120.789 | 123.252 / 124.383 |
+| 11 | 126.299 / 121.904 | 121.107 / 118.434 | 124.163 / 122.933 |
+
+Freeze ten batches in all arms. Use the [allocation protocol](#allocation-calibration-and-live-screen)
+with v10 at 501350400 and 504627200 (512 pairs each) and Simple at
+507904000 and 511180800 (1024 pairs each). Use six workers and
+32 blocks per window. Interleave all four windows by block, rotating
+`base`, `static` and `learn` left by the zero-based block plus window
+index. The modes are `paced-visits:10`, `static-visits:10` and
+`forecast-visits:10`. Keep 5 ms rival samples and 250 ms per-decision
+caps. A complete screen requires 18432 verified games and distinct
+rosters across draws including the prior, fit, development, allocation
+and v10 schedules.
+
+Require both alternative policies within 5% of Visits CPU in every
+window. Against v10 require each policy within 5% of rival CPU per
+window as well. After averaging both seats within the seed, pool
+the two windows per opponent. Require positive paired 99-bet lower
+bounds at threshold 80 for the forecast against both alternatives
+on both opponents. A pass warrants fresh independent replication.
+Reject incomplete schedules. Keep all failures.
