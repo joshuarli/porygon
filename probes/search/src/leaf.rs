@@ -5,19 +5,24 @@ pub(super) const HELP: &str = "Patched donor evaluation modes (same batch rules 
   scaled-leaf:N uses the calibrated donor logit.
   value-leaf:N uses the Visits terminal model.
   blended-leaf:N averages the donor and Visits scores.
+  value-odd:N or blended-odd:N adds one batch to sample 2 on odd turns (N up to 29).
   Example: PORYGON_SEARCH=value-leaf:6 porygon-search projection simple 5 250 543948800 1 trial";
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 enum Mode {
     Scaled,
     Value,
+    ValueOdd,
     Blended,
+    BlendedOdd,
 }
 
 fn mode(name: &str) -> Option<Mode> {
     match name {
         "scaled-leaf" => Some(Mode::Scaled),
         "value-leaf" => Some(Mode::Value),
+        "value-odd" => Some(Mode::ValueOdd),
+        "blended-odd" => Some(Mode::BlendedOdd),
         "blended-leaf" => Some(Mode::Blended),
         _ => None,
     }
@@ -40,9 +45,15 @@ impl Evaluator {
     fn score(&self, state: &State) -> f32 {
         let learned = (80. * self.model.logit(state)) as f32;
         match self.mode {
-            Mode::Blended => 0.5 * (evaluate(state) + learned),
-            Mode::Scaled | Mode::Value => learned,
+            Mode::Blended | Mode::BlendedOdd => 0.5 * (evaluate(state) + learned),
+            Mode::Scaled | Mode::Value | Mode::ValueOdd => learned,
         }
+    }
+
+    pub(super) fn extra(&self, turn: u16, index: usize) -> u32 {
+        if matches!(self.mode,Mode::ValueOdd | Mode::BlendedOdd) && turn%2 == 1 && index == 1 {
+            1000
+        } else { 0 }
     }
 
     pub(super) fn search(&self, state: &mut State, ours: Vec<Action>, theirs: Vec<Action>,
@@ -54,7 +65,11 @@ impl Evaluator {
 pub(super) fn engine(text: &str) -> Result<Projection,String> {
     let (name,batches) = text.split_once(':').ok_or("expected evaluator and batch count")?;
     let mode = mode(name).ok_or("unknown evaluator")?;
-    let mut engine = Projection::new(pace(batches)?)?;
+    let policy = pace(batches)?;
+    if matches!(mode,Mode::ValueOdd | Mode::BlendedOdd) && policy == super::Policy::PacedVisits(30) {
+        return Err("odd turn scheduling requires at most 29 fixed batches".into());
+    }
+    let mut engine = Projection::new(policy)?;
     let mut id = Fnv1a::new();
     id.write(include_bytes!("leaf.rs"));
     id.write(include_bytes!("distill/value.rs"));
@@ -108,4 +123,18 @@ fn seeded_search_restores_the_root_and_counts_both_sides() {
             .map(|n| (n.move_choice,n.visits,n.total_score.to_bits())).collect::<Vec<_>>())
     };
     assert_eq!(search(&mut state),search(&mut state));
+}
+
+#[test]
+fn partial_batch_adjustment_leaves_timed_samples_and_even_turns_unchanged() {
+    assert!(engine("value-odd:30").is_err());
+    let controls = [Mode::Scaled,Mode::Value,Mode::Blended];
+    for mode in controls.into_iter().chain([Mode::ValueOdd,Mode::BlendedOdd]) {
+        let model = Evaluator::new(mode).unwrap();
+        for turn in 0..4 {
+            let work: Vec<_> = (0..5).map(|i| model.extra(turn,i)).collect();
+            if controls.contains(&mode) || turn%2 == 0 { assert_eq!(work,[0;5]); }
+            else { assert_eq!(work,[0,1000,0,0,0]); }
+        }
+    }
 }

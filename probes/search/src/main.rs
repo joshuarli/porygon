@@ -435,6 +435,8 @@ impl Projection {
             if ours.is_empty() || theirs.is_empty() { return None; }
             let slot = if plan.is_some() && index >= 5 { index-2 } else { index };
             let (time, work) = self.policy.limit(slot);
+            #[cfg(porygon_leaf)]
+            let work = work + self.leaf.as_ref().map_or(0,|model| model.extra(v.public.turn,slot));
             let root = record.as_ref().map(|_| state.clone());
             let result = self.search(&mut state, ours, theirs, time, work);
             if let (Some(root), Some(rows)) = (root, record.as_deref_mut()) {

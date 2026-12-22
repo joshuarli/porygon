@@ -1195,3 +1195,28 @@ a strength result. On the shared M5 Max the preliminary process used
 89.23 CPU s with 84721664 bytes peak RSS and the first calibration used
 1902.17 CPU s with 86310912 bytes. The calibration executable SHA-256
 was `61b6bff4640eeb6d14314322d7ad45988f0fcf8d0137a67c95bcef7809442350`.
+
+### Fixed batches and odd turns
+
+The [additional calibration](../probes/search/evidence/leaf/additional.tar.gz)
+verified all 2048 games. The [block ledger](../probes/search/evidence/leaf/additional.tsv)
+records 1810.24 CPU s across the six workers including verification
+and peak RSS of 87015424 bytes. The pooled check failed on v10.
+The full model spent 94.78% of its opponent's CPU. Do not use the
+six fixed batches alone for the head-to-head test.
+
+| Arm | Native / v10 CPU s, 448 games | Native CPU s vs Simple, 448 games |
+| --- | ---: | ---: |
+| Visits 10 | 271.720 / 275.534 | 192.676 |
+| Slope 10 | 271.741 / 271.949 | 191.047 |
+| Full 6 | 266.761 / 281.460 | 189.970 |
+| Blend 6 | 271.090 / 281.432 | 189.733 |
+
+Keep both ten-batch controls. Use `value-odd:6` and `blended-odd:6`
+to add 1000 iterations on sample two when the public turn number
+is odd. This keeps both timed samples untouched and needs no
+additional RNG or private information. Recalibrate for 128 pairs
+at 583270400 against v10 and 586547200 against Simple. Use the same
+four-arm order, rotation and six workers. Keep this distinct schedule
+separate from the fixed batches. Require spending within 5% of the
+original on each opponent and within 5% of v10 CPU in its window.
