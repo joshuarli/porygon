@@ -1,3 +1,7 @@
+#[path = "../../../crates/porygon/examples/arena/frozen.rs"]
+mod frozen;
+#[path = "../../../crates/porygon/examples/arena/simple.rs"]
+mod simple;
 #[path = "oracle/batch.rs"]
 mod batch;
 #[path = "../src/interrupt.rs"]
@@ -27,7 +31,10 @@ oracle batch PATH/TO/oracle.mjs HEURISTIC_ARCHIVE FIRST COUNT NEW_DIR
   Example: oracle batch ./showdown-oracle/oracle.mjs games 593100800 128 receipts
 oracle ice-face emit > case.json
 oracle ice-face check TRACE > p1.channel
-  Reproduce two Ice Face changes between player requests on the registered Sets teams.";
+  Reproduce two Ice Face changes between player requests on the registered Sets teams.
+oracle imprison emit > case.json
+oracle imprison check TRACE
+  Replay the hidden Struggle and Tera request from the mixed-team comparison.";
 
 #[derive(Default)]
 struct Triggers {
@@ -116,7 +123,11 @@ impl Game {
         let key = tape.match_seed;
         let teams = [source.generate(stream_seed(key, Stream::Teams))?,
             source.generate(stream_seed(key ^ OPPONENT_MASK, Stream::Teams))?];
-        let seed = Seed::fast(stream_seed(key, Stream::Battle));
+        Self::from_teams(teams,tape)
+    }
+
+    fn from_teams(teams: [pikapro::Team;2], tape: &Shard) -> Result<Self> {
+        let seed = Seed::fast(stream_seed(tape.match_seed, Stream::Battle));
         let scenario = Scenario {
             format: Format::gen9_ou(), teams: teams.clone(), listed: Some(teams.clone()),
             seed: [0; 4], team_seeds: None,
@@ -273,6 +284,24 @@ impl porygon::agent::Agent for IceFace {
     }
 }
 
+fn imprison() -> Result<Game> {
+    use porygon::agent::Agent;
+    let seed = 669386385;
+    let sets = Teams::gen9ou_sets()?;
+    let uniform = Teams::gen9ou_uniform()?;
+    let team = |s| frozen::compose(&sets,&uniform,s)?.ok_or_else(|| "invalid hybrid".to_string());
+    let teams = [team(seed)?,team(seed ^ OPPONENT_MASK)?];
+    let epoch = frozen::epoch64()?;
+    if epoch.name()!=frozen::FINAL { return Err("wrong epoch".into()); }
+    let game = porygon::Runner::new([&simple::Simple,&epoch]).run(teams.clone(),seed,None)?;
+    if !game.decisions.iter().any(|d| d.request==43 && d.side==SideId::P1 && d.choice=="move 2 terastallize") {
+        return Err("missing Struggle case".into());
+    }
+    let manifest = Manifest::gen9ou("hybrid",format!("{}/{}",simple::Simple.name(),epoch.name()));
+    let tape = Shard::new(&manifest,seed,false,game.outcome,game.turns,game.decisions);
+    Game::from_teams(teams,&tape)
+}
+
 fn ice_face() -> Result<Game> {
     use porygon::agent::Agent;
     let source = Teams::gen9ou_sets()?;
@@ -310,6 +339,14 @@ fn usage() -> ! {
 fn main() -> Result<()> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
     if args.iter().any(|x| x == "--help" || x == "-h") { println!("{HELP}"); return Ok(()); }
+    if matches!(args.as_slice(), [name,action] if name=="imprison" && action=="emit") {
+        println!("{}",imprison()?.json()?);
+        return Ok(());
+    }
+    if let [name,action,trace] = args.as_slice() && name=="imprison" && action=="check" {
+        println!("{}",imprison()?.check(trace.as_ref(),SideId::P1)?);
+        return Ok(());
+    }
     if matches!(args.as_slice(), [name,action] if name=="ice-face" && action=="emit") {
         println!("{}", ice_face()?.json()?);
         return Ok(());
@@ -390,4 +427,18 @@ fn probing_rejected_and_accepted_switches_keeps_the_recorded_game_intact() {
         Ok(())
     }).unwrap();
     assert_eq!(seen, [8, 20]);
+}
+
+#[test]
+fn hidden_struggle_preserves_tera_for_a_later_switch() {
+    let game = imprison().unwrap();
+    let lines = render_raw(&game.scenario,&game.replay);
+    let struggles = lines.iter().enumerate().filter_map(|(i,line)|
+        line.starts_with("|move|p1a: Squawkabilly|Struggle|").then_some(i)).collect::<Vec<_>>();
+    let tera: Vec<_> = lines.iter().enumerate().filter(|(_,s)| s.starts_with("|-terastallize|p1a:")).collect();
+    assert_eq!(struggles.len(),5);
+    assert_eq!(tera.len(),1);
+    assert!(tera[0].0>struggles[4]);
+    assert_eq!(tera[0].1,"|-terastallize|p1a: Iron Moth|Fire");
+    assert_eq!(game.words.len(),125);
 }

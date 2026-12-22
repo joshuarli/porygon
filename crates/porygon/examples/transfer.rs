@@ -8,7 +8,9 @@ use porygon::{Manifest, Outcome, Shard, Teams, contract::{match_id, stream_seed,
     shard::hex, teams::OPPONENT_MASK};
 
 const EARLY: &str = "linear-60c6975aae258ec35c30b6f047d97a7e2d3ffbe19b3202bf32c1d7108ebfbd07";
-const FINAL: &str = "linear-6666cff397ff5235bd40c4061e02699ffdbfa4251f816364647ed81a61774fbc";
+#[path = "arena/frozen.rs"]
+mod frozen;
+use frozen::{FINAL,compose,epoch64};
 const SIMPLE: &str = "pikapro-simple-setup-tera";
 const FP: &str = "fp-8f541f80-revive-first-5ms-9958e7bfce4fd3b4c567a09ff5947e4d1a7e006783c24c92b3754990c2ca970b";
 const ARENA: &str = "60301648637e7d5fe028ece9dec710808850b2f39e7569221d8746ab5787b339";
@@ -225,17 +227,6 @@ impl porygon::agent::Agent for SpeedReserves<'_> {
     }
 }
 
-fn compose(sets: &Teams, uniform: &Teams, seed: u64) -> Result<Option<Team>, String> {
-    use pikapro_validate::{SetInfo, check_preset};
-    let a = sets.generate(stream_seed(seed, Stream::Teams))?;
-    let b = uniform.generate(stream_seed(seed ^ (1 << 48), Stream::Teams))?;
-    let team = Team::new(a.sets.iter().zip(&b.sets).take(3)
-        .flat_map(|(x,y)| [x.clone(), y.clone()]).collect());
-    let info: Vec<_> = team.sets.iter().map(|s| SetInfo::new(s, "", false)).collect();
-    let check = check_preset(&Format::gen9_ou(), &team, &info);
-    Ok((check.messages.is_empty() && check.team == team).then_some(team))
-}
-
 fn prior_rosters(sets: &Teams, uniform: &Teams, trial: Trial)
     -> Result<HashSet<Vec<pikapro::data::SpeciesId>>, String> {
     let order = trial == Trial::Order;
@@ -328,13 +319,6 @@ fn prior_rosters(sets: &Teams, uniform: &Teams, trial: Trial)
         }
     }
     Ok(seen)
-}
-
-fn epoch64() -> Result<porygon::policy::Policy, String> {
-    let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
-    if fields.next() != Some(FINAL) { return Err("wrong checkpoint".into()); }
-    let weights = fields.map(str::parse::<f64>).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
-    Ok(porygon::policy::Policy::new(weights.try_into().map_err(|_| "wrong epoch width")?))
 }
 
 fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {

@@ -316,3 +316,31 @@ on every game in 244 slices of 4,096 and one of 576. Check each slice
 against the original blocks before comparison. Retain all disagreements
 without replacing seeds. Even a complete pass applies only to this corpus,
 format and revision. The archive remains experimental.
+
+## Hidden Struggle
+
+A player can request a Tera move that resolves as plain Struggle.
+At mixed-team seed 669386385 the only P1 move with PP at request 43
+was blocked by Stonjourner's Imprison. The request concealed that
+disable. The player submitted `move 2 terastallize`. The native
+parser resolved the command to move 2 without the gimmick, so
+reformatting the resolved action failed the original replay check.
+Showdown also used Struggle. It consumed no Tera and later accepted
+Iron Moth's Fire Tera. The entire game matched on 125 random draws,
+154 request frames and 143 choices, including five Squawkabilly
+Struggles. This case covers one hybrid composition. Both teams
+passed validation unchanged.
+
+Use the [archived case](../probes/search/evidence/replication/imprison.json)
+and [capture](../probes/search/evidence/replication/imprison.trace.gz)
+or regenerate both with the pinned oracle and preload from the
+[archive protocol](#archived-arena-decisions). Compare the normalized
+streams because the raw start timestamp changes.
+
+```sh
+o=target/search/release/examples/oracle
+"$o" imprison emit > "$TMPDIR/imprison.json"
+cmp "$TMPDIR/imprison.json" probes/search/evidence/replication/imprison.json
+node --import "$PRELOAD" "$ORACLE" "$TMPDIR/imprison.json" > "$TMPDIR/imprison.trace" || exit 1
+"$o" imprison check "$TMPDIR/imprison.trace"
+```

@@ -481,3 +481,18 @@ policies. They have no Foul Play opponent or CPU matching.
 cargo build --release --locked --offline -p porygon --example transfer
 target/release/examples/transfer replication "$TMPDIR/panels"
 ```
+
+### Interrupted replication
+
+The first run at 50b6862 [stopped](../probes/search/evidence/replication/aborted.txt)
+in block 28 (zero based) after 28 complete blocks. The P1 Simple
+decision at hybrid draw 669386385, request 43, failed canonical
+replay with epoch 64 in P2. The incomplete run supplies no qualification
+evidence. The [partial bounds](../probes/search/evidence/replication/aborted-bounds.txt)
+are preserved for the four complete cells. The worker staging directory
+was discarded by the publisher on error. The frozen transfer binary
+had SHA-256 `6ffceb875a19ebef31f85f8b4e498cfcec1db40c07722a9b426cbc50c58ccedd`.
+Retire the entire panel schedule from new tests. The
+[original input](../probes/search/evidence/replication/imprison.json)
+and [oracle check](qualification.md#hidden-struggle) isolate the
+problem.

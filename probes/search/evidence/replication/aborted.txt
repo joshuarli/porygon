@@ -1,0 +1,47 @@
+verified 668467200 sets pikapro-simple-setup-tera
+verified 668499968 sets pikapro-simple-setup-tera
+verified 668532736 sets pikapro-simple-setup-tera
+verified 668565504 sets pikapro-simple-setup-tera
+verified 668598272 sets pikapro-simple-setup-tera
+verified 668631040 sets pikapro-simple-setup-tera
+verified 668663808 sets search-duel-v1
+verified 668696576 sets search-duel-v1
+verified 668729344 sets search-duel-v1
+verified 668762112 sets search-duel-v1
+verified 668794880 sets search-duel-v1
+verified 668827648 sets search-duel-v1
+verified 668860416 uniform pikapro-simple-setup-tera
+verified 668893184 uniform pikapro-simple-setup-tera
+verified 668925952 uniform pikapro-simple-setup-tera
+verified 668958720 uniform pikapro-simple-setup-tera
+verified 668991488 uniform pikapro-simple-setup-tera
+verified 669024256 uniform pikapro-simple-setup-tera
+verified 669057024 uniform search-duel-v1
+verified 669089792 uniform search-duel-v1
+verified 669122560 uniform search-duel-v1
+verified 669155328 uniform search-duel-v1
+verified 669188096 uniform search-duel-v1
+verified 669220864 uniform search-duel-v1
+verified 669253632 hybrid pikapro-simple-setup-tera
+verified 669286400 hybrid pikapro-simple-setup-tera
+verified 669319168 hybrid pikapro-simple-setup-tera
+verified 669351936 hybrid pikapro-simple-setup-tera
+Error: "669386385 linear-6666cff397ff5235bd40c4061e02699ffdbfa4251f816364647ed81a61774fbc P2 non-canonical replay decision"
+      337.56 real      1006.20 user         1.83 sys
+           223002624  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               18057  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   4  voluntary context switches
+              314163  involuntary context switches
+      12725261470382  instructions retired
+       3709038516551  cycles elapsed
+           197853712  peak memory footprint
