@@ -232,3 +232,25 @@ do
 done
 "$engine" population verify "$plan" trial "$native"
 ```
+
+## Completing unfamiliar opposing sets
+
+First measure availability on retired draws. In panel a take the first
+128 team pairs per source and rival in the [original schedule](../probes/search/evidence/champion/schedule.tsv.gz).
+Play both seats of Lead48 against Simple and Duel. Before each
+nontrivial Lead48 decision, try five worlds from each sampler with
+the same fresh stream. Count a decision only if all five worlds
+offer at least one mapped player action and at least one opposing
+action. Keep the opponent's registration and population label out of
+both samplers. The probes must not change the policy's random stream.
+This measures search inputs and says nothing about score.
+
+Keep the 4096-team Sets prior as first choice. When a displayed
+species has no compatible set, try proposals from Uniform seeds
+72000 through 80191. Condition them on the public moves, level,
+original item, original ability, gender and Tera revelations.
+Reject illegal or changed team submissions. Use Lead48 as before
+when search inputs cannot be built. Require at least 80% availability
+in all six cells, gains of 20 percentage points or more on both
+unfamiliar sources, and at most a two-point loss on Sets before
+testing against fresh native opponents.
