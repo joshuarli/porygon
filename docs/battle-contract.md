@@ -57,3 +57,32 @@ untrusted files.
 Golden Showdown fixtures; native adapter round trips; legality, phase and observation invariants; exhaustive small states where practical; replay/restore/clone determinism and thread-count independence; differential fuzzing with minimal reproducers. Same seed does not ensure same random sequence across backends. Match controlled chance or compare distribution statistically with declared tolerances. Explicit support matrix per format and backend, with divergences and evidence. No training on unqualified output unless tagged experimental and excluded from qualified results.
 
 Benchmark raw simulation, search branching and agent-in-loop separately with identical workloads and output modes. Publish version, hardware, compiler, policy, team distribution, turn cap/adjudication, trials, wall time, CPU/RSS, allocations and I/O. Validate strength via held-out paired tournaments under equal compute and confidence intervals.
+
+## Gen 9 OU interchange v1
+
+The [packed example](qualification.md#registered-teams-and-submitted-commands)
+accepts two registered, six-member teams in submission order. The
+format argument must be `gen9ou`. The sheet form is the canonical
+Showdown export produced by the pinned adapter, permitting CRLF and
+trailing spaces. Packed input must be a single canonical line.
+Both have a 65536 byte limit. Reject lossy conversions, hidden power
+metadata, Gigantamax and Dynamax levels. Keep the submitted sets
+separate from the team's played form returned by the validator.
+Names and display fields go through the renderer.
+
+The `commands` output contains both players' submissions, for trusted
+offline work only. Each line starts with `>p1 ` or `>p2 ` followed
+by a canonical Showdown command. Reconstruct the requests from the
+registered teams and the u64 match seed. Require submissions for
+each non-waiting seat in P1 then P2 order, checking the displayed and
+simulator menus. Reject extra or missing lines, a stream over 262144
+bytes or a battle over the native request cap. This stream carries
+neither a manifest nor a checksum. Keep it with the original teams,
+seed and engine revision. It cannot establish the provenance of a
+third-party replay.
+
+`play` verifies the native record, then runs the commands back through
+the protocol reader and compares the decisions and terminal state.
+`play` and `replay` release the complete spectator channel only on
+success. The explicit team files, private submissions, match seed and
+draw trace remain outside each agent's observation.

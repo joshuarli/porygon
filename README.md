@@ -11,6 +11,10 @@ full-battle search with frozen policies and Foul Play. The
 both matched-CPU v10 score windows and all 24 required native
 transfer comparisons. Parity and higher milestones remain open.
 
+See [format support](docs/qualification.md#format-and-backend-support)
+and [play or replay a local battle](docs/qualification.md#registered-teams-and-submitted-commands)
+with your own Gen 9 OU teams.
+
 **Fleet Tier 3; independent active development / heavy WIP.** Not on the strategic universe's critical path. Routine fleet maintenance remains eligible; independent project work follows its own roadmap and explicit authorization.
 
 Start with [the roadmap](docs/roadmap.md) and [battle contract](docs/battle-contract.md). See [AGENTS.md](AGENTS.md) for development constraints.

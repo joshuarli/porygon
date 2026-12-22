@@ -13,6 +13,20 @@ every log line, every `|request|`, and all four channels
 `docs/m0-native-probe.md` are a subset of this, not the evidence
 base.
 
+## Format and backend support
+
+| Format | Backend or adapter | Verified boundary | Status |
+| --- | --- | --- | --- |
+| Gen 9 OU singles | Native Pikapro bd86e07 | [Packed registrations and command replay](#registered-teams-and-submitted-commands), [one million games](#million-game-differential-results), [platform replays](platforms.md) | Experimental |
+| Gen 9 OU singles | Pinned Showdown 7aa073fb | Offline validator, channels, choices and draw sites | Reference |
+| Gen 9 OU singles | poke-engine | [Observation-conditioned search](projection.md) with disclosed exclusions | Experimental policy only |
+| Gen 9 Random Battle | Native Pikapro bd86e07 | [Sampled battles](#native-differential-runs-and-random-battle), [opening transfer](random-battle.md) | Experimental probe |
+| Other combinations | All | No Porygon qualification | Unsupported |
+
+The counts below qualify the recorded cases. Production use remains
+open for every format. See the [battle contract](battle-contract.md)
+for the distinction between agent inputs and privileged replay data.
+
 ## Results
 
 | Run | Configuration | Result |
@@ -537,3 +551,60 @@ request used two samples. Both adapters retained the ordinary
 public end event in the transition replay. The emitted channel
 SHA-256 is `a18acdba90af3fc0d8d3e92e0a183ed7596315e9c3804f53fc752523ac051e36`.
 The Ice Face channel was unchanged after sharing the emitter.
+
+## Registered teams and submitted commands
+
+Use the [version one fixture](../crates/porygon/tests/fixtures/packed-v1)
+with the Rust example. It uses the two original Gen 9 OU text exports
+in `probes/pikapro/fixtures`. These commands assume a new scratch
+directory in `$out`.
+
+```sh
+cargo build --locked --offline -p porygon --example packed
+p=target/debug/examples/packed
+for i in 1 2
+do
+  "$p" pack gen9ou "probes/pikapro/fixtures/side-$i.txt" > "$out/$i.team" || exit 1
+  "$p" unpack gen9ou "$out/$i.team" > "$out/side-$i.txt" || exit 1
+  cmp "probes/pikapro/fixtures/side-$i.txt" "$out/side-$i.txt" || exit 1
+done
+"$p" commands gen9ou 42 "$out/1.team" "$out/2.team" random heuristic > "$out/commands"
+"$p" play gen9ou 42 "$out/1.team" "$out/2.team" random heuristic > "$out/live"
+"$p" replay gen9ou 42 "$out/1.team" "$out/2.team" "$out/commands" > "$out/replay"
+cmp "$out/live" "$out/replay"
+```
+
+For an independent comparison, build the release `oracle` example
+and set `ORACLE` to the pinned Node entry point as in the
+[archive instructions](#reproducing-archived-comparisons).
+
+```sh
+o=target/search/release/examples/oracle
+"$o" packed emit 42 "$out/1.team" "$out/2.team" "$out/commands" > "$out/game.json"
+PIKAPRO_ORACLE_TRACE=1 PIKAPRO_ORACLE_REQUESTS=1 node --import "$PWD/tools/oracle_draws.mjs" \
+  "$ORACLE" "$out/game.json" > "$out/game.trace"
+"$o" packed check 42 "$out/1.team" "$out/2.team" "$out/commands" "$out/game.trace"
+```
+
+The scenario preserves registration order, nicknames and shininess.
+The oracle rejects metadata it cannot reproduce. It independently
+validates the listed teams and consumes the native draws. Check
+the spectator output against the replay with tracing enabled, then
+compare native and Showdown raw logs, all four channels, requests
+and alternative switches as for archived games. The fixture passed
+on 69 draws, 48 requests and 42 choices with 245 spectator lines.
+
+For the [additional comparisons](../probes/search/evidence/packed/commands.tsv)
+run `porygon gen-teams 5200 64 DIR` with the pinned Sets generator.
+Pack and unpack each `team-SEED.txt`. For each even seed 5200 through
+5262 use that team first, the following team second and the even seed
+as the match seed. Keep the same agents as above. Across all 66
+registrations the native packed bytes matched Showdown's
+`Teams.pack(Teams.import(text))` before validation. Repacking from
+`Teams.unpack` preserved the bytes and the Gen 9 OU validator accepted
+every team. The 32 additional battles passed on 2540 draws, 1704
+requests and 1482 choices. This included seven trapped requests,
+seven locked requests and one Illusion replacement. The one-worker
+comparison took 14.18 s elapsed and 11.96 CPU s with 206438400 bytes
+maximum process RSS on a shared M5 Max. The Rust client was a debug
+build. These cases do not estimate throughput or policy strength.

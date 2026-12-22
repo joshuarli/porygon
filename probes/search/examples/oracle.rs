@@ -2,6 +2,8 @@
 mod frozen;
 #[path = "../../../crates/porygon/examples/arena/simple.rs"]
 mod simple;
+#[path = "../../../crates/porygon/examples/packed/protocol.rs"]
+mod packed;
 #[path = "oracle/batch.rs"]
 mod batch;
 #[path = "../src/interrupt.rs"]
@@ -13,7 +15,7 @@ use pikapro_conformance::{Replay, Scenario, check_replay_channels, compare, comp
     render_raw, renderer, scenario_json};
 use pikapro_protocol::{Perspective, side_id};
 use pikapro_view::{OwnMoves, OwnOverlay, Unavailable};
-use porygon::{Manifest, Outcome, Shard, Teams, archive, contract::{Stream, match_id, stream_seed},
+use porygon::{Manifest, Outcome, Shard, Teams, archive, contract::{Decision, Stream, match_id, stream_seed},
     shard::hex, teams::OPPONENT_MASK};
 use std::{env, fmt::Write, fs, io::{BufRead, BufReader, Read}, path::Path};
 
@@ -25,6 +27,10 @@ const HELP: &str = "oracle emit ARCHIVE NEW_DIR | oracle check ARCHIVE DIR
   Ctrl-C discards uncommitted work after the current game (130), twice stops immediately.
   Example: oracle emit probes/search/evidence/v8-21k cases
   See docs/qualification.md for the pinned capture command.
+oracle packed emit SEED P1_TEAM P2_TEAM COMMANDS
+oracle packed check SEED P1_TEAM P2_TEAM COMMANDS TRACE
+  Reconstruct both submitted Gen 9 OU teams and verify a packed command stream.
+  Example: oracle packed emit 42 first.team second.team choices > match.json
 oracle paired PATH/TO/oracle.mjs ARENA_ARCHIVE NEW_DIR
   Compare up to 4096 complete seat pairs in one pinned Node process.
   Save results.tsv after a complete pass and retain the first failing scenario and trace.
@@ -141,7 +147,11 @@ impl Game {
             choices: tape.decisions.iter().map(|d| (d.side, d.choice.clone())).collect(),
             nicknames: [Vec::new(), Vec::new()], shiny: [Vec::new(), Vec::new()],
         };
-        let mut battle = Battle::new(scenario.format.clone(), teams, BattleOptions::new(seed).with_rng_trace())
+        Self::recover(scenario,seed,&tape.decisions,tape.outcome,tape.turns)
+    }
+
+    fn recover(scenario: Scenario, seed: Seed, decisions: &[Decision], expected: Outcome, turns: u16) -> Result<Self> {
+        let mut battle = Battle::new(scenario.format.clone(), scenario.teams.clone(), BattleOptions::new(seed).with_rng_trace())
             .map_err(|e| format!("team: {e:?}"))?;
         let render = renderer(&scenario, Perspective::Omniscient);
         let requests = |battle: &Battle| -> Vec<String> {
@@ -152,7 +162,7 @@ impl Game {
         let mut chunk_ends = vec![battle.events().len()];
         let mut sent = vec![requests(&battle)];
         let mut triggers = Triggers::default();
-        for (i,d) in tape.decisions.iter().enumerate() {
+        for (i,d) in decisions.iter().enumerate() {
             if d.request as usize != chunk_ends.len() || battle.request(d.side) == Request::Wait {
                 return Err(format!("unexpected decision {}", d.request));
             }
@@ -170,7 +180,7 @@ impl Game {
             Some(SideId::P2) => Outcome::P2,
             None => Outcome::Draw,
         };
-        if outcome != tape.outcome || result.turns != tape.turns { return Err("terminal drift".into()); }
+        if outcome != expected || result.turns != turns { return Err("terminal drift".into()); }
         let words = words(seed, battle.events())?;
         Ok(Self { scenario, replay: Replay { battle, chunk_ends, requests: sent }, triggers, words })
     }
@@ -399,6 +409,35 @@ fn prefix(game: &Game, seed: u64, side: SideId, limit: usize) -> Result<String> 
     Ok(text)
 }
 
+fn submitted(seed: u64, left: &Path, right: &Path, commands: &Path) -> Result<Game> {
+    let format = Format::gen9_ou();
+    let load = |path| packed::Registration::packed(&packed::read(path,packed::TEAM_LIMIT)?,&format);
+    let teams = [load(left)?,load(right)?];
+    let script = packed::read(commands,packed::SCRIPT_LIMIT)?;
+    let (record,public) = packed::replay(&teams,seed,&script)?;
+    let scenario = Scenario {
+        format, seed:[0;4], team_seeds:None,
+        teams:teams.each_ref().map(|t| t.played.clone()),
+        listed:Some(teams.each_ref().map(|t| t.sheet.team.clone())),
+        choices:record.decisions.iter().map(|d| (d.side,d.choice.clone())).collect(),
+        nicknames:teams.each_ref().map(|t| t.sheet.extras.iter().map(|x| x.name.clone()).collect()),
+        shiny:teams.each_ref().map(|t| t.sheet.extras.iter().map(|x| x.shiny).collect()),
+    };
+    for side in SideId::BOTH {
+        if scenario.listed_sheet(side)!=teams[side.index()].sheet {
+            return Err("oracle cannot preserve all submitted team metadata".into());
+        }
+    }
+    let seed = Seed::fast(stream_seed(seed,Stream::Battle));
+    let game = Game::recover(scenario,seed,&record.decisions,record.outcome,record.turns)?;
+    let view = renderer(&game.scenario,Perspective::Spectator);
+    let mut lines = view.header();
+    for chunk in game.replay.chunks() { lines.extend(view.log(chunk)); }
+    let expected = lines.iter().filter(|s| !s.starts_with("|rng|")).map(String::as_str);
+    if !expected.eq(public.lines()) { return Err("packed spectator replay drift".into()); }
+    Ok(game)
+}
+
 fn usage() -> ! {
     eprintln!("{HELP}");
     std::process::exit(2)
@@ -407,6 +446,16 @@ fn usage() -> ! {
 fn main() -> Result<()> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
     if args.iter().any(|x| x == "--help" || x == "-h") { println!("{HELP}"); return Ok(()); }
+    if let [name,action,seed,left,right,commands,rest @ ..] = args.as_slice() && name=="packed" {
+        let seed = seed.to_str().and_then(|s| s.parse().ok()).ok_or("invalid match seed")?;
+        let game = submitted(seed,left.as_ref(),right.as_ref(),commands.as_ref())?;
+        match rest {
+            [] if action=="emit" => println!("{}",game.json()?),
+            [trace] if action=="check" => println!("{}",game.check(trace.as_ref(),SideId::P1)?),
+            _ => usage(),
+        }
+        return Ok(());
+    }
     if matches!(args.as_slice(), [name,action] if name=="imprison" && action=="emit") {
         println!("{}",imprison()?.json()?);
         return Ok(());
@@ -552,4 +601,15 @@ fn the_third_taunted_move_can_precede_a_replacement_request() {
     assert!(!pivot.contains("|-end|p1a: Vigoroth|move: Taunt"));
     assert!(next.contains("|-end|p1a: Vigoroth|move: Taunt"));
     assert!(!channel.contains("|rng|"));
+}
+
+#[test]
+fn registered_teams_replay_with_the_public_fixture_and_draw_stream() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/porygon/tests/fixtures/packed-v1");
+    let game = submitted(42,&root.join("1.team"),&root.join("2.team"),&root.join("commands")).unwrap();
+    assert_eq!(game.words.len(),69);
+    assert_eq!(game.scenario.choices.len(),42);
+    assert_eq!(game.replay.requests.iter().map(Vec::len).sum::<usize>(),48);
+    assert_eq!(game.replay.battle.result().unwrap().winner,Some(SideId::P2));
+    assert!(submitted(42,&root.join("2.team"),&root.join("1.team"),&root.join("commands")).is_err());
 }
