@@ -1,0 +1,1 @@
+first=773324800 pairs=256 points=228 score=0.44531250 lower=0.36821320 hist=[62, 0, 160, 0, 34] native_ns=354433223000 rival_us=366316655 matched=true

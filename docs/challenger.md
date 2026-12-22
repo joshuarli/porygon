@@ -118,3 +118,19 @@ against the shards and checks every receipt's seed, seat and winner.
 Run the verifier on every block too. Count all native calls, including
 retries. Keep the Foul Play microsecond records distinct from native
 nanoseconds. Calibration scores cannot qualify the challenger.
+
+### External calibration
+
+The first 256 pairs missed CPU matching. The single reserved repeat
+cleared it under the original budget. Retain both draws and advance
+the unchanged 691762f policy to the two score windows in the plan.
+Use two workers for both calibration and trial, rotating a and b
+by block. The [first ledger](../probes/search/evidence/champion/calibration.tsv)
+and [second ledger](../probes/search/evidence/champion/confirmation.tsv)
+cover 1024 replayed games on the shared M5 Max. The largest process
+RSS was 88309760 bytes. No calibration score counts towards Silver.
+
+| Window | Native CPU s | V10 CPU s | Difference | Checker |
+| --- | ---: | ---: | ---: | --- |
+| [x](../probes/search/evidence/champion/calibration.tar.gz) | 325.171 | 344.414 | −5.59% | [Failed](../probes/search/evidence/champion/calibration.txt) |
+| [y](../probes/search/evidence/champion/confirmation.tar.gz) | 354.433 | 366.317 | −3.24% | [Passed](../probes/search/evidence/champion/confirmation.txt) |

@@ -1,0 +1,2 @@
+first=770048000 pairs=256 points=258 score=0.50390625 lower=0.42794595 hist=[44, 0, 166, 0, 46] native_ns=325170873000 rival_us=344414280 matched=false
+Error: "challenger gate failed"
