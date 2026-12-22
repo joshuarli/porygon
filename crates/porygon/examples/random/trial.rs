@@ -58,12 +58,12 @@ pub(super) fn through_selection(extra: &[(u64,usize)]) -> Result<Bank> {
     bank(&windows)
 }
 
-struct Row {
-    line: String,
-    points: Vec<u8>,
-    changed: Vec<bool>,
-    rollouts: Cost,
-    live: Cost,
+pub(super) struct Row {
+    pub(super) line: String,
+    pub(super) points: Vec<u8>,
+    pub(super) changed: Vec<bool>,
+    pub(super) rollouts: Cost,
+    pub(super) live: Cost,
 }
 
 fn row(experiment: Experiment, draw: u64, me: SideId, teams: &[pikapro::Team;2],
@@ -78,7 +78,7 @@ fn row(experiment: Experiment, draw: u64, me: SideId, teams: &[pikapro::Team;2],
     digest.write(&plan.digest);
     let mut tapes = vec![None;plan.menu.len()];
     for j in std::iter::once(plan.base).chain(plan.selected.iter().copied()) {
-        let (game,initial) = intervene(teams,draw,me,policy,rival,Choice::single(plan.menu[j]))?;
+        let (game,initial) = intervene(teams,draw,me,policy,rival,Choice::single(plan.menu[j]),None)?;
         if initial != Choice::single(plan.menu[plan.base]) { return Err("incumbent changed".into()); }
         if *tapes[j].get_or_insert(game.digest) != game.digest {
             return Err("identical policies diverged".into());
@@ -104,13 +104,19 @@ fn row(experiment: Experiment, draw: u64, me: SideId, teams: &[pikapro::Team;2],
 
 fn window(experiment: Experiment, start: u64, n: usize, bank: &Bank,
           policy: &Exchange, rival: &dyn Agent) -> Result<Vec<[Row;2]>> {
+    paired(WORKERS,start,n,|draw,me,teams| row(experiment,draw,me,teams,bank,policy,rival))
+}
+
+pub(super) fn paired(workers: usize, start: u64, n: usize,
+    process: impl Fn(u64,SideId,&[pikapro::Team;2])->Result<Row> + Sync) -> Result<Vec<[Row;2]>> {
     thread::scope(|scope| {
-        let tasks: Vec<_> = (0..WORKERS).map(|worker| scope.spawn(move || {
+        let process = &process;
+        let tasks: Vec<_> = (0..workers).map(|worker| scope.spawn(move || {
             let source = generator()?;
-            (n*worker/WORKERS..n*(worker+1)/WORKERS).map(|offset| {
+            (n*worker/workers..n*(worker+1)/workers).map(|offset| {
                 let draw = start + offset as u64;
                 let teams = [generate(&source,2*draw)?,generate(&source,2*draw+1)?];
-                let play = |me| row(experiment,draw,me,&teams,bank,policy,rival)
+                let play = |me| process(draw,me,&teams)
                     .map_err(|e| format!("draw {draw} seat {me:?}: {e}"));
                 Ok([play(SideId::P1)?,play(SideId::P2)?])
             }).collect::<Result<Vec<_>>>()
@@ -125,9 +131,18 @@ fn window(experiment: Experiment, start: u64, n: usize, bank: &Bank,
 }
 
 fn report(experiment: Experiment, mirror: bool, rows: &[[Row;2]]) -> bool {
+    let (threshold,comparisons): (f64,&[(usize,usize)]) = match experiment {
+        Experiment::Prior => (80.,&[(2,0),(2,1)]),
+        Experiment::Replies if mirror => (120.,&[(1,0),(1,2),(3,0)]),
+        Experiment::Replies => (120.,&[(2,0),(2,1),(3,0)]),
+        Experiment::Select(_) => (120.,&[(5,0),(5,4)]),
+    };
+    compare(experiment.arms(),threshold,comparisons,rows)
+}
+
+pub(super) fn compare(arms: &[&str], threshold: f64, comparisons: &[(usize,usize)], rows: &[[Row;2]]) -> bool {
     let n = rows.len() as f64;
     let total = |i: usize| rows.iter().flatten().map(|r| usize::from(r.points[i])).sum::<usize>();
-    let arms = experiment.arms();
     let changed: Vec<_> = (0..arms.len()).map(|i| rows.iter().flatten().filter(|r| r.changed[i]).count()).collect();
     let totals: Vec<_> = (0..=arms.len()).map(total).collect();
     let skipped = rows.iter().flatten().filter(|r| r.rollouts.games == 0).count();
@@ -144,12 +159,7 @@ fn report(experiment: Experiment, mirror: bool, rows: &[[Row;2]]) -> bool {
         eprintln!("{label} {cost:?}");
     }
     let mut pass = true;
-    let (threshold,comparisons): (f64,&[(usize,usize)]) = match experiment {
-        Experiment::Prior => (80.,&[(2,0),(2,1)]),
-        Experiment::Replies if mirror => (120.,&[(1,0),(1,2),(3,0)]),
-        Experiment::Replies => (120.,&[(2,0),(2,1),(3,0)]),
-        Experiment::Select(_) => (120.,&[(5,0),(5,4)]),
-    };
+
     let label = |i: usize| if i == 0 { "base" } else { arms[i-1] };
     for &(i,j) in comparisons {
         let mut hist = [0;9];

@@ -14,7 +14,7 @@ struct Action {
 }
 
 enum Mode<'a> {
-    Play([&'a dyn Agent; 2], [BattleRng; 2]),
+    Play { first: [&'a dyn Agent;2], rest: [&'a dyn Agent;2], rng: [BattleRng;2] },
     Replay(&'a [Action]),
 }
 
@@ -32,9 +32,11 @@ fn resolve(battle: &mut Battle, tracker: &mut PublicTracker, mode: &mut Mode<'_>
             if tries > 8 { return Err("unavailable action retry limit".into()); }
             let shown = pikapro::legal::shown_actions(battle, side, &own.revealed());
             let choice = match &mut *mode {
-                Mode::Play(agents, rngs) => agents[side.index()]
-                    .decide(&PlayerView::new(side, tracker, &own), &shown, &mut rngs[side.index()])
-                    .ok_or("empty decision")?,
+                Mode::Play { first,rest,rng } => {
+                    let agents = if request==1 { first } else { rest };
+                    agents[side.index()].decide(&PlayerView::new(side, tracker, &own), &shown,
+                        &mut rng[side.index()]).ok_or("empty decision")?
+                }
                 Mode::Replay(entries) => entries.get(tape.len()).ok_or("short tape")?.choice,
             };
             if !shown.is_legal(&choice) { return Err("action outside shown menu".into()); }
@@ -98,7 +100,8 @@ pub(super) fn after_one(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2], me:
     let first = Opening::observe(&battle,me)?;
     let mut tracker = PublicTracker::for_format(battle.format());
     let mut tape = Vec::new();
-    let mut mode = Mode::Play(agents,[Stream::AgentP1,Stream::AgentP2].map(|s| rng_for(draw,s)));
+    let rng = [Stream::AgentP1,Stream::AgentP2].map(|s| rng_for(draw,s));
+    let mut mode = Mode::Play { first:agents,rest:agents,rng };
     resolve(&mut battle,&mut tracker,&mut mode,1,&mut tape)?;
     if battle.is_over() || battle.request(me)==Request::Wait { return Ok(None); }
     let mut attempts = tape.iter().filter(|a| a.side==me);
@@ -109,7 +112,7 @@ pub(super) fn after_one(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2], me:
     if shown.slot(0).len()<2 { return Ok(None); }
     let lines = Renderer::new(battle.format(),Perspective::Player(me)).log(battle.events());
     for event in battle.drain_events() { tracker.apply(&event); }
-    let Mode::Play(_,mut rng) = mode else { return Err("expected live prefix".into()); };
+    let Mode::Play { mut rng,.. } = mode else { return Err("expected live prefix".into()); };
     let chosen = agents[me.index()].decide(&PlayerView::new(me,&tracker,&own),&shown,&mut rng[me.index()])
         .ok_or("missing second decision")?;
     let menu = shown.slot(0).to_vec();
@@ -125,14 +128,22 @@ pub(super) struct Game {
 }
 
 pub(super) fn verified(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2]) -> Result<Game> {
+    verified_from(teams,draw,agents,agents)
+}
+
+pub(super) fn verified_from(teams: &[Team;2], draw: u64, first: [&dyn Agent;2],
+                            agents: [&dyn Agent;2]) -> Result<Game> {
     let start = || opening(&teams[0], &teams[1], SideId::P1, stream_seed(draw, Stream::Battle));
     let rngs = [Stream::AgentP1, Stream::AgentP2].map(|s| rng_for(draw, s));
-    let (result, tape) = play(start()?, Mode::Play(agents, rngs))?;
+    let (result, tape) = play(start()?, Mode::Play { first,rest:agents,rng:rngs })?;
     let (replayed, _) = play(start()?, Mode::Replay(&tape))?;
     if replayed != result { return Err("terminal result diverged".into()); }
     let mut hash = Fnv1a::new();
     hash.write(&draw.to_le_bytes());
-    for agent in agents { hash.write(agent.name().as_bytes()); }
+    for (opener,agent) in first.into_iter().zip(agents) {
+        if opener.name()!=agent.name() { hash.write(opener.name().as_bytes()); }
+        hash.write(agent.name().as_bytes());
+    }
     let mut text = format!("{result:?}\n");
     let mut refused = 0;
     for a in &tape {
@@ -150,7 +161,7 @@ fn replay_checks_order_length_and_refusals() {
     let start = || opening(&a, &b, SideId::P1, 7).unwrap();
     let agents: [&dyn Agent;2] = [&super::simple::Simple, &super::simple::Simple];
     let rngs = [Stream::AgentP1, Stream::AgentP2].map(|s| rng_for(7,s));
-    let (end, mut tape) = play(start(), Mode::Play(agents, rngs)).unwrap();
+    let (end, mut tape) = play(start(), Mode::Play { first:agents,rest:agents,rng:rngs }).unwrap();
     assert_eq!(tape[0].request, 1);
     assert_eq!(tape[0].side, SideId::P1);
     assert_eq!(play(start(), Mode::Replay(&tape)).unwrap().0, end);

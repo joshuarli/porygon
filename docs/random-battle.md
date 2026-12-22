@@ -413,3 +413,33 @@ used 564823 proposals, 42.78 s elapsed, 41.40 CPU s and 68960256 bytes
 peak RSS on one shared M5 Max worker. The uncompressed TSV SHA-256 is
 `64d2bf859525bb92fb8ab7d235cfec59bab6ebdd55005a6ae408cfcbe5c0f103`.
 These are support measurements only.
+
+### Pooled choice on the next request
+
+Freeze the pilot sampler with a four-match minimum. Leave the first
+action untouched. In every retained simulation, keep the exact initial
+policy on each side through all first-request retries. Play every
+shown choice on the second request, once each against Simple and
+Exchange48 from that request onward. Use Exchange48 for every later
+decision by the actor, including retries. Share the same world and
+chance stream across choices. Replay all simulated games. Choose the
+highest total, breaking ties in favor of the incumbent then menu order.
+For N accepted simulations require a gain of N half-points across
+2N games (0.25 score) to change the action. Keep the incumbent in
+every ineligible or undersupported game.
+
+Use 32768 fresh paired draws each against Simple (845414400),
+Exchange48 (848691200) and held-out Student32 (851968000).
+Require 740408 unique rosters including previous tests. Replay both
+the ordinary and intervened policy in both seats on every draw.
+Require identical tapes when the chosen action agrees. Report all
+games and require a positive paired lower bound on each rival at
+99-bet threshold 60 for three comparisons with 5% family error.
+The treatment spends additional simulation work. This tests transfer
+to a later choice at the same format and fixed opening policy.
+The shared M5 Max binary uses four workers and has SHA-256
+`ff6c21f6ce256ad12675c923024d47179a9240ae5774b82a7d162bf8f9400213`.
+
+```sh
+cargo run --offline --locked --release -p porygon --example random -- follow > follow.tsv
+```

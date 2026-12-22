@@ -67,10 +67,12 @@ pub(super) fn points(game: &Game, me: SideId) -> u8 {
 }
 
 pub(super) fn intervene(teams: &[Team;2], draw: u64, me: SideId, policy: &Exchange,
-                        rival: &dyn Agent, proposal: Choice) -> Result<(Game, Choice)> {
+                        rival: &dyn Agent, proposal: Choice,
+                        opener: Option<&dyn Agent>) -> Result<(Game, Choice)> {
     let first = First { policy, proposal, actual: OnceLock::new() };
     let agents = SideId::BOTH.map(|s| if s == me { &first as &dyn Agent } else { rival });
-    let game = play::verified(teams, draw, agents)?;
+    let initial = opener.map(|foe| SideId::BOTH.map(|s| if s==me { policy as &dyn Agent } else { foe }));
+    let game = play::verified_from(teams, draw, initial.unwrap_or(agents), agents)?;
     Ok((game, first.actual.into_inner().ok_or("missing opening action")?))
 }
 
@@ -178,7 +180,7 @@ impl Planner<'_> {
             let rival: &dyn Agent = if replies && arm == 1 { &super::simple::Simple } else { self.policy };
             let teams = SideId::BOTH.map(|s| if s == me { self.own.clone() } else { foe.clone() });
             for (i,&choice) in menu.iter().enumerate() {
-                let (game,_) = intervene(&teams,seed,me,self.policy,rival,Choice::single(choice))?;
+                let (game,_) = intervene(&teams,seed,me,self.policy,rival,Choice::single(choice),None)?;
                 let value = points(&game,me);
                 plan.scores[arm][i] += value;
                 if replies && arm == usize::from(world >= WORLDS/2) {
@@ -250,7 +252,7 @@ fn response_models_share_worlds_and_mixture_uses_eight_replies() {
         let seed = u64::from(rng.next_u32()) << 32 | u64::from(rng.next_u32());
         let rival: &dyn Agent = if world < 4 { &policy } else { &super::simple::Simple };
         for (i,&action) in replies.menu.iter().enumerate() {
-            let (game,_) = intervene(&teams,seed,me,&policy,rival,Choice::single(action)).unwrap();
+            let (game,_) = intervene(&teams,seed,me,&policy,rival,Choice::single(action),None).unwrap();
             expected[i] += points(&game,me);
         }
     }
