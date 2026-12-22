@@ -3,6 +3,8 @@
 mod arena;
 mod continuations;
 mod reanalysis;
+mod intervention;
+mod interrupt;
 mod posterior;
 #[cfg(test)]
 mod tests;
@@ -495,6 +497,7 @@ uniform-sets and calibrated-sets use visits-22k with uniform or fitted active fo
 Example: PORYGON_SEARCH=calibrated-sets porygon-search projection simple 5 250 373555200 2 trial
 {}
 {}
+{}
 porygon-search collect DIR... > rows
 porygon-search transfer V7_DIR... > comparison.tsv
 porygon-search stability V7_DIR... > repeats.tsv
@@ -503,8 +506,16 @@ porygon-search relabel REPEATS V7_DIR... > targets.tsv
 porygon-search fit-search value|policy TARGETS V7_DIR... > model
 porygon-search score-search MODEL TRANSFER V7_DIR... > decisions.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
-Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP, posterior::HELP);
+Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP, intervention::HELP, posterior::HELP);
         return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some(intervention::COMMAND) {
+        let args = std::env::args_os().skip(2).collect::<Vec<_>>();
+        let [train, holdout] = args.as_slice() else {
+            eprintln!("{}", intervention::HELP);
+            std::process::exit(2);
+        };
+        return intervention::run(train.as_ref(), holdout.as_ref());
     }
     if std::env::args().nth(1).as_deref() == Some(posterior::COMMAND) {
         if std::env::args_os().len() != 2 {

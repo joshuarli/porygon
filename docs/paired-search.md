@@ -586,3 +586,23 @@ At null mean d the bet fractions are k / (100 × (1 + d)) for k from
 prediction error descriptively. A pass justifies a fresh live screen
 only. The trial responses use hypothetical teams and one intervention
 per eligible game.
+
+Use the complete TSVs in training then test order.
+Generation used 3083f1b and the predictor
+was declared in 81860d9. The scorer reconstructs each original game
+and both filters to validate feature inputs, legal candidates and
+support. It checks schedule, visit budgets and score encoding. A
+stochastic shortlist, the absence of an eligible root and the
+counterfactual outcomes cannot be independently regenerated from the
+original tape alone. Preserve the exact TSV files.
+
+```sh
+data=probes/search/evidence/paired/on-policy
+"$s" learn-visits "$data/train.tsv" "$data/holdout.tsv"
+```
+
+The command reports the intercept and slopes in the feature order
+above, transformed back to the original scale. It exits 1 after the
+report if the test lower bound is nonpositive. The agreement statistic
+averages over eligible seats within contributing seeds. The primary
+benefit statistic averages over all seeds and seats.
