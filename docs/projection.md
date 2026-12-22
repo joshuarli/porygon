@@ -416,3 +416,52 @@ target/release/porygon verify "$out"
 Use visits-22k, uniform-sets and calibrated-sets as arm values.
 The opponent is v7:$PRIOR or simple. Use the pinned environment and
 the same process clocks as the v7 baseline. Simple's time is elapsed.
+
+### Active set results
+
+**Keep Visits22k.** At c659b55 the fitted model improved held-out
+set prediction, but lost three points out of 512 against v7 and
+ten out of 256 against Simple. The first v7 control window spent
+5.83% more CPU than its opponent. Both primary gates failed. All
+2304 evaluation games and 96 calibration games replayed.
+
+| Arm | A points, CPU s | B points, CPU s | Simple points, native CPU s |
+| --- | --- | --- | --- |
+| Visits | 115, 173.570 / 164.004 | 129, 162.709 / 159.363 | 219, 122.022 |
+| Uniform | 114, 168.709 / 161.941 | 117, 165.693 / 162.868 | 208, 130.916 |
+| Fitted | 115, 177.014 / 169.521 | 126, 159.802 / 155.608 | 209, 125.359 |
+
+All cells have 256 games. CPU pairs are native / v7. Differences,
+standard errors and simultaneous lower bounds are in percentage points.
+
+| Opponent | Difference | Estimate | SE | Lower |
+| --- | --- | ---: | ---: | ---: |
+| v7 | Fitted − Visits | −0.59 | 2.44 | −9.12 |
+| v7 | Uniform − Visits | −2.54 | 2.23 | −10.45 |
+| v7 | Fitted − Uniform | +1.95 | 2.25 | −5.96 |
+| Simple | Fitted − Visits | −3.91 | 2.26 | −12.72 |
+| Simple | Uniform − Visits | −4.30 | 2.15 | −12.88 |
+| Simple | Fitted − Uniform | +0.39 | 1.88 | −7.33 |
+
+Against v7, Visits, Uniform and Fitted searched 13691 / 13609 /
+13640 requests and fell back on 235 / 321 / 377. They performed
+301180000 / 299352000 / 300076000 iterations. Respectively 2 / 9 /
+1 decisions ended before five samples. The adapter reported 23 / 31 /
+22 empty intersections and zero protocol warnings. All games count.
+Peak observed RSS was 88588288 bytes per block on macOS arm64.
+See [block measurements](../probes/search/evidence/priors/work.tsv)
+for all arms and opponents. Block resource measurements include
+startup. Process clocks and warnings are observations from the run.
+
+Build the release porygon binary and transfer example. To check the
+[archive](../probes/search/evidence/priors/matches.tar.gz), use an
+empty directory. Each verify command replays 32 games. The last
+command checks seed, seat, outcome, clock rows and manifest identities
+and exits 1 after reporting the two failed gates.
+
+```sh
+mkdir "$out"
+tar -C "$out" -xzf probes/search/evidence/priors/matches.tar.gz
+for d in "$out"/*/; do target/release/porygon verify "$d" || exit 1; done
+target/release/examples/transfer posterior "$out"
+```

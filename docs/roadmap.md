@@ -72,6 +72,13 @@ over 64 games each. Compute also fell sharply. The smaller prior
 increased fallback use. Neither prior size nor fallback choice had
 a clear score effect. Retire 32 pairs each at 367001600 and 370278400.
 
+The [active set model](reconstruction.md#calibrating-the-active-opponents-set)
+reduced held-out Brier loss. It [did not improve play](projection.md#active-set-results).
+Visits scored 244/512 against v7 and 219/256 against Simple versus
+241 and 209 for fitted weights. One control window missed CPU matching.
+Retire 16 pairs at 373555200 and 128 pairs at each of 376832000,
+380108800 and 383385600. Keep Visits as search control.
+
 The [paired Visits experiment](paired-search.md) at 5f6af6d trained
 on 2251 close decisions. Eight continuations scored 95/192 against
 v7 versus 93 for Visits and 97 for one continuation. Against Simple

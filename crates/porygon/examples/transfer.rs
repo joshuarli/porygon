@@ -1,4 +1,7 @@
 //! Fixed validation protocol in docs/transfer.md.
+#[path = "arena/cost.rs"]
+mod cost;
+use cost::Cost;
 use std::{collections::HashSet, path::Path};
 use pikapro::{Format, SideId, Team, data::Stat};
 use porygon::{Manifest, Outcome, Shard, Teams, contract::{match_id, stream_seed, Stream},
@@ -17,6 +20,19 @@ fn read_block(dir: &Path, first: u64, size: usize, policy: &str, rival: &str)
 
 fn read_frozen(dir: &Path, first: u64, size: usize, policy: &str, rival: &str, arena: &str)
     -> Result<Vec<f64>, String> {
+    read_measured(dir, first, size, policy, rival, arena, None)
+}
+
+fn read_measured(dir: &Path, first: u64, size: usize, policy: &str, rival: &str, arena: &str,
+                 mut cost: Option<&mut Cost>) -> Result<Vec<f64>, String> {
+    let receipt = if cost.is_some() {
+        Some(std::fs::read_to_string(dir.join("cpu.tsv")).map_err(|e| format!("{dir:?}/cpu.tsv: {e}"))?)
+    } else { None };
+    let mut costs = receipt.as_deref().map(str::lines);
+    if let Some(rows) = &mut costs
+        && rows.next() != Some("seed\tseat\twinner\tnative_ns\trival_us") {
+        return Err("wrong clock columns".into());
+    }
     let text = std::fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| format!("{dir:?}: {e}"))?;
     let mut lines = text.lines();
     let fields: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
@@ -41,8 +57,12 @@ fn read_frozen(dir: &Path, first: u64, size: usize, policy: &str, rival: &str, a
             let key = match_id(&roles[i], seed, false);
             let tape = Shard::read(&dir.join(format!("{key}.shard")))?;
             let winner = tape.outcome.as_str();
-            if tape.match_id != key || line.next() != Some(winner) {
+            if tape.match_id != key || tape.match_seed != seed || tape.swapped
+                || tape.manifest_hash != roles[i].hash() || line.next() != Some(winner) {
                 return Err(format!("result mismatch {seed} {seat:?}"));
+            }
+            if let (Some(total), Some(rows)) = (&mut cost, &mut costs) {
+                total.record(rows.next().ok_or("missing clock row")?, seed, SideId::BOTH[i], tape.outcome)?;
             }
             points += match tape.outcome {
                 Outcome::Draw => 0.25,
@@ -54,6 +74,7 @@ fn read_frozen(dir: &Path, first: u64, size: usize, policy: &str, rival: &str, a
         scores.push(points);
     }
     if lines.next().is_some() { return Err("extra pair".into()); }
+    if costs.is_some_and(|mut rows| rows.next().is_some()) { return Err("extra clock row".into()); }
     Ok(scores)
 }
 
@@ -425,10 +446,11 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     Ok(())
 }
 
+const DRIVER: &str = "397ad1a6e0713733384293913f1ca5ab661089256f481bf0f08d6ea0a7380fb2";
+const V7: &str = "fp-v7-cfecd492b9315d05f4d091554c6fa0d3494d119f4d604409ba806e173a0d9549-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
+
 fn projection_controls(root: &Path) -> Result<(), String> {
     const BUILD: &str = "a6b3f1044cde6c1506bf804093b3a348810beb369f26a1fee2df1731503fcb5e";
-    const DRIVER: &str = "397ad1a6e0713733384293913f1ca5ab661089256f481bf0f08d6ea0a7380fb2";
-    const V7: &str = "fp-v7-cfecd492b9315d05f4d091554c6fa0d3494d119f4d604409ba806e173a0d9549-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
     for (peer, rival, first) in [("v7", V7, 367001600), ("simple", SIMPLE, 370278400)] {
         let read = |arm: &str, name: &str| read_frozen(&root.join(format!("{peer}-{arm}")),
             first, 32, &format!("projection-{name}-{BUILD}"), rival, DRIVER);
@@ -448,18 +470,72 @@ fn projection_controls(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn posterior_screen(root: &Path) -> Result<(), String> {
+    const BUILD: &str = "11d369aadb3d2e266205b5877c02c7d2d615f86f45a5bd7311ef54057663c815";
+    const BASE: &str = "1114983d87050ae99aabb19d4b36d9edec4f308b20628ecbab3b52de2b650f5c";
+    let mut matched = true;
+    let mut improved = false;
+    enum Peer { FoulPlay, Simple }
+    for opponent in [Peer::FoulPlay, Peer::Simple] {
+        let (peer, rival, windows) = match opponent {
+            Peer::FoulPlay => ("v7", V7, &[("a",376832000), ("b",380108800)][..]),
+            Peer::Simple => ("simple", SIMPLE, &[("c",383385600)][..]),
+        };
+        let mut results = [Vec::new(), Vec::new(), Vec::new()];
+        for &(window, first) in windows {
+            for (i,(arm,name,build)) in [("visits-22k","Visits22k",BASE),
+                ("uniform-sets","Inference(Uniform)",BUILD),
+                ("calibrated-sets","Inference(Calibrated)",BUILD)].into_iter().enumerate() {
+                let mut cost = Cost::default();
+                let mut scores = Vec::new();
+                for block in 0..8 {
+                    let dir = root.join(format!("{window}{block}-{arm}"));
+                    scores.extend(read_measured(&dir, first+16*block, 16, &format!("projection-{name}-{build}"),
+                        rival, DRIVER, Some(&mut cost))?);
+                }
+                print!("{window} {arm} points={}", 2.*scores.iter().sum::<f64>());
+                if matches!(opponent, Peer::FoulPlay) {
+                    print!(" native_ns={} rival_us={} matched={}", cost.native_ns, cost.rival_us, cost.matched());
+                    if i != 1 { matched &= cost.matched(); }
+                } else {
+                    print!(" native_ns={} rival_elapsed_us={}", cost.native_ns, cost.rival_us);
+                }
+                println!();
+                results[i].extend(scores);
+            }
+        }
+        let [base, uniform, fitted] = &results;
+        let contrast = |label: &str, a: &[f64], b: &[f64]| {
+            let n = a.len() as f64;
+            let delta = (a.iter().sum::<f64>()-b.iter().sum::<f64>())/n;
+            let squares = a.iter().zip(b).map(|(x,y)| (x-y-delta).powi(2)).sum::<f64>();
+            let se = (squares/(n*(n-1.))).sqrt();
+            report(&format!("{peer} {label} se={se:.5}"), a, b, |_| true, 0., 120.)
+        };
+        let primary = contrast("fitted-visits", fitted, base);
+        if matches!(opponent, Peer::FoulPlay) { improved = primary; }
+        contrast("uniform-visits", uniform, base);
+        contrast("fitted-uniform", fitted, uniform);
+    }
+    if !improved || !matched { return Err(format!("posterior screen failed: improved={improved} matched={matched}")); }
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     if std::env::args_os().skip(1).any(|s| s == "-h" || s == "--help") {
         println!("transfer DIRECTORY [replicas]
 transfer student|mixed|frozen|hybrid|leads MODEL
 transfer screen|exchange|tuned|order MODEL
 transfer controls DIRECTORY
+transfer posterior DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
 the matching checkpoint and exit nonzero on an unmet gate. Screen uses
 a student, exchange uses its initial tactical head and tuned uses a
 trained exchange checkpoint. Order isolates reserve sorting on Lead48. See docs/exchange.md for budgets.
 Controls checks the eight extracted projection arms and prints paired differences.
+Posterior checks all 72 held-out blocks, the v7 spending limits and the positive primary bound.
+Example: transfer posterior priors
 Example: transfer controls controls
 Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
         return Ok(());
@@ -467,6 +543,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
     if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice() {
         let trial = match mode.to_str() {
             Some("controls") => return projection_controls(Path::new(model)),
+            Some("posterior") => return posterior_screen(Path::new(model)),
             Some("student") => Some(Trial::Student),
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),
