@@ -2263,6 +2263,26 @@ left no complete search. Spending matched in both windows. The
 better prediction of the parent's actions failed to deliver a
 stronger player. Keep the original fitted coefficients.
 
+### Direct masked result
+
+Both 1024-pair windows of the 486ad28 [masked trial](../probes/search/evidence/masked/trial.tar.gz)
+[replayed](../probes/search/evidence/masked/trial.txt). Use the
+same threshold 1600 and the confirmed two 3.4 ms follow-ups.
+
+| First draw | Score | Lower | Masked CPU s | Parent CPU s |
+|---:|---:|---:|---:|---:|
+| 950272000 | 45.90% | 41.80% | 1524.478 | 1524.133 |
+| 953548800 | 45.17% | 41.18% | 1463.997 | 1459.506 |
+
+The [work ledger](../probes/search/evidence/masked/trial-work.tsv)
+records 96476 complete forecasts, 1663 discarded and 482461500
+nonvoting iterations. Masked ran 2063034200 voting iterations
+against the parent's 2754547300. Both CPU checks passed. The two
+workers used 5995.02 CPU s in 3079.69 s elapsed on the shared M5
+Max, with peak process RSS 31391744 bytes. Reject this allocation.
+The comparison cannot separate the change in reply predictions
+from the loss of voting iterations.
+
 ## Predicting the parent's final choice
 
 Use the [parent archive](#self-play-with-the-first-fitted-filter)

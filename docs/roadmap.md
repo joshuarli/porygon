@@ -260,6 +260,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    The [refit trial](paired-search.md#direct-refit-result) matched
    CPU and scored 46.83% and 47.61% against its parent. Keep the
    parent. Retire 933888000 and 937164800.
+   The [masked trial](paired-search.md#direct-masked-result)
+   scored 45.90% and 45.17% at matched CPU. Keep the original
+   allocation and retire 950272000 and 953548800.
    [Single-reply sampling](paired-search.md#sampling-result)
    scored 50.68% and 49.02% at matched CPU. Neither lower bound
    cleared 50%. Keep the shortlist and retire 907673600 through
