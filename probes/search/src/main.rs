@@ -308,6 +308,7 @@ struct Projection {
     joint: Option<shared::Joint>,
     judge: Option<porygon::student::Student>,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
+    completion: Option<population::completion::Bank>,
     posterior: Option<(posterior::Pool, posterior::Model)>,
     fallback: Exchange,
     reserve: Option<arena::lead::Lead>,
@@ -354,7 +355,7 @@ impl Projection {
             id.write(include_bytes!("posterior.rs"));
             (posterior::Pool::new(&prior),model)
         });
-        Ok(Self { policy, prior, posterior, fallback, reserve: None, judge: None, allocation: None, forecast: None,
+        Ok(Self { policy, prior, completion: None, posterior, fallback, reserve: None, judge: None, allocation: None, forecast: None,
             #[cfg(porygon_leaf)]
             guarded: false,
             #[cfg(porygon_leaf)]
@@ -369,7 +370,7 @@ impl Projection {
     fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
               offsets: &mut [usize; 6], draw: usize) -> Option<State> {
         if view.foe_side().mons.len() != 6 { return None; }
-        if self.reserve.is_some() && view.foe_side().mons.iter()
+        if self.reserve.is_some() && self.completion.is_none() && view.foe_side().mons.iter()
             .any(|m| !self.prior.contains_key(&m.details_species)) { return None; }
         let mut state = State::default();
         state.team_preview = matches!(legal.request(), Request::TeamPreview { .. });
@@ -377,7 +378,15 @@ impl Projection {
         party(own,view.own)?;
         own.force_switch = matches!(legal.request(), Request::ForceSwitch { .. }) && own.get_active_immutable().hp > 0;
         let foe = &mut state.side_two;
+        let completed = match &self.completion {
+            Some(bank) => Some(bank.draw(&self.prior,view.foe_side(),rng)?),
+            None => None,
+        };
         for (i, m) in view.foe_side().mons.iter().enumerate() {
+            if let Some(team) = &completed {
+                foe.pokemon.pkmn[i] = enemy(m,&team.sets[i])?;
+                continue;
+            }
             let sets = self.prior.get(&m.details_species)?;
             if let Some((pool,model)) = &self.posterior {
                 let active = legal.request()==Request::Move && view.foe_side().slots[0].row==Some(i as u8);

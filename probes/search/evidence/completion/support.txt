@@ -1,0 +1,3 @@
+models projection-PacedVisits(10)-61194ae1854d116192ce62cac87aab3d461ca55f43cce380e2a82da26020ac82-reserve-dcedb4732bcac1549d1a1eb367ca8bf370dce4e1e0cf1674dfdc7619a4c02b9c projection-PacedVisits(10)-61194ae1854d116192ce62cac87aab3d461ca55f43cce380e2a82da26020ac82-reserve-dcedb4732bcac1549d1a1eb367ca8bf370dce4e1e0cf1674dfdc7619a4c02b9c-complete-7db003ba1ac5d49efbfb7bca54ea8d08292210cfc40ed65215a4b3fa493f66aa
+       12.53 real         8.64 user         3.17 sys
+            24395776  maximum resident set size

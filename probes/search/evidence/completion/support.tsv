@@ -1,0 +1,7 @@
+pool	peer	games	choices	base	extended	shared	passed
+sets	simple	256	5075	4979	5051	4979	true
+sets	duel	256	5001	4944	4970	4944	true
+uniform	simple	256	6905	20	6884	20	true
+uniform	duel	256	6581	19	6461	19	true
+hybrid	simple	256	5106	121	5069	121	true
+hybrid	duel	256	5126	326	5063	326	true

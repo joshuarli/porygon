@@ -254,3 +254,45 @@ when search inputs cannot be built. Require at least 80% availability
 in all six cells, gains of 20 percentage points or more on both
 unfamiliar sources, and at most a two-point loss on Sets before
 testing against fresh native opponents.
+
+### Five-world coverage
+
+Build the ordinary search probe at the support check revision,
+then run from the root.
+
+```sh
+gzip -dc probes/search/evidence/champion/schedule.tsv.gz > "$dir/schedule.tsv"
+"$engine" population support "$dir/schedule.tsv" > "$dir/support.tsv"
+```
+
+The ordinary macOS arm64 executable had SHA-256
+`bb72585b0f03cf332c37aa4a22379cb6453873b1e9a8108ded325aed71952a8d`.
+The [1536 games](../probes/search/evidence/completion/support.tsv)
+replayed. Both rivals in each population passed the criteria. All
+decisions supported by the first sampler also passed with completion.
+
+| Source | Nontrivial decisions | Original | Completed |
+|---|---:|---:|---:|
+| Sets | 10076 | 9923 | 10021 |
+| Uniform | 13486 | 39 | 13345 |
+| Hybrid | 10232 | 447 | 10132 |
+
+For a missing set, start at a random index in the corresponding
+Uniform pool. Try at most eight consecutive proposals with wraparound.
+Keep the publicly observed moves before filling the four slots.
+Respect original ownership after item or ability changes. Check the
+set after completion and the entire six-member submission, rejecting
+any corrections. Never complete a recorded Sketch copy. Use a
+separate agent stream with bit 56 flipped to draw a fresh seed for
+the paired probes, leaving Lead48's stream intact. Altering opposing
+private moves, items and future chance left the rendered search
+states and sampled actions unchanged in the two-seat fixture with
+the first prior empty.
+
+Across both samplers the [item ledger](../probes/search/evidence/completion/items.tsv)
+contains 500548 projections of 132 items as the donor's unknown
+item. Repeated attempts and worlds count separately. A usable
+menu does not establish a correct simulation of any such effect.
+The [model IDs and resource receipt](../probes/search/evidence/completion/support.txt)
+cover one worker on the shared M5 Max, 12.53 s elapsed,
+11.81 CPU s and peak process RSS 24395776 bytes.

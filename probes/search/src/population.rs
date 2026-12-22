@@ -6,6 +6,7 @@ use porygon::{Manifest, Runner, Search, Shard, contract::{Stream,stream_seed}, p
 use std::{fs,io::{self,Write},path::Path,sync::Mutex};
 
 use super::arena::{lead,simple};
+pub(super) mod completion;
 #[path = "../../../crates/porygon/examples/arena/frozen.rs"]
 mod frozen;
 #[path = "../../../crates/porygon/examples/arena/interval.rs"]
@@ -18,6 +19,9 @@ const BLOCKS: usize = 64;
 const CELLS: usize = 12;
 const POLICY: &str = "reserve-visits:10";
 pub(super) const HELP: &str = "Use reserve-visits:N for paced Visits with the frozen Lead48 fallback.
+porygon-search population support SCHEDULE
+  Measure both five-world samplers on identical Lead48 decisions in the first native panel.
+  Example: porygon-search population support schedule.tsv
 porygon-search population play SCHEDULE BLOCK
   Run both seats on one reserved block (0..773) and emit the actions and scores to stdout.
   Example: porygon-search population play schedule.tsv 0 > 000.tsv
@@ -344,6 +348,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let blocks = schedule(&text)?;
     let trial = Trial::new()?;
     match (cmd.as_str(),rest) {
+        ("support",[]) => completion::audit(&trial,&blocks,io::stdout().lock()),
         ("play",[number]) => {
             let index = number.parse::<usize>().map_err(|_| HELP)?;
             let block = blocks.get(index).ok_or("unknown block")?;

@@ -102,7 +102,17 @@ fn hidden_sets_and_future_chance_cannot_affect_search_inputs() {
 }
 
 fn check_isolation(policy: Policy) {
-    let agent = Projection::new(policy).unwrap();
+    check_projection(&Projection::new(policy).unwrap());
+}
+
+#[test]
+fn complete_unfamiliar_sets_without_opponent_secrets() {
+    let mut agent = population::completion::extended().unwrap();
+    agent.prior.clear();
+    check_projection(&agent);
+}
+
+fn check_projection(agent: &Projection) {
     let teams = Teams::gen9ou_sets().unwrap();
     for side in SideId::BOTH {
         let observe = |change| {
