@@ -5,6 +5,7 @@ from importlib.metadata import version
 import json
 import logging
 from pathlib import Path
+import random
 import subprocess
 import sys
 from typing import TextIO, override
@@ -23,6 +24,8 @@ import foul_play_v5
 import foul_play_v6
 import foul_play_v7
 import foul_play_v8
+import foul_play_v9
+import foul_play_menus
 from foul_play_v8 import preceding_hit, slow_start_speed, upstream_speed
 
 upstream_form_change = protocol.form_change
@@ -46,15 +49,18 @@ def avalanche_rolls(helper: Path, state: State, actor: str, hit: str) -> list[in
 
 
 class Audit(logging.Handler):
-    def __init__(self, helper: Path | None = None) -> None:
+    def __init__(self, helper: Path | None = None, *, menus: bool = False) -> None:
         super().__init__()
         self.helper = helper
+        self.menus = menus
         self.context = {}
         self.rejected = []
         self.original = inference._do_check
 
     @override
     def emit(self, record: logging.LogRecord) -> None:
+        if self.menus:
+            return
         message = record.getMessage()
         if " is invalid based on reverse damage calc." in message:
             self.rejected.append(message)
@@ -101,8 +107,9 @@ def selected(battle: Battle, request: dict, text: str) -> None:
     battle.user.last_selected_move = LastUsedMove(who, action, battle.turn)
 
 
-def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False) -> None:
+def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False, reconcile: bool = False) -> None:
     normalize = foul_play_v5.normalize_events if dancer else normalize_events
+    update = foul_play_v9.update if reconcile else protocol.update_battle
     battle = None
     lines = []
     games = 0
@@ -123,18 +130,25 @@ def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False) ->
         if request["side"]["id"] != audit.context["seat"].lower():
             raise ValueError("wrong perspective")
         if request.get("teamPreview"):
+            if audit.menus:
+                random.seed(1)
             battle = preview(lines[:-1], request, pool)
             lines = [line]
         if battle is None:
             raise ValueError("missing preview")
         audit.context.update(request=request["rqid"], events=lines[:-1])
-        if not protocol.update_battle(battle, "\n".join(normalize(battle, lines))):
+        if not update(battle, "\n".join(normalize(battle, lines))):
             raise ValueError("unexpected wait")
         lines.clear()
         choice = next(stream, "")
         if not choice.startswith("choice\t"):
             raise ValueError("missing selection")
-        selected(battle, request, choice.rstrip("\n").split("\t")[1])
+        action = choice.rstrip("\n").split("\t")[1]
+        if audit.menus:
+            menu = foul_play_menus.inspect(battle, request, action)
+            key = {k: audit.context[k] for k in ("seed", "seat", "request")}
+            print(json.dumps({**key, **menu}), flush=True)
+        selected(battle, request, action)
     if not games or lines or battle is None:
         raise ValueError("empty or incomplete channel")
     print(f"audited {games} games", file=sys.stderr)
@@ -148,8 +162,10 @@ def main() -> None:
                         help="v7 audit only, preserve event-time HP during own Minior form changes")
     parser.add_argument("--slow-start", action="store_true",
                         help="v7 audit only, halve own speed during the observed Slow Start volatile")
-    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7", "v8"), default="v3",
-                        help="replay protocol handling, without invoking search (default v3)")
+    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7", "v8", "v9"), default="v3",
+                        help="replay protocol handling (default v3)")
+    parser.add_argument("--menus", action="store_true",
+                        help="inspect raw and constrained roots instead of damage warnings (v4 through v9)")
     args = parser.parse_args()
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
@@ -163,22 +179,29 @@ def main() -> None:
         parser.error("--shields-down requires --adapter v7")
     if args.slow_start and args.adapter != "v7":
         parser.error("--slow-start requires --adapter v7")
-    audit = Audit(args.avalanche)
+    if args.menus:
+        if args.adapter == "v3":
+            parser.error("--menus requires --adapter v4 or later")
+        FoulPlayConfig.parallelism = FoulPlayConfig.search_threads = 1
+        FoulPlayConfig.search_time_ms = 5
+    audit = Audit(args.avalanche, menus=args.menus)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
-    if args.adapter == "v8":
+    live_rolls = args.adapter in {"v8", "v9"}
+    if live_rolls:
         foul_play_v8.native()
         audit.original = foul_play_v8.check
-    speed = slow_start_speed if args.slow_start or args.adapter == "v8" else upstream_speed
+    speed = slow_start_speed if args.slow_start or live_rolls else upstream_speed
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
     with patch.object(inference, "_do_check", audit.check), \
          patch.object(Battle, "get_effective_speed", speed), \
          patch.object(protocol, "form_change", shields_down if args.shields_down else protocol.form_change), \
-         patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7", "v8"} else protocol.move), \
+         patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7"} or live_rolls else protocol.move), \
          patch.object(protocol, "curestatus", cure_by_identity), \
          patch.object(protocol, "end_volatile_status", end_effect):
-        replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter in {"v5", "v6", "v7", "v8"})
+        replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter not in {"v3", "v4"},
+               reconcile=args.adapter == "v9")
 
 
 if __name__ == "__main__":

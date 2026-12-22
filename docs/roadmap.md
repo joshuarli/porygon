@@ -140,7 +140,13 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Target parity at matched process CPU. Preserve v4 through v8.
+1. Target parity at matched process CPU. Preserve v4 through v9.
+   The [v9 correction](arena.md#internal-actions-and-v9) restored
+   switches on 120 of 69936 recorded requests. Visits21k missed
+   [CPU matching](arena.md#v9-fixed-work-calibration) on both repeats
+   after a helper rebuild. Retire four pairs at 409600000 and all
+   calibration attempts on 32 pairs at 412876800. Test a combination
+   of timed samples and fixed work before a fresh spending control.
    [V7](arena.md) resolved three critical Body Press contradictions
    on replay. The [public hit audit](arena.md#public-hit-audit) resolved
    both Avalanche contradictions at 298188926 offline.
@@ -177,10 +183,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
 4. The [archived differential](qualification.md#archived-arena-decisions)
    matched all 3072 bounded v4, v5 and v8 games including trapped,
    locked, revival, Illusion and recharge events on recorded paths.
-   Exercise rejected hidden-trap switches separately. Trace Choice item
-   and Substitute warnings and check internal switch and Tera availability.
-   Start the 33 reverse
-   damage discrepancies with 68812810 P1 request 27 and the 12 Avalanche
+   Exercise rejected hidden-trap switches separately. Trace Choice item,
+   Throat Chop and Substitute warnings. Start the 33 reverse damage
+   discrepancies with 68812810 P1 request 27 and the 12 Avalanche
    cases. Replay all 512 reference games before new independent gates.
    Compare fixed work, matched CPU and deadlines separately.
 5. The [Metamon sample](metamon.md) has 103 missing live actions and

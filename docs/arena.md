@@ -1,5 +1,82 @@
 # Offline Gen 9 OU arena
 
+## Internal actions and v9
+
+The [Showdown replay](qualification.md#archived-arena-decisions)
+checks what both players saw. A second check compares the offline
+Foul Play selector with its own request. Replay each of the bounded
+v4 and v8-21k channels twice, first with its original adapter and
+then with v9. At each decision enumerate usable moves with and
+without offered Tera, visible reserve slots or the six preview
+leads with the adapter's fixed reserve order. Include switches on
+maybeTrapped. Check the separate first-fainted revival choice.
+For all other requests, rebuild the hypothesized states, search one
+minimum donor batch in each and inspect the root both before and
+after the v4 Tera filter. This checks menus independent of the
+time-based visit distribution.
+
+| Original | Requests | Samples | Raw extra | Missing switches | Missing in v9 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v4 | 55994 | 103090 | 210 | 121 | 20 |
+| v8 | 13942 | 25743 | 58 | 24 | 5 |
+
+The [ledger and exceptions](../probes/search/evidence/menus) count
+a request once if any sample has an extra or missing option. All
+268 extra actions were `move 1 terastallize`. The v4 filter removed
+them all. Every archived selection was available in at least one
+sample or handled by the three revival choices. The seed, seat,
+request, phase, menu size and sample count matched across passes.
+The two passes together used 2630.14 CPU seconds with peak process
+RSS of 83968000 bytes on the busy M5 Max.
+
+Every first omission outside maybeTrapped across 41 games followed
+Outrage. At 245760014 P1 request 3, Dragonite's Outrage into Klefki
+left a stale lock hiding five switches. V9 clears the player's
+lockedmove and its duration only when the current request supplies
+ordinary move PP. Forced locks and recharge omit PP. The change
+restored switches at all 120 affected requests. All 25 remaining
+omissions came from upstream treating maybeTrapped as trapped.
+That conservative choice avoids attempting a switch that could be
+refused. No opponent secrets enter this correction.
+
+Use the pinned environment below and PYTHONHASHSEED=1. Each v4
+block contains 512 games in emitted order. The receipt counts
+trapped, maybeTrapped, single-move and Tera flags only on move
+requests. For the v8 archive substitute v8 for v4 in the first pass.
+
+```sh
+target/release/examples/channel blocks probes/search/evidence/bounded > "$out/v4.channel"
+target/release/examples/channel blocks probes/search/evidence/v8-21k > "$out/v8.channel"
+for a in v4 v9; do
+  python3 tools/foul_play_audit.py --adapter "$a" --menus "$PRIOR" < "$out/v4.channel" > "$out/v4-$a.jsonl" || exit 1
+done
+```
+
+### V9 fixed-work calibration
+
+Keep Visits21k unchanged. Four pairs from 409600000 exercised live
+play and replay. The 258 v9 decisions included one raw extra Tera
+option, removed by the selector. Retire those draws. Use 32 pairs
+from 412876800, both seats, 5 ms per rival sample and a 250 ms cap,
+for [calibration only](../probes/search/evidence/v9-calibration).
+Each invocation uses PORYGON_SEARCH=visits-21k, opponent v9:$PRIOR
+and the block procedure below. The first two runs used two concurrent
+16-pair blocks. The last used four concurrent eight-pair blocks.
+
+| Prefix | Games | Native / v9 CPU seconds | Ratio | Partial | Empty intersections |
+| --- | ---: | --- | ---: | ---: | ---: |
+| nine | 64 | 38.198 / 38.171 | 1.001 | 0 | 0 |
+| recal | 64 | 76.172 / 59.460 | 1.281 | 10 | 5 |
+| host | 64 | 76.609 / 61.647 | 1.243 | 21 | 0 |
+
+All 200 games replayed. The nine blocks include one missing Throat
+Chop volatile warning. Rebuilding hit_rolls changed the library
+fingerprint after the initial calibration. The second archive uses
+the rebuilt helper. Native CPU per search roughly doubled on the
+busy host. There is no controlled attribution to the rebuild. Fixed
+work did not reliably match process CPU. Keep all three runs out of
+the competitive score.
+
 ## V8 live inference
 
 V8 retains v7 and uses a preceding public hit to seed the damage

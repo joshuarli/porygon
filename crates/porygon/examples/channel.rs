@@ -186,7 +186,7 @@ fn teacher_selection_is_seat_relative_and_draws_have_no_winner() {
 fn main() -> Result<()> {
     let mut dirs: Vec<_> = env::args_os().skip(1).collect();
     if dirs.iter().any(|s| s == "--help" || s == "-h") {
-        println!("channel ARENA_DIR...\nEmit verified Foul Play v3 through v8 player logs and choices to stdout.
+        println!("channel ARENA_DIR...\nEmit verified Foul Play v3 through v9 player logs and choices to stdout.
 channel blocks DIR   Read a compact replay archive and its paired receipt (audit only).
 channel train linear|mlp ARENA_DIR...   Fit a policy to recorded external actions on stdout.
 channel train native|winner ARENA_DIR...   Fit an MLP to the native side or the winner (skip drawn targets).
@@ -242,10 +242,10 @@ Example: channel external/0-0 >channel.txt");
         let ["experimental-pairs-1", hash, policy, rival] = header.as_slice() else { return Err("bad header".into()); };
         let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
         let supported = ["fp-v3-", "fp-v4-", "fp-v5-", "fp-v6-"].iter().any(|prefix| rival.starts_with(prefix))
-            || (training.is_none() && (rival.starts_with("fp-v7-") || rival.starts_with("fp-v8-")));
+            || (training.is_none() && ["fp-v7-", "fp-v8-", "fp-v9-"].iter().any(|prefix| rival.starts_with(prefix)));
         if !supported
             || *hash != hex(&manifest(format!("{policy}/{rival}")).hash())
-            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3–v6 pairs or v7–v8 audit data".into()); }
+            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3–v6 pairs or v7–v9 audit data".into()); }
         if lines.clone().next().is_none() { return Err("empty receipt".into()); }
         let mut archived = std::collections::HashMap::new();
         if blocks {

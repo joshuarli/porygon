@@ -1,7 +1,6 @@
 """Relabel a bounded prefix of player-channel decisions with experimental search targets."""
 
 import argparse
-from copy import deepcopy
 from importlib.metadata import version
 import json
 from pathlib import Path
@@ -16,32 +15,15 @@ from fp.config import FoulPlayConfig
 from foul_play_audit import selected
 from foul_play_match import REVISION, load_prior, preview, revival_target
 from foul_play_v2 import normalize_events
-from foul_play_v3 import cure_by_identity, end_effect, format_action
+from foul_play_v3 import cure_by_identity, end_effect
+from foul_play_menus import lead, map_action, prepare
 from foul_play_v4 import constrain
 from fp.search.main import get_result_from_mcts
 from fp.search.poke_engine_helpers import battle_to_poke_engine_state
 
 
-def map_action(sample, action):
-    mapped = format_action(sample, action)[0].removeprefix("/").removeprefix("choose ")
-    fields = mapped.split()
-    if fields[0] == "move" and not fields[1].isdigit():
-        matches = [i for i, move in enumerate(sample.request_json["active"][0]["moves"], 1)
-                   if move["id"] == fields[1]]
-        if len(matches) != 1:
-            raise ValueError(f"unmapped move {fields[1]}")
-        fields[1] = str(matches[0])
-    return " ".join(fields)
-
-
 def targets(battle, initial, *, v4=False):
-    sample = deepcopy(battle)
-    if initial:
-        sample.team_preview = True
-        sample.user.active = sample.user.reserve.pop(0)
-        sample.opponent.active = sample.opponent.reserve.pop(0)
-    else:
-        sample.user.update_from_request_json(sample.request_json)
+    sample = prepare(battle, initial)
     count, ms = sample.mode.search_params(sample)
     actions = {}
     for index, (state, chance) in enumerate(sample.mode.prepare_battles(sample, count)):
@@ -57,8 +39,7 @@ def targets(battle, initial, *, v4=False):
             if initial:
                 if not action.startswith("switch "):
                     raise ValueError("invalid preview action")
-                lead = next(p.index for p in battle.user.reserve if p.name == action[7:])
-                mapped = "team " + str(lead) + "".join(str(i) for i in range(1, 7) if i != lead)
+                mapped = lead(next(p.index for p in battle.user.reserve if p.name == action[7:]))
             else:
                 mapped = map_action(sample, action)
             weight = chance * option.visits / result.total_visits

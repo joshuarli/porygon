@@ -27,6 +27,8 @@ use porygon::{Manifest, Outcome, Runner, Search, Shard, Teams, agent::Agent, age
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+const LAYERS: [&str; 7] = ["v3", "v4", "v5", "v6", "v7", "v8", "v9"];
+
 struct Peer {
     child: Child,
     output: BufReader<ChildStdout>,
@@ -42,7 +44,7 @@ impl Drop for Peer {
 impl Peer {
     fn start(prior: &str, ms: u32) -> Result<(Self, String)> {
         let (script, greeting_prefix, prior) = match prior.split_once(':') {
-            Some((ver @ ("v2" | "v3" | "v4" | "v5" | "v6" | "v7" | "v8"), path)) =>
+            Some((ver, path)) if ver == "v2" || LAYERS.contains(&ver) =>
                 (format!("tools/foul_play_{ver}.py"), "porygon-fp-2 ", path),
             _ => ("tools/foul_play_match.py".to_string(), "porygon-fp-1 ", prior),
         };
@@ -230,8 +232,8 @@ arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 POLICY is random, heuristic, lead:FILE, exchange:FILE, student:FILE, arbiter:FILE, preference:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, guided-refresh, guided-reuse, guided-seeds, guided-strata, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
-OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR, v6:DIR, v7:DIR or v8:DIR.
-V8 requires the release hit_rolls example from probes/search. Example: arena heuristic v8:prior 5 250 386662400 2 trial
+OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR, v6:DIR, v7:DIR, v8:DIR or v9:DIR.
+V8 and V9 require the release hit_rolls example from probes/search. Example: arena heuristic v9:prior 5 250 409600000 2 trial
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
 Use a fresh OUT. Only a complete run publishes pairs.tsv.
@@ -338,9 +340,9 @@ pub fn run(extra: Option<Box<dyn Agent>>) -> Result<()> {
         "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
         _ => {
             let (process, fingerprint) = Peer::start(prior, ms)?;
-            let version = if let Some((ver @ ("v3" | "v4" | "v5" | "v6" | "v7" | "v8"), _)) = prior.split_once(':') {
+            let version = if let Some((ver, _)) = prior.split_once(':').filter(|(v, _)| LAYERS.contains(v)) {
                 let mut source = porygon::contract::Fnv1a::new();
-                for layer in ["v3", "v4", "v5", "v6", "v7", "v8"] {
+                for layer in LAYERS {
                     source.write(&std::fs::read(format!("tools/foul_play_{layer}.py"))?);
                     if layer == "v8" {
                         let suffix = std::env::consts::DLL_SUFFIX;
