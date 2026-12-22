@@ -304,3 +304,37 @@ A dash means fewer than two groups. The pilot above indexed all 1024
 games with 2048 accepted selections and 12288 member observations.
 Its fingerprint was
 `152e621e6ac5ba89039e2e784bc95c02e964cb2e699354a7293afbcc92c01772`.
+
+### Million-game catalog
+
+At 6fc84ae use the pilot commands with 589824000, 1000000 and
+six generation workers. Repeat in a separate directory by generating
+131072 games with four workers, then running the same four-worker
+command with the full count. Index each full archive into its own
+new database. Compare the [source and outcome counts](../probes/search/evidence/experience/evidence.tsv)
+and [weights](../probes/search/evidence/experience/weights.tsv) with
+`evidence` and `weights`. Both catalogs contained 1000000 games,
+17488570 turns and 46100545 decisions. Grouping reversals gave 507904
+matchups. All 2000000 opening choices and all 12000000 species
+appearances contributed. Of 450 species and forms, 392 led at least once.
+
+For example, compare `team DB 589824059` with the
+[ordered seats](../probes/search/evidence/experience/team.tsv),
+`decision DB oricorio` with the [choices](../probes/search/evidence/experience/decision.tsv)
+and `matchup DB oricorio glimmora` with the
+[conditioned choices](../probes/search/evidence/experience/matchup.tsv).
+Each conditioned switch occurred in one independent group, even though
+there are two observations per switch. These data alone cannot rank
+the four actions reliably.
+
+On the busy M5 Max, rustc 1.100.1, Python 3.12.16 and SQLite 3.55.0,
+`/usr/bin/time -l` around each catalog command recorded 238.57 and
+240.87 wall seconds, 233.86 and 233.40 CPU seconds, and 133644288
+and 133627904 bytes peak RSS. Both 351612928-byte databases hashed to
+`96a1ff5717dbf1f875945ba93408a3218746a1ddf747feda08ec728c4d562d0c`
+with SHA-256. The exporter hash was
+`4177e2e1cc3d07c0eec5db02c58d816d6c6d09aba07b0d38ff47dfb241a9ecdd`.
+SQLite file layout may change with the version. Compare the logical
+exports for reproduction. This verifies replay and indexing only.
+The [independent simulator check](qualification.md#full-archive-comparison)
+has its own acceptance criteria.

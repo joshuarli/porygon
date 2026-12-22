@@ -1,0 +1,5 @@
+schema	format	generator	policy	donor	oracle	manifest	first	games	digest
+experimental-openings-1	gen9ou	pikapro-teams:sets	heuristic-v2	bd86e0728a719207e564e6a3e05baf08c35d5f27	7aa073fb2e466ad984fa24619312f87e42543a46	bcbfaf1842f1a53101002fbeb0d46c357d684290a1ce083099a732e07011c77c	589824000	1000000	7745244b867d80512ffe5fba02eefdefc1539453796eaf30281d811b404936b4
+outcome	games	turns	decisions
+p1	499927	8745188	23050341
+p2	500073	8743382	23050204
