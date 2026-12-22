@@ -2715,3 +2715,48 @@ points over the original (lower 0.95) and 0.67 over the pooled refit
 The run used one worker on the shared M5 Max with 595.21 CPU s,
 740.46 s elapsed and peak RSS 470810624 bytes. The projection
 reported 29461 unmodeled item occurrences across samples.
+
+## Learning how much search an action deserves
+
+Use the [paired continuations](#fitted-intervention-result) for
+training and diagnostics only. For each eligible decision reconstruct
+the acting seat's observation. Compare allocations with the same five
+sampled worlds, the same 1000-visit pilot searches and the same
+follow-up seeds **per world**. Use 4000 iterations in slots zero and
+two and 2000 in each remaining slot. This is an equal-work proxy for
+the live parent's two timers and six batches. Reuse an identical
+search within a decision. No policy gets to see the other allocations'
+search results. Keep the one-to-three vote weights.
+
+| Rule | Opponent options for follow-up | Longer searches |
+|---|---|---|
+| Parent | Fitted 85% mass plus local visit leaders | Original slots |
+| Focus | Top fitted mass, including ties | Original slots |
+| Narrow | 50% mass plus local leaders | Original slots |
+| Wide | 97% mass plus local leaders | Original slots |
+| Uncertain | Wide when the sum of squared pooled reply probabilities is below 0.5, otherwise Narrow | Original slots |
+| Budget | Parent | Two smallest gaps between first and second own pilot visit counts |
+
+Preserve the order of all unpromoted worlds. For each allocation,
+compare its votes on the **two recorded attempts**. Prefer the
+original on a tie. Charge the difference in the two observed terminal
+scores only if this preference changes relative to the recomputed
+parent. Thus a switch to the better arm earns its avoided regret
+and a switch to the worse arm pays its regret. Equal outcomes have
+no influence on the target. Score all other cases, including missing
+opportunities, as zero. Track how often the unrestricted winner
+falls outside this pair. Do not impute its value. This restricted
+comparison cannot demonstrate that the policy wins games.
+
+Fit one standardized ridge regression per alternative on the train
+split only with penalty 100 and unpenalized intercept. Predict its
+marginal gain over the control from pilot vote gaps and concentration,
+the fitted reply distribution, type of action and disagreement across
+worlds. Use the highest strictly positive prediction or keep the
+control. Freeze the weights before diagnostic reanalysis. Average
+both seats per game. Report mean, paired standard error and one-sided
+lower bound at threshold 1200 for each of the six contrasts on the
+reused diagnostic split. Compare these allocation rules directly in
+separate training matches against the same parent. Reserve independent
+matched-CPU windows for any selected policy. No diagnostic or model
+selection game qualifies for promotion.

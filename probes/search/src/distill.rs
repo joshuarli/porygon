@@ -71,6 +71,9 @@ porygon-search distill generation capacity TRAIN.tsv TEST.tsv NEW_DIR
 porygon-search distill generation choices TRAIN.tsv TEST.tsv NEW_DIR
   Predict the parent action from the first five search histograms on eca24b7 self-play.
   Example: porygon-search distill generation choices train.tsv test.tsv choices
+porygon-search distill allocate TRAIN.tsv TRAIN_PAIRS.tsv TEST.tsv TEST_PAIRS.tsv NEW_DIR
+  Compare search allocations on the recorded decisions and learn from their terminal regret.
+  Example: porygon-search distill allocate train.tsv a.tsv test.tsv b.tsv regret
 porygon-search distill branches collect train|test BLOCK PARENT.tsv
   Continue paired attempts with the fitted parent in both seats. Emit one checked block.
   Example: porygon-search distill branches collect train 0 train.tsv > train-000.tsv
@@ -196,6 +199,9 @@ pub fn run(args: &[String]) -> Result<()> {
         [cmd, tail @ ..] if cmd == "generation" => generation::run(tail),
         #[cfg(porygon_leaf)]
         [cmd, tail @ ..] if cmd == "branches" => branches::run(tail),
+        #[cfg(porygon_leaf)]
+        [cmd,train,a,test,b,out] if cmd=="allocate" =>
+            replies::allocation::fit(train.as_ref(),a.as_ref(),test.as_ref(),b.as_ref(),out.as_ref()),
         [cmd, train, test, dir] if cmd == "value" => value::run(train.as_ref(), test.as_ref(), dir.as_ref()),
         _ => Err(HELP.into()),
     }

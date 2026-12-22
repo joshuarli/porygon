@@ -7,6 +7,7 @@ use porygon::contract::splitmix64;
 use std::{collections::BTreeMap, time::Duration};
 
 pub(crate) mod live;
+pub(super) mod allocation;
 pub(super) mod capacity;
 mod report;
 pub(super) use report::{refit,run};

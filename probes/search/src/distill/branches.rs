@@ -225,7 +225,8 @@ impl Data {
 }
 
 impl Study {
-    fn game(&self, seed: u64, line: &str, data: &mut Data, summary: &mut Summary) -> Result<Game> {
+    fn game(&self, seed: u64, line: &str, data: &mut Data, summary: &mut Summary,
+            mut visit: impl FnMut(&Shard,SideId,u32,[Choice;2],[f64;2]) -> Result<()>) -> Result<Game> {
         let parent = fit::replay(&self.parent,continuations::matchup(&self.teams,seed)?,seed,line,fit::Purpose::Roots)?;
         if parent.meters.iter().any(|m|m.ns==0) { return Err("missing parent work".into()); }
         let tape = parent.tape.ok_or("missing self-play tape")?;
@@ -253,6 +254,7 @@ impl Study {
                 for meter in report.meters { summary.cost.add(&meter); }
                 scores[usize::from(change)] = points(me,report.outcome)?;
             }
+            visit(&tape,me,request,[parent.roots.attempts[root.index].1[0],root.other],scores)?;
             result[i] = Some(Example {x:root.x,scores});
         }
         summary.add(&result);
@@ -268,7 +270,7 @@ fn collect(name: &str, block: usize, path: &Path) -> Result<()> {
     let mut summary = Summary::default();
     for seed in range {
         let line = parents.next().ok_or("short parent archive")??;
-        study.game(seed,&line,&mut data,&mut summary)?;
+        study.game(seed,&line,&mut data,&mut summary,|_,_,_,_,_|Ok(()))?;
     }
     interrupt::checkpoint();
     if let Data::Collect(rows) = data { std::io::stdout().lock().write_all(rows.as_bytes())?; }
@@ -277,6 +279,36 @@ fn collect(name: &str, block: usize, path: &Path) -> Result<()> {
 
 fn verify(name: &str, path: &Path, branches: &Path) -> Result<Vec<(u64,Game)>> {
     let study = Study::new()?;
+    println!("{name} source={} continuation={}",study.identity,study.engine.name());
+    verify_using(name,path,branches,&study,|_,_,_,_,_|Ok(()))
+}
+
+pub(super) fn review(name: &str, path: &Path, branches: &Path,
+                    mut visit: impl FnMut(u64,u32,&PlayerView<'_>,&LegalActions,[Choice;2],[f64;2]) -> Result<()>) -> Result<()> {
+    let mut study = Study::new()?;
+    study.identity = "88759359175ff3a4bbe48d5d32c35b01ca6f5cfd5c922c5fa7a396f69857a067".to_owned();
+    let inspect = |tape: &Shard,me: SideId,request: u32,pair: [Choice;2],scores: [f64;2]| {
+        let seed = tape.match_seed;
+        let mut seen = false;
+        continuations::replay(continuations::matchup(&study.teams,seed)?,tape,me,|n,v,shown,_,_| {
+            if n==request {
+                if seen || shown.request()!=Request::Move || v.own.updated {
+                    return Err("unexpected decision for reanalysis".into());
+                }
+                seen = true;
+                visit(seed,n,v,shown,pair,scores)?;
+            }
+            Ok(())
+        })?;
+        if !seen { return Err("missing reanalysis decision".into()); }
+        Ok(())
+    };
+    verify_using(name,path,branches,&study,inspect)?;
+    Ok(())
+}
+
+fn verify_using(name: &str, path: &Path, branches: &Path, study: &Study,
+                mut visit: impl FnMut(&Shard,SideId,u32,[Choice;2],[f64;2]) -> Result<()>) -> Result<Vec<(u64,Game)>> {
     let mut data = Data::Verify(BufReader::new(fs::File::open(branches)?).lines());
     let mut parents = lines(path)?;
     let mut summary = Summary::default();
@@ -284,13 +316,12 @@ fn verify(name: &str, path: &Path, branches: &Path) -> Result<Vec<(u64,Game)>> {
     for seed in generation::seeds(name)? {
         interrupt::checkpoint();
         let line = parents.next().ok_or("short parent archive")??;
-        games.push((seed,study.game(seed,&line,&mut data,&mut summary)?));
+        games.push((seed,study.game(seed,&line,&mut data,&mut summary,&mut visit)?));
     }
     let Data::Verify(mut rows) = data else { unreachable!() };
     if parents.next().is_some() || rows.next().is_some() {
         return Err("extra archive rows".into());
     }
-    println!("{name} source={} continuation={}",study.identity,study.engine.name());
     println!("games={} pairs={:?} requests={} conservation={} first_second={:?} tied={}\n{:?}",
         games.len(),summary.pairs,summary.requests,summary.conserve,summary.wins,summary.tied,summary.cost);
     Ok(games)

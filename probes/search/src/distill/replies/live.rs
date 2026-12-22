@@ -17,7 +17,7 @@ const MODEL: &str = include_str!("../../../evidence/replies/model.txt");
 const HEADER: &str = "visits-replies-1 623d40ecf0c18a3e2ab9e9ac7db8a79db5b7ca2b789da3e7f9955c42bc6a53fe";
 const CHILDREN: &str = include_str!("../../../evidence/generation/replies/model.txt");
 const CHILD_HEADER: &str = "reply-forecast-1 8f38cfb0813f302a80b9bd5a4aef44318c4ff24507e4b165597980bd99f92bc0";
-const KEEP: f64 = 0.85;
+pub(super) const KEEP: f64 = 0.85;
 
 enum ForecastRule {
     Raw,
@@ -99,6 +99,11 @@ pub(super) fn refitted() -> Option<Row> {
 }
 
 pub(super) fn inclusion(masses: &[f64], visits: &[u32]) -> Option<Vec<bool>> {
+    include(masses,visits,KEEP,true)
+}
+
+pub(super) fn include(masses: &[f64], visits: &[u32], coverage: f64, protect: bool) -> Option<Vec<bool>> {
+    if !(0.0..=1.).contains(&coverage) { return None; }
     let total = masses.iter().sum::<f64>();
     if masses.len()!=visits.len() || !total.is_finite() || total<=0. || masses.iter().any(|x| *x<0.) {
         return None;
@@ -106,9 +111,9 @@ pub(super) fn inclusion(masses: &[f64], visits: &[u32]) -> Option<Vec<bool>> {
     let mut sorted = masses.to_vec();
     sorted.sort_by(|x,y| y.total_cmp(x));
     let mut sum = 0.;
-    let threshold = sorted.into_iter().find(|x| { sum += x; sum>=KEEP*total })?;
+    let threshold = sorted.into_iter().find(|x| { sum += x; sum>=coverage*total })?;
     let max = visits.iter().max()?;
-    Some(masses.iter().zip(visits).map(|(&p,n)| p>=threshold || n==max).collect())
+    Some(masses.iter().zip(visits).map(|(&p,n)| p>=threshold || (protect && n==max)).collect())
 }
 
 fn quantile(masses: &[f64], draw: f64) -> Option<usize> {
@@ -141,18 +146,24 @@ impl Forecast {
             }
             return Some(vec![actions[quantile(&masses,q)?]?]);
         }
+        self.restrict(probabilities,root,result,KEEP,true)
+    }
+
+    pub(super) fn restrict(&self, probabilities: &[f64], root: &State, result: &MctsResult,
+                           coverage: f64, protect: bool) -> Option<Vec<Action>> {
         let mut masses = Vec::with_capacity(result.s2.len());
         let mut visits = Vec::with_capacity(result.s2.len());
         for entry in &result.s2 {
-            masses.push(mass(index(entry.move_choice)?));
+            let i = self.actions.binary_search(&projected(&root.side_two,entry.move_choice)?).ok()?;
+            masses.push(probabilities.get(i)?/self.rows[i][2]);
             visits.push(entry.visits);
         }
-        let mask = inclusion(&masses,&visits)?;
+        let mask = include(&masses,&visits,coverage,protect)?;
         Some(result.s2.iter().zip(mask).filter_map(|(node,keep)| keep.then_some(node.move_choice)).collect())
     }
 }
 
-fn add(scores: &mut Vec<(Action,f64)>, result: &MctsResult, weight: f64) {
+pub(super) fn add(scores: &mut Vec<(Action,f64)>, result: &MctsResult, weight: f64) {
     for node in &result.s1 {
         let p = weight*f64::from(node.visits)/f64::from(result.iteration_count);
         if let Some((_,sum)) = scores.iter_mut().find(|(a,_)| *a==node.move_choice) {
