@@ -134,3 +134,27 @@ RSS was 88309760 bytes. No calibration score counts towards Silver.
 | --- | ---: | ---: | ---: | --- |
 | [x](../probes/search/evidence/champion/calibration.tar.gz) | 325.171 | 344.414 | −5.59% | [Failed](../probes/search/evidence/champion/calibration.txt) |
 | [y](../probes/search/evidence/champion/confirmation.tar.gz) | 354.433 | 366.317 | −3.24% | [Passed](../probes/search/evidence/champion/confirmation.txt) |
+
+## External gate
+
+The frozen 691762f executable cleared both external comparisons and
+both CPU gates against v10. The combined score of 1954/4096 (47.71%)
+is descriptive. The two separate one-sided bounds clear 35%. Neither
+establishes parity. The [checker](../probes/search/evidence/champion/paired.txt)
+reports each draw's two-seat score histogram and unrounded clocks.
+
+| First draw | Score | Lower | Native CPU s | Rival CPU s | Difference |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 776601600 | 974/2048 (47.56%) | 43.50% | 1354.408 | 1409.300 | −3.89% |
+| 779878400 | 980/2048 (47.85%) | 43.76% | 1331.157 | 1384.013 | −3.82% |
+
+The [64 blocks](../probes/search/evidence/champion/paired.tar.gz)
+replayed on extraction and [agreed with Showdown](qualification.md#silver-challenger-differential).
+The [ledger](../probes/search/evidence/champion/paired.tsv) counts
+112297 native calls, 106348 searches, 2577 fallbacks, 531689 samples
+and 2341826000 donor iterations. The 233 warning lines include five
+protocol warnings across four games. Two workers on the shared M5 Max
+took 2818.71 s elapsed and 5561.19 CPU s, with 90505216 bytes peak
+process RSS. Extract the archive to a new directory and run
+`transfer challenger DIRECTORY`. Both the frozen and current checker
+produced identical reports.

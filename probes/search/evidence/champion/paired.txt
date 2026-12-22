@@ -1,0 +1,2 @@
+first=776601600 pairs=1024 points=974 score=0.47558594 lower=0.43500553 hist=[221, 0, 632, 0, 171] native_ns=1354407630000 rival_us=1409299568 matched=true
+first=779878400 pairs=1024 points=980 score=0.47851562 lower=0.43759570 hist=[221, 0, 626, 0, 177] native_ns=1331157099000 rival_us=1384013226 matched=true

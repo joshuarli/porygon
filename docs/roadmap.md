@@ -48,8 +48,11 @@ against epoch 64 and Student32](exchange.md#replicated-transfer-results)
 passed in separate experiments.** Lead48 cleared both opponents
 and all three team sources twice against each older checkpoint.
 It failed two of twelve comparisons against Exchange48. Silver's
-components have evidence for different agents. A single frozen
-challenger has yet to demonstrate both. The bounded projection
+earlier results concern different agents. A single [frozen
+challenger](challenger.md#external-gate) has since cleared both
+v10 spending and score windows at 47.56% and 47.85%, with adjusted
+one-sided lower bounds of 43.50% and 43.76%. Require the two native
+transfer panels for that same challenger. The bounded projection
 probe scored 919/2048
 (44.87%, adjusted paired interval 40.04–49.71%) on fresh Sets.
 Retain 46eef5c as the search benchmark for this configuration.

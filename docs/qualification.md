@@ -487,3 +487,14 @@ directory with the same name. Concatenate the results in C locale
 block order with a single header, prefixing each game with the
 directory name. Compare with the decompressed ledger. Use the
 ordinary `transfer replies` checker for the score and spending gates.
+
+### Silver challenger differential
+
+The same procedure on the [external challenger](challenger.md#external-gate)
+matched all 4096 distinct match IDs in 64 blocks. The
+[ledger](../probes/search/evidence/oracle/champion.tsv.gz) covers
+403735 draws, 256646 player requests, 224165 submitted decisions
+and 113 Illusion replacements. Both engines accepted 175 and refused
+157 alternative switches, including 88 and 81 respectively on the
+rival side. Two workers on the shared M5 Max took 53.57 s elapsed and
+138.34 CPU s with 285769728 bytes peak process RSS.
