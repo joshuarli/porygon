@@ -1,0 +1,16 @@
+train groups=4096 unsupported=0 attempts=54564 scored=52672 missing=655 digest=8f38cfb0813f302a80b9bd5a4aef44318c4ff24507e4b165597980bd99f92bc0
+frozen loss=0.59134346 mass=0.49367411 top=0.57981227
+refit loss=0.56393120 mass=0.44186291 top=0.58410653
+expanded loss=0.54157351 mass=0.46338604 top=0.60200629
+test groups=1024 unsupported=0 attempts=13838 scored=13334 missing=142 digest=0f7680284c9bf59fb53fc2037beb6eecf967c8a63f54d922279e40899e7c8a53
+frozen loss=0.59290832 mass=0.49444667 top=0.57351453
+refit loss=0.56312781 mass=0.44361332 top=0.57788678
+expanded loss=0.54324940 mass=0.46320198 top=0.59584224
+paired_games=1024 unsupported_contributes_zero=true
+frozen paired_loss=0.592908321
+refit paired_loss=0.563127811
+expanded paired_loss=0.543249401
+refit vs frozen gain=0.029780511 se=0.001514749 lower=0.016014899 passed=true
+expanded vs frozen gain=0.049658920 se=0.002414735 lower=0.035021555 passed=true
+expanded vs refit gain=0.019878409 se=0.001659963 lower=0.006083854 passed=true
+coverage_passed=true

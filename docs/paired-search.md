@@ -1910,6 +1910,34 @@ and [test](../probes/search/evidence/generation/value/test.tsv.gz)
 losses. One worker used 9.38 CPU s over 9.67 s with 150880256 bytes
 peak RSS.
 
+### Reply refit result
+
+Using the same 569273a build, [training](../probes/search/evidence/generation/replies/train.tsv.gz)
+scored 52672 of 54564 requests. The
+[test split](../probes/search/evidence/generation/replies/test.tsv.gz)
+scored 13334 of 13838, with all 1024 games represented. Of the scored
+requests, 655 training and 142 test actions were absent from the
+sampled menus. They contributed the loss for zero probability on
+the actual action. Coverage passed in both splits.
+
+| Held-out forecast | Brier loss | Probability on actual choice | Top choice accuracy |
+| --- | ---: | ---: | ---: |
+| Original Visits fit | 0.592908 | 0.49445 | 57.35% |
+| Self-play refit | 0.563128 | 0.44361 | 57.79% |
+| Self-play refit with masking | 0.543249 | 0.46320 | 59.58% |
+
+All three [paired losses](../probes/search/evidence/generation/replies/comparison.txt)
+improved. The adjusted lower bounds on gains were 0.016015 for
+refit over frozen, 0.035022 for masking over frozen and 0.006084
+for masking over refit. Both refits put less average probability
+on the action ultimately played, despite their better squared error.
+The score depends on the entire distribution, including mass assigned
+to other actions. Test the [two fitted columns](../probes/search/evidence/generation/replies/model.txt)
+separately in [direct matches](#direct-tests-of-the-next-generation).
+No game from these splits can supply live strength evidence.
+One worker used 956.69 CPU s over 1014.65 s with 165511168 bytes
+peak RSS.
+
 ## Matched v11 comparison
 
 Use [v11](arena.md#v11-and-taunt-on-the-last-affected-turn) and the

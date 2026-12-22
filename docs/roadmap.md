@@ -242,8 +242,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    60.84%). Retire the smoke through both direct windows beginning
    at 809369600 through 822476800. All [5120 parent games](paired-search.md#self-play-archive)
    replayed. Both [value refits](paired-search.md#value-refit-result)
-   missed their lower bounds. Keep the reply tests on the same
-   training split at 825753600 and held-out split at 829030400. Reserve [two direct comparisons](paired-search.md#direct-tests-of-the-next-generation)
+   missed their lower bounds. [Both reply refits](paired-search.md#reply-refit-result)
+   improved held-out Brier loss. Masking cleared the simpler refit
+   too. Retire both splits at 825753600 and 829030400. Reserve [two direct comparisons](paired-search.md#direct-tests-of-the-next-generation)
    at 924057600 through 953548800. Test [sampling predicted replies](paired-search.md#sampling-predicted-replies)
    against the original fitted shortlist, holding the weights fixed.
    Retire the four smoke pairs at 907673600. Use 910950400 and if
