@@ -2085,6 +2085,26 @@ Keep both six-batch budgets and the 9110250 executable. Retire the
 unused confirmation. Alternate the two windows by block index,
 starting with one worker and using up to three more when available.
 
+### Sampling result
+
+The sampled policy [failed both score gates](../probes/search/evidence/sampled/trial.txt).
+Both windows matched process CPU and all [4096 games](../probes/search/evidence/sampled/trial.tar.gz)
+replayed after extraction. Use the 9110250 executable to verify
+the original archive.
+
+| Window | Points in 2048 games | Score | Lower | Sampled CPU s | Parent CPU s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| a | 1038 | 50.68% | 47.08% | 1498.681 | 1506.231 |
+| b | 1004 | 49.02% | 45.52% | 1508.783 | 1509.857 |
+
+The [block measurements](../probes/search/evidence/sampled/trial-work.tsv)
+cover 5405931500 iterations and 526 stops, including three empty
+samples. Across projections there were 72543 unknown Light Clay
+items, 16187 Leppa Berry and 1238 Scope Lens. The first twenty
+blocks took 2054.03 s on one worker. The other 44 took 1485.28 s
+on three workers overlapping the first job. They used 6047.08 CPU s
+combined, with peak process RSS 31899648 bytes. Keep the shortlist.
+
 ## Direct tests of the next generation
 
 Assign separate Sets matches to the two [reply forecasts](#predicting-the-next-generation).
