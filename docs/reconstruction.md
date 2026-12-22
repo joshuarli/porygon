@@ -71,6 +71,18 @@ informative. These scores measure attrition without refills. The
 full-prior preview score above uses a different estimator. Do not
 infer playing strength or matched CPU from this experiment.
 
+The refill control starts from those same survivors. Draw up to four
+fresh proposals using the turn-two view, keeping at most three total.
+Replay each from preview through every observation with the same
+48-attempt limit and accepted seed cache. The two searches start with
+the same RNG state. Across the 351 matched games the replenished pool
+represented 984/2106 true sets with Tera Brier 0.612087. Across all
+433 games with a replenished or surviving pool, it represented
+1196/2598 with Brier 0.627320. Refills restored coverage in 82 games.
+Search returned 425 legal choices on the same 503 strategic requests
+and used 152562 simulations. The extra work and changing number of
+particles prevent attributing the gain to better calibration alone.
+
 ```sh
 cargo test --offline --locked --release -p porygon --example arena -- --include-ignored --nocapture
 ```

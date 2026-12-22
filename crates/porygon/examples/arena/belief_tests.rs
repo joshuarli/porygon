@@ -226,6 +226,9 @@ fn condition_through_first_turn() {
     let mut preview = Posterior::default();
     let mut retained = Posterior::default();
     let mut matched = Posterior::default();
+    let mut refilled = Posterior::default();
+    let mut matched_refill = Posterior::default();
+    let (mut refill_search, mut refill_sims) = (0, 0);
     let (mut strategic, mut searched, mut simulations) = (0, 0, 0);
     let me = SideId::P1;
     for seed in 330_956_800..330_957_312 {
@@ -255,6 +258,7 @@ fn condition_through_first_turn() {
             }
         }
         preview.score(&truth, &initial);
+        let mut history = Vec::new();
         let mut counts = Counts::default();
         for _ in 0..porygon::engine::MAX_REQUESTS {
             last.played = policy(&actual, me, &mut agents[0], &Heuristic);
@@ -264,25 +268,49 @@ fn condition_through_first_turn() {
             proposals = proposals.into_iter().filter_map(|(team, p)|
                 p.condition(&last, &next, &mut rng, 48, &mut counts, None).map(|child| (team, child))
             ).collect();
+            history.push(last);
             last = next;
             if actual.battle.turn() >= 2 { break; }
         }
         assert_eq!(actual.battle.turn(), 2);
-        let (teams, particles): (Vec<_>, Vec<_>) = proposals.into_iter().unzip();
+        let (mut teams, mut particles): (Vec<_>, Vec<_>) = proposals.into_iter().unzip();
         retained.score(&truth, &teams);
-        if !teams.is_empty() { matched.score(&truth, &initial); }
+        let survived = teams.len();
+        if survived > 0 { matched.score(&truth, &initial); }
+        history.push(last);
+        let last = history.last().unwrap();
+        let view = PlayerView::new(me, &actual.public, &last.overlay);
+        let mut refill_rng = rng.clone();
+        for _ in 0..4 {
+            if teams.len() == 3 { break; }
+            if let Some(team) = prior.draw(&view, &mut refill_rng, None, None)
+                && let Some(start) = Particle::start(&own, team.clone(), &history[0], &mut refill_rng)
+                && let Some(p) = history.windows(2).try_fold(start, |p, pair|
+                    p.condition(&pair[0], &pair[1], &mut refill_rng, 48, &mut counts, None)) {
+                teams.push(team);
+                particles.push(p);
+            }
+        }
+        refilled.score(&truth, &teams);
+        if survived > 0 { matched_refill.score(&truth, &teams); }
         let shown = pikapro::legal::shown_actions(&actual.battle, me, &last.overlay.revealed());
         if shown.joint().len() < 2 { continue; }
         strategic += 1;
-        let view = PlayerView::new(me, &actual.public, &last.overlay);
         let base = Heuristic.decide(&view, &shown, &mut rng).unwrap();
-        if let Some(choice) = select(&particles, &view, &shown, base, Method::Seeds, &mut rng, &mut simulations) {
+        if let Some(choice) = select(&particles[..survived], &view, &shown, base, Method::Seeds, &mut rng.clone(), &mut simulations) {
             assert!(actual.battle.legal_actions(me).is_legal(&choice));
             searched += 1;
+        }
+        if let Some(choice) = select(&particles, &view, &shown, base, Method::Seeds, &mut rng, &mut refill_sims) {
+            assert!(actual.battle.legal_actions(me).is_legal(&choice));
+            refill_search += 1;
         }
     }
     preview.report("preview");
     matched.report("matched_preview");
     retained.report("turn_two");
+    matched_refill.report("matched_refill");
+    refilled.report("all_refill");
+    println!("refill_search={refill_search} refill_sims={refill_sims}");
     println!("strategic={strategic} searched={searched} simulations={simulations}");
 }

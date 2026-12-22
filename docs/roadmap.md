@@ -125,8 +125,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    before any external promotion.
 3. The [first-turn benchmark](reconstruction.md#first-observed-turn)
    retained proposals in 351/512 games without refills. Matched Tera
-   Brier loss rose from 0.610109 to 0.679830. Measure recovery with
-   fresh proposals and separate attrition from calibration. Test guided-seeds
+   Brier loss rose from 0.610109 to 0.679830. Fresh proposals recovered
+   82 games and reduced matched loss to 0.612087 at higher work.
+   Control particle count when testing calibration. Test guided-seeds
    against guided-reuse on common draws with matched spending. The fresh
    v3 pilots improved coverage but left score differences unresolved.
 4. Qualify v4 against Showdown requests for hidden trapping, locked moves,
