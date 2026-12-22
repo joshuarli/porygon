@@ -1516,3 +1516,74 @@ reproduced the challenger schedule digest and ends at 4892567
 distinct displayed rosters. Use two simultaneous blocks for
 calibration with x00-base, x00-raw, x00-fit then rotate one place
 to the left with each block.
+
+## Direct comparison with the teacher
+
+The first fitted filter learned opponent actions in Paced Visits
+self-play. Pit the same decision rules against each other on fresh
+Sets. This measures a direct matchup within one search family.
+The two agents share their donor kernel. Continue to require
+separate transfer against other opponents.
+
+Use `transfer reserve-series NEW_FILE` to extend the
+[reply reservation](#matched-v10-replication). The same list of
+displayed species must never recur, even with a different party order.
+Use four smoke pairs at 809369600. Use 256 calibration pairs at
+812646400 and keep 256 more at 815923200 for a spending confirmation.
+Reserve disjoint 1024-pair windows at 819200000 and 822476800.
+The self-play training and test ranges at 825753600 and 829030400
+remain separate. No result on a direct match can train the reply
+model in this experiment.
+
+Both players run in one process. Use `fitted-replies:5` and
+`paced-visits:11`, play each seed once with each policy in seat one
+and share no player state between seats. Use the same player-specific
+random streams and hidden information boundary as native play.
+Record both players' complete visit counts, action and process CPU
+per call, including recording the visits in memory. Limit each call
+to 250 ms of process CPU. Fail the block if a call exceeds the cap.
+Time limits here say nothing about external wall deadlines.
+
+Check the selected action against the largest weighted vote across
+the recorded samples. On normal move decisions the filter gives
+its first five samples one vote apiece, then triples each completed
+follow-up. Check the first five for 1000 iterations and the fixed
+follow-up batches for 2000, 2000 and 1000 at indices 1, 3 and 4.
+On preview and forced switches it uses ordinary Paced Visits 10.
+The teacher uses 11 throughout. Check every recorded visit against
+the legal menu, replay the outcome, and bind each line to its player
+assignment, driver, policy pair and seed. A fallback may include
+partial work and has no requirement to choose the leading vote.
+
+Use the [staged donor build](#evaluation-inside-the-tree) with
+the commands below. A block contains up to 32 pairs. Use labels
+`calibration` or `confirmation` for the corresponding eight blocks
+and `a` or `b` for each 32-block trial window. Name the files
+`LABEL-NN.tsv` with a two-digit zero-based index. Run
+`distill series verify trial DIRECTORY` on both windows together.
+
+```sh
+engine=target/search-leaf/release/porygon-search
+"$engine" distill series play smoke 0 > smoke-00.tsv
+"$engine" distill series verify smoke .
+```
+
+Require the filter to spend within 5% of the teacher in each
+window. Give half credit for draws. Combine both seats per draw.
+Require a one-sided lower score bound over 50% in each window,
+with 99-bet threshold 200 for two comparisons at 1% family error.
+Calibration is for spending alone.
+
+### Direct match smoke
+
+The [reservation](../probes/search/evidence/series/windows.tsv)
+ends at 4907935 distinct displayed rosters. The 4-pair
+[smoke](../probes/search/evidence/series/smoke.tar.gz) replayed
+all eight trajectories. The [report](../probes/search/evidence/series/smoke.txt)
+records 6.682 CPU s for the fit and 7.190 for the teacher. This
+small functional test missed 5% matching. Use the full, separate
+spending calibration with two workers before any score window.
+The release SHA-256 on the shared M5 Max was
+`e8d8a364873a4b785ff0cdf27e8d0f822cebf93e5068c3d60daf71681621268f`.
+The original run took 14.48 s and 14.11 CPU s with peak process
+RSS 24985600 bytes.

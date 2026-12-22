@@ -9,6 +9,8 @@ use std::{fmt::Write, io::Write as _, ops::Range, sync::Mutex};
 mod fit;
 #[cfg(porygon_leaf)]
 pub(super) mod replies;
+#[cfg(porygon_leaf)]
+mod series;
 pub(super) mod value;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -32,7 +34,13 @@ porygon-search distill transfer NEW_DIR
   Replay both v10 windows. Score the frozen outcome model on Visits requests, by seed pair.
 porygon-search distill replies TRAIN.tsv TEST.tsv NEW_DIR
   In a staged donor build, predict replies in Paced Visits and v10 games from public views.
-  Example: porygon-search distill replies train.tsv test.tsv replies";
+  Example: porygon-search distill replies train.tsv test.tsv replies
+porygon-search distill series play smoke|calibration|confirmation|a|b BLOCK
+  Pit the frozen reply filter against Paced Visits in both seats in the staged build.
+  Example: porygon-search distill series play smoke 0 > smoke-00.tsv
+porygon-search distill series verify smoke|calibration|confirmation|trial DIRECTORY
+  Replay all selected blocks, check both search schedules and compare actual process CPU.
+  Example: porygon-search distill series verify smoke traces";
 
 fn range(first: u64, count: u64) -> Option<Range<u64>> {
     let end = first.checked_add(count)?;
@@ -77,7 +85,7 @@ fn counts(result: &MctsResult, legal: &LegalActions, menu: &[Choice]) -> Option<
 
 struct Teacher<'a> {
     engine: &'a Projection,
-    trace: Mutex<String>,
+    trace: &'a Mutex<String>,
 }
 
 impl Agent for Teacher<'_> {
@@ -113,10 +121,11 @@ fn collect(seeds: Range<u64>) -> Result<()> {
     let mut block = String::new();
     for seed in seeds {
         interrupt::checkpoint();
-        let teacher = Teacher { engine: &engine, trace: Mutex::new(String::new()) };
+        let buffer = Mutex::new(String::new());
+        let teacher = Teacher { engine: &engine, trace: &buffer };
         let teams = continuations::matchup(&source, seed)?;
         let game = play_verified(&Runner::new([&teacher; 2]), teams.clone(), seed)?;
-        let trace = teacher.trace.into_inner().map_err(|_| "lost trace")?;
+        let trace = buffer.into_inner().map_err(|_| "lost trace")?;
         let mut row = format!("{seed}\t{}\t{}\t{}", game.outcome.as_str(), game.turns, game.decisions.len());
         row.push_str(&trace);
         let line = format!("{}\t{row}", checksum(&manifest, seed, game, &row));
@@ -139,6 +148,8 @@ pub fn run(args: &[String]) -> Result<()> {
         [cmd, dir] if cmd == "transfer" => value::transfer(dir.as_ref()),
         #[cfg(porygon_leaf)]
         [cmd, train, test, dir] if cmd == "replies" => replies::run(train.as_ref(), test.as_ref(), dir.as_ref()),
+        #[cfg(porygon_leaf)]
+        [cmd, tail @ ..] if cmd == "series" => series::run(tail),
         [cmd, train, test, dir] if cmd == "value" => value::run(train.as_ref(), test.as_ref(), dir.as_ref()),
         _ => Err(HELP.into()),
     }

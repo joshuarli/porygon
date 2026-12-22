@@ -1,0 +1,184 @@
+use super::{Agent, Fnv1a, Manifest, Mutex, Projection, Result, Runner, SideId, TEACHER, Teacher,
+    Teams, checksum, continuations, fit, hex, interrupt, play_verified, replies};
+use crate::intervention::lower_at;
+use porygon::Outcome;
+use std::{fmt::Write,fs,io::Write as _,ops::Range,path::Path};
+
+#[path = "../../../../crates/porygon/examples/arena/series.rs"]
+mod schedule;
+use schedule::SERIES;
+const SIZE: usize = 32;
+
+#[derive(Default,Debug)]
+pub(super) struct Meter {
+    pub(super) ns: u64,
+    pub(super) peak: u64,
+    pub(super) calls: usize,
+    pub(super) samples: usize,
+    pub(super) iterations: u64,
+    pub(super) partial: usize,
+    pub(super) forced: usize,
+    pub(super) fallback: usize,
+}
+
+impl Meter {
+    fn add(&mut self,other: &Self) {
+        self.ns += other.ns;
+        self.peak = self.peak.max(other.peak);
+        self.calls += other.calls;
+        self.samples += other.samples;
+        self.iterations += other.iterations;
+        self.partial += other.partial;
+        self.forced += other.forced;
+        self.fallback += other.fallback;
+    }
+}
+
+fn window(name: &str) -> Option<(u64,usize)> {
+    SERIES[..5].iter().find(|item| item.0==name).map(|item| (item.1,item.2))
+}
+
+fn block_range(name: &str,block: usize) -> Option<Range<u64>> {
+    let (first,n) = window(name)?;
+    let offset = block.checked_mul(SIZE)?;
+    if offset>=n { return None; }
+    Some(first+offset as u64..first+n.min(offset+SIZE) as u64)
+}
+
+struct Match {
+    source: Teams,
+    filter: Projection,
+    teacher: Projection,
+    seats: [Manifest;2],
+}
+
+impl Match {
+    fn new() -> Result<Self> {
+        let filter = replies::live::engine("fitted-replies:5")?;
+        let teacher = Projection::new(TEACHER)?;
+        let mut id = Fnv1a::new();
+        id.write(include_bytes!("../distill.rs"));
+        id.write(include_bytes!("series.rs"));
+        id.write(include_bytes!("fit.rs"));
+        id.write(include_bytes!("../../../../crates/porygon/examples/arena/series.rs"));
+        let seats = SideId::BOTH.map(|me| Manifest::gen9ou("pikapro-teams:sets",
+            format!("direct-{}-{}-{}-{me:?}",hex(&id.digest()),filter.name(),teacher.name())));
+        Ok(Self { source:Teams::gen9ou_sets()?,filter,teacher,seats })
+    }
+
+    fn replay(&self, seed: u64, me: SideId, line: &str) -> Result<fit::Report> {
+        let teams = continuations::matchup(&self.source,seed)?;
+        let report = fit::replay(&self.seats[me.index()],teams,seed,line,fit::Purpose::Series(me))?;
+        if report.meters.iter().any(|m| m.ns==0) { return Err("missing player CPU".into()); }
+        Ok(report)
+    }
+
+    fn play(&self,seed: u64,me: SideId) -> Result<String> {
+        interrupt::checkpoint();
+        let buffer = Mutex::new(String::new());
+        let players = SideId::BOTH.map(|side| Teacher {
+            engine:if me==side { &self.filter } else { &self.teacher },trace:&buffer,
+        });
+        let game = play_verified(&Runner::new([&players[0],&players[1]]),
+            continuations::matchup(&self.source,seed)?,seed)?;
+        let trace = buffer.into_inner().map_err(|_| "lost trace")?;
+        let row = format!("{seed}\t{}\t{}\t{}{trace}",game.outcome.as_str(),game.turns,game.decisions.len());
+        let line = format!("{}\t{row}",checksum(&self.seats[me.index()],seed,game,&row));
+        self.replay(seed,me,&line)?;
+        Ok(line)
+    }
+
+    fn collect(&self, name: &str,block: usize) -> Result<()> {
+        let mut output = String::new();
+        for seed in block_range(name,block).ok_or("invalid direct block")? {
+            for me in SideId::BOTH { writeln!(output,"{}",self.play(seed,me)?)?; }
+        }
+        std::io::stdout().lock().write_all(output.as_bytes())?;
+        Ok(())
+    }
+
+    fn verify(&self,name: &str,root: &Path,trial: bool) -> Result<bool> {
+        let (_,n) = window(name).ok_or("unknown direct window")?;
+        let mut scores = Vec::with_capacity(n);
+        let mut fit = Meter::default();
+        let mut base = Meter::default();
+        let mut id = Fnv1a::new();
+        for block in 0..n.div_ceil(SIZE) {
+            let text = fs::read_to_string(root.join(format!("{name}-{block:02}.tsv")))?;
+            id.write(text.as_bytes());
+            let mut lines = text.lines();
+            for seed in block_range(name,block).ok_or("invalid direct window")? {
+                let mut points = 0.;
+                for me in SideId::BOTH {
+                    let report = self.replay(seed,me,lines.next().ok_or("missing seat")?)?;
+                    fit.add(&report.meters[me.index()]);
+                    base.add(&report.meters[me.foe().index()]);
+                    points += match report.outcome {
+                        Some(Outcome::P1) => f64::from(me==SideId::P1),
+                        Some(Outcome::P2) => f64::from(me==SideId::P2),
+                        Some(Outcome::Draw) => 0.5,
+                        _ => return Err("incomplete game".into()),
+                    };
+                }
+                scores.push(points-1.);
+            }
+            if lines.next().is_some() { return Err("extra direct game".into()); }
+        }
+        if scores.len()!=n { return Err("invalid direct count".into()); }
+        let matched = matched(fit.ns,base.ns);
+        println!("{name} pairs={n} digest={} matched={matched}\nfit {fit:?}\nbase {base:?}",hex(&id.digest()));
+        if !trial { return Ok(name=="smoke" || matched); }
+        let low = (1.+lower_at(&scores,200.))/2.;
+        let points = scores.iter().sum::<f64>()+n as f64;
+        let mut histogram = [0;5];
+        for score in scores { histogram[((1.+score)*2.) as usize] += 1; }
+        println!("points={points} score={:.8} lower={low:.8} hist={histogram:?}",points/(2*n) as f64);
+        Ok(matched && low>0.5)
+    }
+}
+
+fn matched(fit: u64,base: u64) -> bool {
+    let reference = u128::from(base);
+    reference>0 && (95*reference..=105*reference).contains(&(100*u128::from(fit)))
+}
+
+pub(super) fn run(args: &[String]) -> Result<()> {
+    let [cmd,name,argument] = args else { return Err(super::HELP.into()) };
+    match cmd.as_str() {
+        "play" => Match::new()?.collect(name,argument.parse()?),
+        "verify" => {
+            let root = Path::new(argument);
+            let game = Match::new()?;
+            let passed = match name.as_str() {
+                "trial" => game.verify("a",root,true)? & game.verify("b",root,true)?,
+                "smoke"|"calibration"|"confirmation" => game.verify(name,root,false)?,
+                _ => return Err(super::HELP.into()),
+            };
+            if !passed { return Err("direct gate failed".into()); }
+            Ok(())
+        }
+        _ => Err(super::HELP.into()),
+    }
+}
+
+#[test]
+fn direct_blocks_do_not_cross_windows_or_enter_training() {
+    assert_eq!(block_range("smoke",0),Some(809369600..809369604));
+    assert!(block_range("calibration",8).is_none());
+    assert_eq!(block_range("a",31),Some(819200992..819201024));
+    assert!(block_range("b",usize::MAX).is_none());
+    assert!(block_range("train",0).is_none());
+    assert!(block_range("test",0).is_none());
+    assert!(matched(105,100) && matched(95,100));
+    assert!(!matched(94,100) && !matched(106,100) && !matched(0,0));
+}
+
+#[test]
+fn direct_receipt_binds_assignment_and_seed() {
+    let game = Match::new().unwrap();
+    let seed = SERIES[0].1;
+    let line = game.play(seed,SideId::P1).unwrap();
+    assert!(game.replay(seed,SideId::P2,&line).is_err());
+    assert!(game.replay(seed+1,SideId::P1,&line).is_err());
+    assert!(game.replay(seed,SideId::P1,&format!("{line}\textra")).is_err());
+}

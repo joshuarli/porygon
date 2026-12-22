@@ -108,11 +108,15 @@ pub(super) const REPEAT: [(&str,u64,usize);4] = [
     ("x",796262400,8),("y",799539200,8),("a",802816000,64),("b",806092800,64),
 ];
 
-pub(super) fn reserve_replies(output: &Path) -> Result<()> {
+#[path = "series.rs"]
+mod series;
+
+pub(super) fn reserve_replies(output: &Path, direct: bool) -> Result<()> {
     let (mut schedule,_) = reserved()?;
     let mut text = String::from("window\tfirst\tpairs\tdistinct\n");
-    for (window,first,blocks) in [("joint-x",789708800,8),("joint-y",792985600,8)].into_iter().chain(REPEAT) {
-        let n = 32*blocks;
+    let prior = [("joint-x",789708800,8),("joint-y",792985600,8)].into_iter().chain(REPEAT)
+        .map(|(window,first,blocks)| (window,first,32*blocks));
+    for (window,first,n) in prior.chain(series::SERIES.into_iter().filter(|_| direct)) {
         let draws = schedule.reserve(first,"sets",n,true)?;
         if !draws.into_iter().eq(first..first+n as u64) { return Err("replication seed drift".into()); }
         text.push_str(&format!("{window}\t{first}\t{n}\t{}\n",schedule.seen.len()));

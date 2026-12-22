@@ -14,6 +14,8 @@ pub(super) enum Purpose<'a> {
     Value(&'a Projection),
     #[cfg(porygon_leaf)]
     Recover,
+    #[cfg(porygon_leaf)]
+    Series(SideId),
 }
 
 #[derive(Default)]
@@ -36,6 +38,8 @@ pub(super) struct Report {
     pub(super) outcome: Option<porygon::Outcome>,
     #[cfg(porygon_leaf)]
     pub(super) tape: Option<porygon::Shard>,
+    #[cfg(porygon_leaf)]
+    pub(super) meters: [super::series::Meter;2],
 }
 
 struct Replay<'a> {
@@ -45,26 +49,57 @@ struct Replay<'a> {
     purpose: Purpose<'a>,
 }
 
-fn distribution(text: &str, n: usize, report: &mut Report) -> Option<Vec<f64>> {
+#[derive(Clone, Copy)]
+enum Votes {
+    Teacher,
+    #[cfg(porygon_leaf)]
+    Filter(bool),
+}
+
+impl Votes {
+    fn count(self) -> usize {
+        match self {
+            Self::Teacher => TEACHER.budget().0,
+            #[cfg(porygon_leaf)]
+            Self::Filter(normal) => if normal { 10 } else { 5 },
+        }
+    }
+
+    fn batch(self,index: usize) -> (u32,f64) {
+        match self {
+            Self::Teacher => (TEACHER.iterations(index),1.),
+            #[cfg(porygon_leaf)]
+            Self::Filter(false) => (crate::Policy::PacedVisits(10).iterations(index),1.),
+            #[cfg(porygon_leaf)]
+            Self::Filter(true) if index<5 => (1000,1.),
+            #[cfg(porygon_leaf)]
+            Self::Filter(true) => (crate::Policy::PacedVisits(5).iterations(index-5),3.),
+        }
+    }
+}
+
+fn distribution(text: &str, n: usize, report: &mut Report, votes: Votes) -> Option<Vec<f64>> {
     let mut target = vec![0.; n];
     let mut samples = 0;
+    let mut total = 0.;
     if text.is_empty() { return None; }
     for row in text.split(';') {
-        if samples >= TEACHER.budget().0 { return None; }
+        if samples >= votes.count() { return None; }
         let counts = row.split(',').map(str::parse::<u32>).collect::<std::result::Result<Vec<_>, _>>().ok()?;
         if counts.len() != n { return None; }
         let sum = counts.iter().try_fold(0u32, |x, &y| x.checked_add(y))?;
-        let expected = TEACHER.iterations(samples);
+        let (expected,weight) = votes.batch(samples);
         if sum == 0 || !sum.is_multiple_of(1000) || (expected != 0 && sum != expected) { return None; }
         for (mass, visits) in target.iter_mut().zip(counts) {
-            *mass += f64::from(visits) / f64::from(sum);
+            *mass += weight*f64::from(visits) / f64::from(sum);
         }
+        total += weight;
         report.iterations = report.iterations.checked_add(sum.into())?;
         samples += 1;
     }
     report.samples += samples;
-    for x in &mut target { *x /= samples as f64; }
-    if samples < TEACHER.budget().0 { report.partial += 1; }
+    for x in &mut target { *x /= total; }
+    if samples < votes.count() { report.partial += 1; }
     Some(target)
 }
 
@@ -95,7 +130,15 @@ impl Replay<'_> {
         }
         let options = menu(legal);
         let selected = action(row.next()?, &options, preview)?;
-        report.ns = report.ns.checked_add(row.next()?.parse().ok()?)?;
+        let ns = row.next()?.parse().ok()?;
+        report.ns = report.ns.checked_add(ns)?;
+        #[cfg(not(porygon_leaf))]
+        let votes = Votes::Teacher;
+        #[cfg(porygon_leaf)]
+        let votes = match self.purpose {
+            Purpose::Series(actor) if actor==side => Votes::Filter(legal.request()==Request::Move),
+            _ => Votes::Teacher,
+        };
         let visits = row.next()?;
         if row.next().is_some() { return None; }
         if options.len() == 1 {
@@ -103,11 +146,11 @@ impl Replay<'_> {
             return (visits == "-").then_some(selected);
         }
         if let Some(partial) = visits.strip_prefix('-') {
-            if !partial.is_empty() { distribution(partial, options.len(), report)?; }
+            if !partial.is_empty() { distribution(partial, options.len(), report,votes)?; }
             report.fallback += 1;
             return Some(selected);
         }
-        let target = distribution(visits, options.len(), report)?;
+        let target = distribution(visits, options.len(), report,votes)?;
         let chosen = options.iter().position(|&a| a == selected)?;
         if target.iter().any(|&p| p > target[chosen]) { return None; }
         if preview {
@@ -122,7 +165,7 @@ impl Replay<'_> {
         match self.purpose {
             Purpose::Check | Purpose::Value(_) => {}
             #[cfg(porygon_leaf)]
-            Purpose::Recover => {}
+            Purpose::Recover | Purpose::Series(_) => {}
             Purpose::Learn { soft } => {
                 report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
             }
@@ -145,7 +188,27 @@ impl Agent for Reader<'_> {
     fn name(&self) -> &str { "visits-tape" }
     fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
         interrupt::checkpoint();
-        self.0.lock().ok()?.next(v, legal, rng)
+        let mut replay = self.0.lock().ok()?;
+        #[cfg(porygon_leaf)]
+        if matches!(replay.purpose,Purpose::Series(_)) {
+            let r = &replay.report;
+            let before = (r.ns,r.samples,r.iterations,r.forced,r.fallback,r.partial);
+            let action = replay.next(v,legal,rng)?;
+            let r = &mut replay.report;
+            let meter = &mut r.meters[v.me.index()];
+            let ns = r.ns-before.0;
+            if ns>250_000_000 { return None; }
+            meter.ns += ns;
+            meter.peak = meter.peak.max(ns);
+            meter.calls += 1;
+            meter.samples += r.samples-before.1;
+            meter.iterations += r.iterations-before.2;
+            meter.forced += r.forced-before.3;
+            meter.fallback += r.fallback-before.4;
+            meter.partial += r.partial-before.5;
+            return Some(action);
+        }
+        replay.next(v,legal,rng)
     }
 }
 
@@ -307,12 +370,12 @@ pub(super) fn publish(dir: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Re
 #[test]
 fn samples_have_equal_weight_and_keep_unvisited_options() {
     let mut report = Report::default();
-    let p = distribution("1000,0,0;0,4000,0;500,500,0", 3, &mut report).unwrap();
+    let p = distribution("1000,0,0;0,4000,0;500,500,0", 3, &mut report,Votes::Teacher).unwrap();
     assert_eq!(p, [0.5, 0.5, 0.]);
     assert_eq!((report.samples, report.iterations, report.partial), (3,6000,1));
     for bad in ["", "0,0", "1000", "1000,0,0", "1,999;1000,0", "999,0", "x,y", "4294967295,1",
                 "1000,0;4000,0;1000,0;4000,0;3000,0;1000,0"] {
-        assert!(distribution(bad, 2, &mut Report::default()).is_none(), "{bad}");
+        assert!(distribution(bad, 2, &mut Report::default(),Votes::Teacher).is_none(), "{bad}");
     }
 }
 
@@ -336,9 +399,10 @@ fn replay_requires_matching_roles_menus_counts_and_digest() {
     let teams = continuations::matchup(&source, seed).unwrap();
     let engine = Projection::new(TEACHER).unwrap();
     let manifest = identity(&engine);
-    let teacher = super::Teacher { engine: &engine, trace: Mutex::new(String::new()) };
+    let buffer = Mutex::new(String::new());
+    let teacher = super::Teacher { engine: &engine, trace: &buffer };
     let game = Runner::new([&teacher; 2]).run(teams.clone(), seed, None).unwrap();
-    let trace = teacher.trace.into_inner().unwrap();
+    let trace = buffer.into_inner().unwrap();
     let row = format!("{seed}\t{}\t{}\t{}{trace}", game.outcome.as_str(), game.turns, game.decisions.len());
     let line = format!("{}\t{row}", checksum(&manifest, seed, game, &row));
     let check = |text: &str| replay(&manifest, teams.clone(), seed, text, Purpose::Learn { soft: true });
@@ -357,4 +421,21 @@ fn replay_requires_matching_roles_menus_counts_and_digest() {
         assert!(check(&changed).is_err());
         assert!(value(&changed).is_err());
     }
+}
+
+#[test]
+#[cfg(porygon_leaf)]
+fn verify_weighted_reply_batches_and_preview_separately() {
+    let votes = |text: &str,rule| distribution(text,2,&mut Report::default(),rule);
+    let initial = "1000,0;1000,0;1000,0;1000,0;1000,0";
+    let moves = format!("{initial};0,3000;0,2000;0,4000;0,2000;0,1000");
+    assert_eq!(votes(&moves,Votes::Filter(true)).unwrap(),[0.25,0.75]);
+    assert!(votes(&moves,Votes::Teacher).is_none());
+    assert!(votes(&moves,Votes::Filter(false)).is_none());
+    assert!(votes(&format!("{moves};0,1000"),Votes::Filter(true)).is_none());
+    assert!(votes(&format!("{initial};0,2000;0,1000"),Votes::Filter(true)).is_none());
+    let preview = "1000,0;0,4000;0,1000;0,3000;0,3000";
+    assert!(votes(preview,Votes::Filter(false)).is_some());
+    assert!(votes(preview,Votes::Teacher).is_none());
+    assert!(votes(preview,Votes::Filter(true)).is_none());
 }
