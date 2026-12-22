@@ -31,6 +31,7 @@ import foul_play_v7
 import foul_play_v8
 import foul_play_v9
 import foul_play_v10
+import foul_play_v11
 import foul_play_menus
 import foul_play_controls as controls
 from foul_play_v8 import preceding_hit, slow_start_speed, upstream_speed
@@ -309,7 +310,8 @@ def selected(battle: Battle, request: dict, text: str) -> None:
     battle.user.last_selected_move = LastUsedMove(who, action, battle.turn)
 
 
-def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False, reconcile: bool = False) -> None:
+def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False, reconcile: bool = False,
+           project_taunt: bool = False) -> None:
     normalize = foul_play_v5.normalize_events if dancer else normalize_events
     update = foul_play_v9.update if reconcile else protocol.update_battle
     battle = None
@@ -348,8 +350,15 @@ def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False, re
         if not choice.startswith("choice\t"):
             raise ValueError("missing selection")
         action = choice.rstrip("\n").split("\t")[1]
+        sample = foul_play_v11.replacement(battle) if project_taunt and not request.get("teamPreview") else battle
+        if audit.transitions and battle.force_switch:
+            for seat in ("user", "opponent"):
+                actor = getattr(battle, seat).active
+                if actor and "taunt" in actor.volatile_statuses and actor.volatile_status_durations.get("taunt") == 3:
+                    kept = "taunt" in getattr(sample, seat).active.volatile_statuses
+                    audit.transition("taunt", actor=actor.name, side=seat, kept=kept)
         if audit.menus:
-            menu = foul_play_menus.inspect(battle, request, action)
+            menu = foul_play_menus.inspect(sample, request, action)
             key = {k: audit.context[k] for k in ("seed", "seat", "request")}
             print(json.dumps({**key, **menu}), flush=True)
         selected(battle, request, action)
@@ -366,11 +375,11 @@ def main() -> None:
                         help="v7 audit only, preserve event-time HP during own Minior form changes")
     parser.add_argument("--slow-start", action="store_true",
                         help="v7 audit only, halve own speed during the observed Slow Start volatile")
-    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10"), default="v3",
+    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11"), default="v3",
                         help="replay protocol handling (default v3)")
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--menus", action="store_true",
-                         help="inspect raw and constrained roots instead of damage warnings (v4 through v10)")
+                         help="inspect raw and constrained roots instead of damage warnings (v4 through v11)")
     reports.add_argument("--illusions", action="store_true",
                          help="trace reverse checks against a disguise revealed in the same update")
     reports.add_argument("--transitions", action="store_true",
@@ -379,15 +388,15 @@ def main() -> None:
                          help="include active stats, stages and native maxima for empty intersections")
     parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined", "stages",
                                               "scrappy", "illusion", "entry", "order", "throat"),
-                        help="isolate a reverse or protocol check on v8 through v10, or guard Illusion on any adapter")
+                        help="isolate a reverse or protocol check on v8 through v11, or guard Illusion on any adapter")
     args = parser.parse_args()
     if args.transitions and args.control not in {None, "order", "throat"}:
         parser.error("--transitions supports only the order and throat controls")
     if args.control == "illusion":
         if args.menus or args.avalanche or args.shields_down or args.slow_start:
             parser.error("Illusion control requires the adapter's original damage checks")
-    elif args.control and (args.adapter not in {"v8", "v9", "v10"} or args.menus or args.illusions):
-        parser.error("--control requires v8 through v10 damage or transition checks")
+    elif args.control and (args.adapter not in {"v8", "v9", "v10", "v11"} or args.menus or args.illusions):
+        parser.error("--control requires v8 through v11 damage or transition checks")
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
     if revision != REVISION or version("poke-engine") != "0.0.48":
@@ -411,14 +420,14 @@ def main() -> None:
                   transitions=args.transitions)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
-    live_rolls = args.adapter in {"v8", "v9", "v10"}
+    live_rolls = args.adapter in {"v8", "v9", "v10", "v11"}
     if live_rolls:
         foul_play_v8.native()
         audit.original = foul_play_v8.check
     speed = slow_start_speed if args.slow_start or live_rolls else upstream_speed
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
-    form = foul_play_v10.form_change if args.adapter == "v10" else upstream_form_change
+    form = foul_play_v10.form_change if args.adapter in {"v10", "v11"} else upstream_form_change
     boots = comatose_boots if args.control in {"comatose", "combined"} else inference.check_heavydutyboots
     observe = args.illusions or args.control == "illusion"
     switch = audit.switch if args.control == "entry" else upstream_switch
@@ -445,7 +454,7 @@ def main() -> None:
          patch.object(protocol, "curestatus", cure_by_identity), \
          patch.object(protocol, "end_volatile_status", end_effect):
         replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter not in {"v3", "v4"},
-               reconcile=args.adapter in {"v9", "v10"})
+               reconcile=args.adapter in {"v9", "v10", "v11"}, project_taunt=args.adapter == "v11")
 
 
 if __name__ == "__main__":

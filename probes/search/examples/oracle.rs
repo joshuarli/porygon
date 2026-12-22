@@ -36,6 +36,9 @@ oracle batch PATH/TO/oracle.mjs HEURISTIC_ARCHIVE FIRST COUNT NEW_DIR
 oracle ice-face emit > case.json
 oracle ice-face check TRACE > p1.channel
   Reproduce two Ice Face changes between player requests on the registered Sets teams.
+oracle taunt emit > case.json
+oracle taunt check TRACE > p2.channel
+  Reproduce a U-turn replacement after three taunted moves and before Taunt ends.
 oracle imprison emit > case.json
 oracle imprison check TRACE
   Replay the hidden Struggle and Tera request from the mixed-team comparison.";
@@ -346,30 +349,51 @@ fn imprison() -> Result<Game> {
     Game::from_teams(teams,&tape)
 }
 
-fn ice_face() -> Result<Game> {
-    use porygon::agent::Agent;
-    let source = Teams::gen9ou_sets()?;
-    let teams = [source.generate(stream_seed(ICE_SEED, Stream::Teams))?,
-        source.generate(stream_seed(ICE_SEED ^ OPPONENT_MASK, Stream::Teams))?];
-    let game = porygon::play_verified(&porygon::Runner::new([&IceFace;2]), teams, ICE_SEED)?;
-    let manifest = Manifest::gen9ou("pikapro-teams:sets", IceFace.name());
-    Game::replay(&source, &Shard::new(&manifest, ICE_SEED, false, game.outcome, game.turns, game.decisions))
+const TAUNT_SEED: u64 = 806093700;
+
+struct TauntPivot;
+
+impl porygon::agent::Agent for TauntPivot {
+    fn name(&self) -> &str { "taunt-pivot-reproduction" }
+    fn decide(&self, view: &pikapro_view::PlayerView<'_>, legal: &pikapro::LegalActions,
+              rng: &mut BattleRng) -> Option<Choice> {
+        let movement = |index| Choice::single(SlotAction::Move { index, target:None, gimmick:None });
+        let choice = match (legal.request(), view.me, view.public.turn) {
+            (Request::TeamPreview { .. },SideId::P1,_) => Choice::team(&[4,0,1,2,3,5]),
+            (Request::TeamPreview { .. },SideId::P2,_) => Choice::team(&[5,0,1,2,3,4]),
+            (Request::Move,SideId::P1,1..=3) | (Request::Move,SideId::P2,1) => movement(1),
+            (Request::Move,SideId::P2,2) => Choice::single(SlotAction::Switch(2)),
+            (Request::Move,SideId::P2,3) => movement(0),
+            (Request::ForceSwitch { .. },SideId::P2,3) => Choice::single(SlotAction::Switch(1)),
+            _ => return porygon::agents::Heuristic.decide(view,legal,rng),
+        };
+        legal.is_legal(&choice).then_some(choice)
+    }
 }
 
-fn ice_channel(game: &Game) -> Result<String> {
-    let side = SideId::P1;
+fn scripted(seed: u64, actor: &dyn porygon::agent::Agent) -> Result<Game> {
+    let source = Teams::gen9ou_sets()?;
+    let teams = [source.generate(stream_seed(seed, Stream::Teams))?,
+        source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?];
+    let game = porygon::play_verified(&porygon::Runner::new([actor;2]), teams, seed)?;
+    let manifest = Manifest::gen9ou("pikapro-teams:sets", actor.name());
+    Game::replay(&source, &Shard::new(&manifest, seed, false, game.outcome, game.turns, game.decisions))
+}
+
+fn prefix(game: &Game, seed: u64, side: SideId, limit: usize) -> Result<String> {
     let player = renderer(&game.scenario, Perspective::Player(side));
-    let mut text = format!("game\t{ICE_SEED}\tP1\n");
+    let mut text = format!("game\t{seed}\t{side:?}\n");
+    let tag = format!("|request|p{}|",side.index()+1);
     let mut choices = game.scenario.choices.iter().filter(|(s,_)| *s == side);
-    for (i,(events,requests)) in game.replay.chunks().zip(&game.replay.requests).take(5).enumerate() {
+    for (i,(events,requests)) in game.replay.chunks().zip(&game.replay.requests).take(limit).enumerate() {
         for line in player.log(events) {
             if line.starts_with("|rng|") { continue; }
             text.push_str(&line);
             text.push('\n');
         }
-        let json = requests.first().and_then(|r| r.strip_prefix("|request|p1|"))
-            .and_then(|r| r.strip_suffix('}')).ok_or("missing Ice Face request")?;
-        let (_,action) = choices.next().ok_or("missing Ice Face choice")?;
+        let json = requests.iter().find_map(|r| r.strip_prefix(&tag))
+            .and_then(|r| r.strip_suffix('}')).ok_or("missing player request")?;
+        let (_,action) = choices.next().ok_or("missing player choice")?;
         writeln!(text, "|request|{json},\"rqid\":{}}}\nchoice\t{action}", i+1).map_err(|e| e.to_string())?;
     }
     Ok(text)
@@ -391,14 +415,19 @@ fn main() -> Result<()> {
         println!("{}",imprison()?.check(trace.as_ref(),SideId::P1)?);
         return Ok(());
     }
-    if matches!(args.as_slice(), [name,action] if name=="ice-face" && action=="emit") {
-        println!("{}", ice_face()?.json()?);
-        return Ok(());
-    }
-    if let [name,action,trace] = args.as_slice() && name=="ice-face" && action=="check" {
-        let game = ice_face()?;
-        eprintln!("{}", game.check(trace.as_ref(), SideId::P1)?);
-        print!("{}", ice_channel(&game)?);
+    if let [name,action,rest @ ..] = args.as_slice() && (name=="ice-face" || name=="taunt") {
+        let (seed,agent,seat,n): (_, &dyn porygon::agent::Agent, _, _) = if name=="ice-face" {
+            (ICE_SEED,&IceFace,SideId::P1,5)
+        } else { (TAUNT_SEED,&TauntPivot,SideId::P2,6) };
+        match rest {
+            [] if action=="emit" => println!("{}",scripted(seed,agent)?.json()?),
+            [trace] if action=="check" => {
+                let game = scripted(seed,agent)?;
+                eprintln!("{}", game.check(trace.as_ref(),seat)?);
+                print!("{}",prefix(&game,seed,seat,n)?);
+            }
+            _ => usage(),
+        }
         return Ok(());
     }
     if let [command,oracle,input,out] = args.as_slice() && command == "paired" {
@@ -432,8 +461,8 @@ fn main() -> Result<()> {
 
 #[test]
 fn ice_face_player_channel_excludes_chance_and_has_both_transitions() {
-    let game = ice_face().unwrap();
-    let channel = ice_channel(&game).unwrap();
+    let game = scripted(ICE_SEED,&IceFace).unwrap();
+    let channel = prefix(&game,ICE_SEED,SideId::P1,5).unwrap();
     assert!(!channel.contains("|rng|"));
     let own = channel.lines().filter(|s| s.starts_with("|request|")).collect::<Vec<_>>();
     assert_eq!(own.len(), 5);
@@ -509,4 +538,18 @@ fn both_seats_are_required_once_per_arena_draw() {
     pairs.complete().unwrap();
     for seed in 19..4113 { pairs.record(seed,SideId::P1).unwrap(); }
     assert!(pairs.record(4113,SideId::P1).is_err());
+}
+
+#[test]
+fn the_third_taunted_move_can_precede_a_replacement_request() {
+    let game = scripted(TAUNT_SEED,&TauntPivot).unwrap();
+    let channel = prefix(&game,TAUNT_SEED,SideId::P2,6).unwrap();
+    assert_eq!(channel.matches("|move|p1a: Vigoroth|Earthquake|").count(),3);
+    let (_,turn) = channel.split_once("|turn|3\n").unwrap();
+    let (pivot,next) = turn.split_once("choice\tswitch 2\n").unwrap();
+    assert!(pivot.contains("|move|p2a: Corviknight|U-turn|"));
+    assert!(pivot.contains("\"forceSwitch\":[true]"));
+    assert!(!pivot.contains("|-end|p1a: Vigoroth|move: Taunt"));
+    assert!(next.contains("|-end|p1a: Vigoroth|move: Taunt"));
+    assert!(!channel.contains("|rng|"));
 }

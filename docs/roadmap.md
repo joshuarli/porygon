@@ -171,11 +171,14 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Target parity at matched process CPU. Preserve v4 through v10.
+1. Target parity at matched process CPU. Preserve v4 through v11.
+   [V11](arena.md#v11-and-taunt-on-the-last-affected-turn) fixes
+   the last-turn Taunt projection on a pivot replacement. Retire
+   all retries of 806093700. Establish its own matched baseline.
    [V10](arena.md#v10-and-successive-ice-face-changes) addresses the
    intermediate Eiscue form assertion on the failed v9 allocation
    screen. Retire seed 465305825 and four smoke pairs at 484966400.
-   Use the v10 baseline for new comparisons and retain all incomplete runs.
+   Keep v10 for the frozen comparisons and retain all incomplete runs.
    The [v9 correction](arena.md#internal-actions-and-v9) restored
    switches on 120 of 69936 recorded requests. Visits21k missed
    [CPU matching](arena.md#v9-fixed-work-calibration) on both repeats

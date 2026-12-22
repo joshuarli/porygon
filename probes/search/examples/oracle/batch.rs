@@ -177,7 +177,7 @@ fn malformed_and_truncated_frames_are_refused() {
 fn consecutive_draws_are_independent_and_bad_traces_do_not_pass() {
     let path = std::env::var_os("ORACLE").unwrap();
     let mut oracle = Oracle::new(path.as_ref()).unwrap();
-    let mut game = super::ice_face().unwrap();
+    let mut game = super::scripted(super::ICE_SEED,&super::IceFace).unwrap();
     for n in [0,1,2,0] {
         let original = game.words.clone();
         match n {

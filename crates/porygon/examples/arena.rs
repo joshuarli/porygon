@@ -27,7 +27,7 @@ use porygon::{Manifest, Outcome, Runner, Search, Shard, Teams, agent::Agent, age
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-const LAYERS: [&str; 8] = ["v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10"];
+const LAYERS: [&str; 9] = ["v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11"];
 
 struct Peer {
     child: Child,
@@ -257,8 +257,8 @@ arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 POLICY is random, heuristic, lead:FILE, exchange:FILE, student:FILE, arbiter:FILE, preference:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, guided-refresh, guided-reuse, guided-seeds, guided-strata, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
-OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR, v6:DIR, v7:DIR, v8:DIR, v9:DIR or v10:DIR.
-V8 through V10 require the release hit_rolls example from probes/search. Example: arena heuristic v10:prior 5 250 484966400 2 trial
+OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR, v6:DIR, v7:DIR, v8:DIR, v9:DIR, v10:DIR or v11:DIR.
+V8 through V11 require the release hit_rolls example from probes/search. Example: arena heuristic v10:prior 5 250 484966400 2 trial
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
 Use a fresh OUT. Only a complete run publishes pairs.tsv.

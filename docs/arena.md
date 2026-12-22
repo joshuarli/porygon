@@ -1,5 +1,37 @@
 # Offline Gen 9 OU arena
 
+## V11 and Taunt on the last affected turn
+
+Use `v11:$PRIOR` with the v10 dependencies. Gen 9 can request a
+replacement after the third taunted move but before residual effects.
+The donor advances its Taunt counter at move time and accepts only
+zero through two while the effect is active. Foul Play waits for
+the explicit end event. In v11 the selector projects expiry only on
+a copy during a forced switch, for an active Taunt counted at exactly
+three with the latest move on the current turn. Both sides retain
+their other effects. The channel parser continues to process the
+real end event. The [scripted reproduction](qualification.md#taunt-before-a-pivot-replacement)
+triggers the frozen v10 panic and clears it in v11. Earlier adapters
+and the donor kernel are unchanged.
+
+Run `tools/foul_play_audit.py --adapter v11 --transitions "$PRIOR"`
+on the emitted channel and repeat with v10. The fifth request shows
+`kept=false` for the projected copy and `true` under v10. Filtering
+the 4096 [Silver games](challenger.md#external-gate) to the 25
+channels containing 36 Taunt starts gave identical transition
+reports with both versions. None reached that state. This comparison
+used 10.06 CPU s for v10 and 10.12 CPU s for v11 on the shared M5 Max.
+
+The [live smoke pair](../probes/search/evidence/oracle/taunt.tar.gz)
+used Paced Visits 11 at 806093700 with v11, 5 ms samples and a
+250 ms cap. Both games replayed, including 146 draws, 112 requests
+and 97 choices against Showdown with `oracle paired` on the extracted
+`live` directory. Neither game reached the affected request. The
+live pair took 3.89 s elapsed and 3.52 CPU s with 79347712 bytes
+peak RSS. Keep these retired draws out of scoring. As with v7–v10,
+the channel reader accepts v11 for auditing only. Require a fresh
+matched baseline before claiming strength against v11.
+
 ## V10 and successive Ice Face changes
 
 Use `v10:$PRIOR` with the v9 dependencies. The v9 player can receive

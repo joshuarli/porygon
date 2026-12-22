@@ -498,3 +498,42 @@ and 113 Illusion replacements. Both engines accepted 175 and refused
 157 alternative switches, including 88 and 81 respectively on the
 rival side. Two workers on the shared M5 Max took 53.57 s elapsed and
 138.34 CPU s with 285769728 bytes peak process RSS.
+
+## Taunt before a pivot replacement
+
+In the interrupted v10 trial the adapter aborted on the ninth game
+of b28-fit at 806093700, challenger P1, request 39. The donor
+rejected a Taunt duration of three. The eight complete games cannot
+recover the missing game's events. Eight additional pairs on the
+retired seed with instrumented channels did not reproduce the crash.
+
+The same registered teams permit a deterministic reproduction at
+request **five**. Landorus uses Taunt on Vigoroth and switches to
+Corviknight. Vigoroth uses Earthquake on all three turns.
+Corviknight's U-turn on turn three prompts a replacement before
+Taunt's end event. The original procedure and the scripted one
+share a seed and failure signature. The exact sequence in the
+interrupted game remains unknown.
+
+The scripted game matched pinned Showdown on 92 draws, 66 requests
+and 56 choices through the end of the battle. The checker emits
+the first six P2 decisions, removing the random trace. Use the
+[oracle environment](#reproducing-archived-comparisons) and
+[arena setup](arena.md).
+
+```sh
+"$o" taunt emit > "$TMPDIR/taunt.json" || exit 1
+node --import "$PRELOAD" "$ORACLE" "$TMPDIR/taunt.json" > "$TMPDIR/taunt.trace" || exit 1
+"$o" taunt check "$TMPDIR/taunt.trace" > "$TMPDIR/taunt.channel" || exit 1
+python3 tools/foul_play_audit.py --adapter v10 --menus "$PRIOR" < "$TMPDIR/taunt.channel"
+python3 tools/foul_play_audit.py --adapter v11 --menus "$PRIOR" < "$TMPDIR/taunt.channel"
+```
+
+V10 produces four menu rows then raises the duration panic. The
+[v11 menus](../probes/search/evidence/oracle/taunt.tsv) match the
+first four byte for byte and cover every shown action at the two
+remaining requests, including all five legal replacements. Each
+request used two samples. Both adapters retained the ordinary
+public end event in the transition replay. The emitted channel
+SHA-256 is `a18acdba90af3fc0d8d3e92e0a183ed7596315e9c3804f53fc752523ac051e36`.
+The Ice Face channel was unchanged after sharing the emitter.
