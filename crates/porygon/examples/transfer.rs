@@ -823,7 +823,7 @@ transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
 transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children|reserve-choices NEW_FILE
-transfer reserve-completion|reserve-platinum|reserve-endurance NEW_FILE
+transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation NEW_FILE
 transfer platinum|endurance DIRECTORY
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
 transfer guard-cal|guard-confirm|guard DIRECTORY
@@ -874,6 +874,8 @@ Reserve two population panels against earlier draws and both prior banks.
 Example: transfer reserve-completion schedule.tsv
 Platinum checks both original 250 ms v11 panels against 55% at matched CPU.
 Endurance checks two disjoint v11 panels with a 500 ms decision ceiling.
+Reserve-allocation excludes both 55% schedules from search policy training and evaluation.
+Example: transfer reserve-allocation allocation.tsv
 Example: transfer reserve-endurance windows.tsv
 Example: transfer endurance trials
 Example: transfer reserve-platinum windows.tsv
@@ -919,6 +921,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("platinum") => return qualification::platinum(Path::new(model)),
             Some("reserve-endurance") => return qualification::reserve_endurance(Path::new(model)),
             Some("endurance") => return qualification::endurance(Path::new(model)),
+            Some("reserve-allocation") => return qualification::reserve_allocation(Path::new(model)),
             Some("v11-cal") => return qualification::v11(Path::new(model),qualification::Phase::Calibration),
             Some("v11-confirm") => return qualification::v11(Path::new(model),qualification::Phase::Confirmation),
             Some("v11") => return qualification::v11(Path::new(model),qualification::Phase::Trial),

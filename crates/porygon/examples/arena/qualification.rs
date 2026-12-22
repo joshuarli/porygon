@@ -227,6 +227,20 @@ pub(super) fn reserve_endurance(output: &Path) -> Result<()> {
     write(output,&fitted_windows(&mut r,ENDURANCE)?)
 }
 
+pub(super) fn reserve_allocation(output: &Path) -> Result<()> {
+    let (mut r,_) = completion()?;
+    fitted_windows(&mut r,PLATINUM)?;
+    fitted_windows(&mut r,ENDURANCE)?;
+    let mut text = String::from("window\tfirst\tpairs\tdistinct\n");
+    for (name,first,pairs) in series::ALLOCATION {
+        if !r.reserve(first,"sets",pairs,true)?.into_iter().eq(first..first+pairs as u64) {
+            return Err("allocation draw drift".into());
+        }
+        text.push_str(&format!("{name}\t{first}\t{pairs}\t{}\n",r.seen.len()));
+    }
+    write(output,&text)
+}
+
 #[test]
 fn completion_reserves_both_rosters_for_every_opponent_and_rejects_partial_blocks() {
     let mut r = Reservation {
@@ -459,15 +473,16 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     let mut insert = |first,n| {
         for seed in first..first+n as u64 { assert!(used.insert(seed),"duplicate draw {seed}"); }
     };
-    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED).chain(series::CHOICES) {
+    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED).chain(series::CHOICES).chain(series::ALLOCATION) {
         insert(first,n);
     }
     for first in [855244800,891289600] { insert(first,4); }
     for windows in [REPEAT,GUARDED,V11] {
         for (_,first,blocks) in windows { insert(first,32*blocks); }
     }
-    for (_,first,blocks) in PLATINUM { insert(first,32*blocks); }
-    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+8+20480);
+    for (_,first,blocks) in PLATINUM.into_iter().chain(ENDURANCE) { insert(first,32*blocks); }
+    let allocation = 4+2*256+1024+2*2048;
+    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+8+20480+24576+allocation);
     assert!(used.iter().all(|seed| !used.contains(&(seed ^ super::OPPONENT_MASK))));
 }
 

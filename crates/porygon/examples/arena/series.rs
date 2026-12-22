@@ -24,3 +24,12 @@ pub const REFIT: [(&str,u64,usize);5] = duel(924057600);
 pub const MASKED: [(&str,u64,usize);5] = duel(940441600);
 
 pub const CHOICES: [(&str,u64,usize);5] = duel(999424000);
+
+pub const ALLOCATION: [(&str,u64,usize);6] = [
+    ("smoke",1045299200,4),
+    ("calibration",1048576000,256),
+    ("confirmation",1051852800,256),
+    ("selection",1055129600,1024),
+    ("a",1058406400,2048),
+    ("b",1061683200,2048),
+];

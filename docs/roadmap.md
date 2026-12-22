@@ -177,7 +177,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Replicate superiority at matched process CPU. Preserve v4 through v11.
+1. Find the second learning generation. Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
+   on paired terminal regret and [choose among them on wins](paired-search.md#training-on-entire-matches).
+   Test the selected policy in two fresh matched-CPU windows. Use
+   [symmetric decision deadlines](arena.md#symmetric-decision-deadlines)
+   on new tournaments. Preserve all frozen rules, draws and v4 through v11.
    [V11](arena.md#v11-and-taunt-on-the-last-affected-turn) fixes
    the last-turn Taunt projection on a pivot replacement. Retire
    all retries of 806093700 and the four [v11 smoke pairs](paired-search.md#matched-v11-comparison)

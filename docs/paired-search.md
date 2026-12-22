@@ -2772,3 +2772,57 @@ reused diagnostic split. Compare these allocation rules directly in
 separate training matches against the same parent. Reserve independent
 matched-CPU windows for any selected policy. No diagnostic or model
 selection game qualifies for promotion.
+
+### Training on entire matches
+
+Freeze the [paired allocation definitions](#learning-how-much-search-an-action-deserves)
+before opening any player comparisons. Train a discrete choice of
+allocation policy on full-game scores against the guarded fitted
+six-batch parent. Include Focus, Narrow, Wide, Uncertain, Budget
+and the fitted regret selector, in that tie order. Use the same
+assigned teams and both seats for every contender. Do not eliminate
+a policy on prediction or restricted-pair accuracy. Select on wins.
+The live alternatives use the original two 5 ms timers and three
+fixed-work searches. Keep all player actions, fallback, preview,
+replacement, initial samples and vote weights. Neither player
+receives its opponent's submitted choice.
+
+Use `transfer reserve-allocation windows.tsv`. Require the full
+displayed-roster reservation through both 55% tests. Each stage
+below uses consecutive Sets draws and blocks of 32 pairs, except
+the four-pair smoke block. Run up to eight workers on the shared
+M5 Max. Rotate which candidate starts each block. Preserve the
+first attempted blocks, all measured work and failure reasons.
+
+| Stage | First seed | Pairs per contender | Purpose |
+|---|---:|---:|---|
+| Smoke | 1045299200 | 4 | Replay and validate both roles |
+| Calibration | 1048576000 | 256 | Six fixed batches, process CPU only |
+| Confirmation | 1051852800 | 256 | Only if calibration required a change |
+| Selection | 1055129600 | 1024 | Full-game training |
+| Qualification A | 1058406400 | 2048 | Selected contender only |
+| Qualification B | 1061683200 | 2048 | Independent replication |
+
+Apply [symmetric deadlines](arena.md#symmetric-decision-deadlines)
+on this new schedule. After smoke require reliability and matched
+total CPU per contender and stage. If calibration spends over 105%
+of the parent, drop one fixed batch. Below 95%, add one. Require
+any changed budget to pass confirmation. Retire unused draws. Do
+not inspect outcomes to choose budgets. A contender failing
+confirmation, reliability, replay or matched spending cannot win
+selection. Choose the highest minimum of terminal and adjudicated
+scores on selection, strictly above 50%. Hold out both qualification
+windows from that choice. A second improvement requires both scores'
+paired lower bounds above 50% in both windows and the cost and
+reliability gates. Use the 99-bet statistic at threshold 3200,
+spending 0.000625 across the two qualification windows. Report
+scores separately. Do not fall through to the next candidate on
+a failed trial. Require independent external transfer before general
+promotion.
+
+The reservation reproduced the earlier schedule digest and reached
+5097471 distinct displayed teams before allocation. Its cumulative
+totals after smoke, calibration, confirmation, selection, A and B
+were 5097479, 5097991, 5098503, 5100551, 5104647 and 5108743.
+All 5636 draws kept the original consecutive seeds. The full audit
+took 482.96 s elapsed, 339.26 CPU s and 717144064 bytes of peak RSS.
