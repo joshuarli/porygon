@@ -1,0 +1,4 @@
+first=1064960000 pairs=4 terminal=2 adjudicated=2
+challenger=Costs { decisions: 216, cpu_ns: 5011854000, peak_ns: 37240000, late: 0, affected: 0 } reliable=true
+rival=Costs { decisions: 206, cpu_ns: 5136358000, peak_ns: 58655000, late: 0, affected: 0 } reliable=true
+matched=true

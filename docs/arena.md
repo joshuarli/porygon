@@ -1347,3 +1347,52 @@ is tested at the declared endpoint error level. Requiring both
 cannot increase the chance of passing when either null holds.
 Report both intervals and eligibility separately. Do not interpret
 the two marginal bounds as a simultaneous interval for both effects.
+
+### Auditing adjudicated v11 games
+
+The staged search probe accepts `adjudicate` as the ceiling with a
+guarded projection and the v11 adapter. Ordinary numeric ceilings
+retain their earlier behavior. Use the same pinned environment and
+prior as the [v11 comparison](paired-search.md#matched-v11-comparison).
+Reserve four diagnostic pairs at 1064960000 after the allocation
+panels to exercise the new collection path. Keep them out of training
+and all strength tests.
+
+```sh
+PORYGON_SEARCH=guarded-fitted-replies:5 "$engine" projection "v11:$PRIOR" 5 adjudicate 1064960000 4 timed
+porygon verify timed
+transfer deadlines timed
+```
+
+The recorded rival carries `adjudicate-250000000ns` and a digest
+including the deadline rules. Measure the native decision loop with
+the process CPU clock around all submitted attempts. Use the adapter's
+reported process CPU for the same request on its side. Publish the
+ordered seed, challenger seat, request number, acting seat and elapsed
+CPU ns in decisions.tsv before publishing pairs.tsv. An incomplete
+block without both files is ineligible. The latter still records
+terminal results. The auditor reconstructs the registered teams,
+replays both seats of every draw, checks the clocks against the
+submission tape, charges late work and derives both scores. It
+rejects receipts bearing the earlier safety ceilings. It reports
+the measured cost ratio check even for a short block. A successful
+audit does not qualify that block for promotion.
+
+The [eight diagnostic games](../probes/search/evidence/deadlines)
+replayed after extraction with both the native verifier and pinned
+Showdown. The auditor matched the reported CPU totals for 422 decisions.
+
+| Player | Decisions | Process CPU s | Peak ms | Late |
+|---|---:|---:|---:|---:|
+| Guarded fitted five | 216 | 5.011854 | 37.240 | 0 |
+| Foul Play v11 | 206 | 5.136358 | 58.655 | 0 |
+
+The challenger took two points by both rules. Collection took 11.91 s
+elapsed, 11.24 CPU s and 80265216 bytes peak process RSS. Archive
+verification rejected copies with a missing, repeated or mismatched
+decision row and rejected real blocks collected at both earlier
+ceilings. On separate test copies, setting P1, P2 or both sides to
+250000001 ns on the first request of game one kept the terminal two
+points. Adjudicated points became 2, 3 and 2.5 respectively. The
+P2-only case also failed aggregate CPU matching. No altered game
+enters the evidence.

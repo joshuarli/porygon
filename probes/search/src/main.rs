@@ -759,7 +759,8 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             }
             #[cfg(porygon_leaf)]
             Ok(mode) if mode.starts_with("guarded-") => {
-                return arena::run(Some(Box::new(distill::replies::live::guarded(mode)?)), None);
+                return arena::run(Some(Box::new(distill::replies::live::guarded(mode)?)),
+                    Some(|| read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)));
             }
             #[cfg(porygon_leaf)]
             Ok(mode) if matches!(mode.split(':').next(),Some("raw-replies" | "fitted-replies")) => {

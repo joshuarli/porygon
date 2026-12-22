@@ -1,6 +1,10 @@
 //! Fixed validation protocol in docs/transfer.md.
 #[path = "arena/cost.rs"]
 mod cost;
+#[path = "arena/deadline.rs"]
+mod deadline;
+#[path = "arena/timed.rs"]
+mod timed;
 use cost::Cost;
 use std::{collections::HashSet, path::Path};
 use pikapro::{Format, SideId, Team, data::Stat};
@@ -40,6 +44,18 @@ fn read_archived(dir: &Path, first: u64, size: usize, policy: &str, expected: &s
         && rows.next() != Some("seed\tseat\twinner\tnative_ns\trival_us") {
         return Err("wrong clock columns".into());
     }
+    let scores=visit_archived(dir,first,size,policy,expected,|tape,side| {
+        if let (Some(total),Some(rows))=(&mut cost,&mut costs) {
+            total.record(rows.next().ok_or("missing clock row")?,tape.match_seed,side,tape.outcome)?;
+        }
+        Ok(())
+    })?;
+    if costs.is_some_and(|mut rows|rows.next().is_some()) { return Err("extra clock row".into()); }
+    Ok(scores)
+}
+
+fn visit_archived(dir: &Path, first: u64, size: usize, policy: &str, expected: &str,
+                  mut observe: impl FnMut(&Shard, SideId) -> Result<(),String>) -> Result<Vec<f64>,String> {
     let text = std::fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| format!("{dir:?}: {e}"))?;
     let mut lines = text.lines();
     let fields: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
@@ -55,7 +71,7 @@ fn read_archived(dir: &Path, first: u64, size: usize, policy: &str, expected: &s
     }
     let roles = porygon::shard::recorded_seats(&format!("{policy}/{opponent}"),id)?;
     let mut scores = Vec::new();
-    for seed in first..first + size as u64 {
+    for seed in first..first.checked_add(size as u64).ok_or("seed range overflow")? {
         let mut line = lines.next().ok_or("missing pair")?.split('\t');
         if line.next() != Some(&seed.to_string()) { return Err("wrong seed".into()); }
         let mut points = 0.;
@@ -67,9 +83,7 @@ fn read_archived(dir: &Path, first: u64, size: usize, policy: &str, expected: &s
                 || tape.manifest_hash != roles[i].hash() || line.next() != Some(winner) {
                 return Err(format!("result mismatch {seed} {seat:?}"));
             }
-            if let (Some(total), Some(rows)) = (&mut cost, &mut costs) {
-                total.record(rows.next().ok_or("missing clock row")?, seed, SideId::BOTH[i], tape.outcome)?;
-            }
+            observe(&tape,SideId::BOTH[i])?;
             points += match tape.outcome {
                 Outcome::Draw => 0.25,
                 Outcome::P1 | Outcome::P2 => if tape.outcome == seat { 0.5 } else { 0. },
@@ -80,7 +94,6 @@ fn read_archived(dir: &Path, first: u64, size: usize, policy: &str, expected: &s
         scores.push(points);
     }
     if lines.next().is_some() { return Err("extra pair".into()); }
-    if costs.is_some_and(|mut rows| rows.next().is_some()) { return Err("extra clock row".into()); }
     Ok(scores)
 }
 
@@ -825,6 +838,7 @@ transfer qualification NEW_FILE
 transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children|reserve-choices NEW_FILE
 transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation NEW_FILE
 transfer platinum|endurance DIRECTORY
+transfer deadlines DIRECTORY
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
 transfer guard-cal|guard-confirm|guard DIRECTORY
 transfer v11-cal|v11-confirm|v11 DIRECTORY
@@ -877,6 +891,8 @@ Endurance checks two disjoint v11 panels with a 500 ms decision ceiling.
 Reserve-allocation excludes both 55% schedules from search policy training and evaluation.
 Example: transfer reserve-allocation allocation.tsv
 Example: transfer reserve-endurance windows.tsv
+Deadlines audits a complete adjudicated v11 block without qualifying a player.
+Example: transfer deadlines trial
 Example: transfer endurance trials
 Example: transfer reserve-platinum windows.tsv
 Example: transfer platinum trials
@@ -896,6 +912,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
     }
     if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice() {
         let trial = match mode.to_str() {
+            Some("deadlines") => return timed::audit(Path::new(model)),
             Some("controls") => return projection_controls(Path::new(model)),
             Some("posterior") => return posterior_screen(Path::new(model)),
             Some("guided") => return guided_screen(Path::new(model)),

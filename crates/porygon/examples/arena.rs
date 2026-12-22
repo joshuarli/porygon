@@ -1,6 +1,8 @@
 //! Offline paired arena. Foul Play receives only its own Showdown channel.
 #[path = "arena/arbiter.rs"]
 pub(crate) mod arbiter;
+#[path = "arena/deadline.rs"]
+pub(crate) mod deadline;
 #[path = "arena/belief.rs"]
 pub(crate) mod belief;
 #[path = "arena/lead.rs"]
@@ -141,8 +143,30 @@ struct Challenger<'a> {
     strategy: Option<(Prior, Method<'a>)>,
 }
 
+struct Deadlines {
+    output: std::io::BufWriter<std::fs::File>,
+    costs: [deadline::Costs;2],
+}
+
+impl Deadlines {
+    fn start(dir: &Path) -> Result<Self> {
+        let mut output=std::io::BufWriter::new(std::fs::File::create_new(dir.join("decisions.tmp"))?);
+        writeln!(output,"{}",deadline::HEADER)?;
+        Ok(Self { output,costs:[deadline::Costs::default();2] })
+    }
+
+    fn finish(mut self, dir: &Path) -> Result<()> {
+        self.output.flush()?;
+        let [a,b]=self.costs;
+        eprintln!("challenger={a:?} rival={b:?} matched={} reliable={}",a.matched(&b),a.reliable() && b.reliable());
+        std::fs::rename(dir.join("decisions.tmp"),dir.join("decisions.tsv"))?;
+        Ok(())
+    }
+}
+
 fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &mut Rival,
-        manifest: &Manifest, dir: &Path) -> Result<Outcome> {
+        manifest: &Manifest, dir: &Path, mut ledger: Option<&mut Deadlines>) -> Result<Outcome> {
+    let mut timing=deadline::Game::default();
     let cap = agent.cap;
     let mut strategy = agent.strategy.as_ref().map(|(prior, method)|
         Strategy::new(teams[me.index()].clone(), prior, *method));
@@ -163,6 +187,13 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
             if replay.winner != result.winner || replay.turns != result.turns || replay.reason != result.reason
                 || replay.decisions != tape {
                 return Err("replay drift".into());
+            }
+            if let Some(book)=ledger {
+                let official=timing.adjudicate(replay.outcome)?;
+                for (i,side) in [me,me.foe()].into_iter().enumerate() {
+                    book.costs[i].add(timing.costs[side.index()]);
+                }
+                eprintln!("deadlines {seed} {me:?} {official:?} first={:?}",timing.first);
             }
             Shard::new(manifest, seed, false, replay.outcome, replay.turns, tape).write_atomic(dir)?;
             if let Some(s) = strategy {
@@ -208,6 +239,7 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
             let data = battle.request_data(side);
             let own = OwnOverlay::from_request(&data);
             let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
+            let mut charged=None;
             let choice = if side == me && strategy.is_some() {
                 planned.ok_or("strategy returned no choice")?
             } else if let Rival::FoulPlay(peer) = peer && side != me {
@@ -218,12 +250,17 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
                     return Err(format!("request {request} {side:?}: Foul Play decision exceeded CPU ceiling ({nanos}ns)").into());
                 }
                 cpu = cpu.checked_add(nanos).ok_or("CPU overflow")?;
+                charged=Some(nanos);
                 parse_choice_for(&battle, side, &raw, &[]).map_err(|e| format!("rejected {raw}: {e:?}"))?
             } else {
                 let (policy, random) = match &*peer {
                     Rival::Native(rival) if side != me => (rival.as_ref(), &mut rival_rng),
                     _ => (agent.baseline.as_ref(), &mut rng),
                 };
+                let meter=if ledger.is_some() {
+                    let read=agent.clock.ok_or("missing contest meter")?;
+                    Some((read,read().ok_or("missing process CPU clock")?))
+                } else { None };
                 let start = Instant::now();
                 let mut updated = own;
                 let c = loop {
@@ -236,6 +273,9 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
                     eprintln!("retry {seed} {side:?} request {request} {choice:?}");
                 };
                 let cost = start.elapsed();
+                if let Some((read,began))=meter {
+                    charged=Some(charged_since(read,began)?.as_nanos().try_into()?);
+                }
                 if cap != 0 && cost.as_nanos() > cap as u128 {
                     return Err(format!("request {request} {side:?}: native exceeded cap ({}ns wall)", cost.as_nanos()).into());
                 }
@@ -245,6 +285,11 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
             if !shown.is_legal(&choice) { return Err("choice outside visible request".into()); }
             battle.submit(side, choice).map_err(|e|
                 format!("request {request} {side:?} {choice:?} submission failed {e:?}"))?;
+            if let Some(book)=&mut ledger {
+                let ns=charged.ok_or("missing decision time")?;
+                timing.record(request,side,ns)?;
+                writeln!(book.output,"{seed}\t{me:?}\t{request}\t{side:?}\t{ns}")?;
+            }
             tape.push(Decision { request, side, choice: format_choice(&choice, 1) });
         }
     }
@@ -261,6 +306,8 @@ OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR,
 V8 through V11 require the release hit_rolls example from probes/search. Example: arena heuristic v10:prior 5 250 484966400 2 trial
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
+Guarded search with v11 accepts adjudicate in place of CAP_MS for symmetric process CPU deadlines.
+Example: PORYGON_SEARCH=guarded-fitted-replies:5 porygon-search projection v11:prior 5 adjudicate 42 2 trial
 Use a fresh OUT. Only a complete run publishes pairs.tsv.
 Interrupts stop the run. Keep incomplete tapes separate and repeat in a fresh directory.";
 
@@ -299,7 +346,14 @@ pub fn run(extra: Option<Box<dyn Agent>>, clock: Option<CpuClock>) -> Result<()>
     let [policy, prior, budget, ceiling, first, count, out] = args.as_slice() else {
         return Err(USAGE.into());
     };
-    let cap = ceiling.parse::<u64>()?.checked_mul(1_000_000).ok_or("CPU cap overflow")?;
+    let adjudicate=ceiling=="adjudicate";
+    let clock=if extra.is_some() && !adjudicate { None } else { clock };
+    let cap=if adjudicate {
+        if policy!="projection" || clock.is_none() || !prior.starts_with("v11:") {
+            return Err("adjudication requires a metered projection and v11".into());
+        }
+        0
+    } else { ceiling.parse::<u64>()?.checked_mul(1_000_000).ok_or("CPU cap overflow")? };
     let learned = policy.strip_prefix("value:").map(|path| -> Result<_> {
         let (net, id) = value::Net::decode(&std::fs::read(path)?)?;
         Ok((net, format!("guided-value-{id}")))
@@ -358,7 +412,7 @@ pub fn run(extra: Option<Box<dyn Agent>>, clock: Option<CpuClock>) -> Result<()>
         if m == Method::Strata { pool.group(); }
         (pool, m)
     })).transpose()?;
-    if clock.is_some() && strategy.is_none() { return Err("expected a metered strategy".into()); }
+    if clock.is_some() && strategy.is_none() && !adjudicate { return Err("expected a metered strategy".into()); }
     let agent = Challenger { clock, baseline, strategy, cap };
     let (mut peer, opponent) = match prior.as_str() {
         "simple" => (Rival::Native(Box::new(Simple)), Simple.name().to_owned()),
@@ -383,13 +437,15 @@ pub fn run(extra: Option<Box<dyn Agent>>, clock: Option<CpuClock>) -> Result<()>
     };
     let mut code = porygon::contract::Fnv1a::new();
     code.write(include_bytes!("arena.rs"));
-    if clock.is_some() { code.write(b"strategy-process-cpu-1"); }
+    if adjudicate { code.write(include_bytes!("arena/deadline.rs")); }
+    else if clock.is_some() { code.write(b"strategy-process-cpu-1"); }
     code.write(include_bytes!("arena/belief.rs"));
     code.write(include_bytes!("arena/strata.rs"));
     code.write(include_bytes!("arena/simple.rs"));
     code.write(include_bytes!("arena/tree.rs"));
     code.write(include_bytes!("arena/value.rs"));
-    let rival_id = format!("{opponent}-{cap}ns-{}", hex(&code.digest()));
+    let limit=if adjudicate { deadline::TAG.to_owned() } else { format!("{cap}ns") };
+    let rival_id = format!("{opponent}-{limit}-{}", hex(&code.digest()));
     let a = match &learned {
         Some((_, name)) => name.as_str(),
         None if method.is_some() => search_model.as_ref().map(|(_, id)| id.as_str())
@@ -403,6 +459,7 @@ pub fn run(extra: Option<Box<dyn Agent>>, clock: Option<CpuClock>) -> Result<()>
         return Ok(());
     }
     std::fs::create_dir(dir)?;
+    let mut ledger=adjudicate.then(||Deadlines::start(dir)).transpose()?;
     let mut receipt = format!("experimental-pairs-1\t{id}\t{a}\t{rival_id}\nseed\tA_as_p1\tA_as_p2\n");
     for seed in first..end {
         let teams = [source.generate(stream_seed(seed, Stream::Teams))?,
@@ -410,13 +467,14 @@ pub fn run(extra: Option<Box<dyn Agent>>, clock: Option<CpuClock>) -> Result<()>
         receipt.push_str(&seed.to_string());
         for me in SideId::BOTH {
             let seats = Manifest::gen9ou("pikapro-teams:sets", format!("{a}/{rival_id}/{me:?}"));
-            let score = game(teams.clone(), seed, me, &agent, &mut peer, &seats, dir)
+            let score = game(teams.clone(), seed, me, &agent, &mut peer, &seats, dir, ledger.as_mut())
                 .map_err(|error| format!("seed {seed}, challenger {me:?}: {error}"))?;
             receipt.push('\t');
             receipt.push_str(score.as_str());
         }
         receipt.push('\n');
     }
+    if let Some(book)=ledger { book.finish(dir)?; }
     std::fs::write(dir.join("pairs.tmp"), receipt)?;
     std::fs::rename(dir.join("pairs.tmp"), dir.join("pairs.tsv"))?;
     Ok(())
