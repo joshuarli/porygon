@@ -72,6 +72,12 @@ Visits21k and v8 matched process CPU in both windows. Keep this control
 for v8. Retire four pairs each at 386662400 and 389939200, 32 pairs
 at 393216000 and 128 pairs each at 396492800 and 399769600.
 
+The [v9 development baseline](arena.md#matched-v9-development-baseline)
+at 6551dac scored 234/512 (45.70%, adjusted paired interval
+35.75–55.66%). Paced Visits matched process CPU in both fresh windows
+and retained all ten reverse contradictions. Keep this spending
+control for v9. Retire 128 pairs at each of 416153600 and 419430400.
+
 The [common-seed controls](projection.md#search-prior-size-and-fallback)
 lost 15 wins against v7 and 26 against Simple when search was removed
 over 64 games each. Compute also fell sharply. The smaller prior
@@ -153,8 +159,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    switches on 120 of 69936 recorded requests. Visits21k missed
    [CPU matching](arena.md#v9-fixed-work-calibration) on both repeats
    after a helper rebuild. Retire four pairs at 409600000 and all
-   calibration attempts on 32 pairs at 412876800. Test a combination
-   of timed samples and fixed work before a fresh spending control.
+   calibration attempts on 32 pairs at 412876800. The mixed budget
+   matched spending. Preserve that control and test strategic changes
+   against fresh draws under the same CPU gate.
    [V7](arena.md) resolved three critical Body Press contradictions
    on replay. The [public hit audit](arena.md#public-hit-audit) resolved
    both Avalanche contradictions at 298188926 offline.

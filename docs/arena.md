@@ -116,6 +116,36 @@ porygon verify "$out"
 target/release/examples/v4 v9-paced pack "$raw" "$new"
 ```
 
+### Matched v9 development baseline
+
+The [first frozen run](../probes/search/evidence/v9-paced) at
+6551dac scored **234/512 (45.70%)**. Both windows met the spending
+tolerance. The paired interval adjusted for up to four development
+attempts is 35.75–55.66%. The interval includes parity. The adapter,
+budget schedule and teams changed since v8.
+
+| First seed | Native / v9 CPU seconds | Ratio | Points / 256 | Neither, one, both wins |
+| --- | --- | ---: | ---: | --- |
+| 416153600 | 192.670 / 192.108 | 1.003 | 121 | 24, 87, 17 |
+| 419430400 | 177.490 / 182.421 | 0.973 | 113 | 36, 71, 21 |
+
+All 512 games replayed during collection and from the archive.
+The 13070 searches included one partial decision. The challenger
+used 292471000 iterations and fell back on 472 requests. Peak
+block RSS was 85835776 bytes. The rival logged no protocol warnings.
+It had ten empty intersections across nine games, including four
+Dark Pulse checks, all retained and reproduced on the recorded
+channels. The native projection reported unmodeled Light Clay,
+Leppa Berry and Scope Lens. Read the per-game CPU and iteration
+ledgers as measurements from the run. Replaying decisions verifies
+outcomes and does not remeasure time or execute the searches.
+
+```sh
+target/release/examples/v4 v9-paced verify probes/search/evidence/v9-paced
+target/release/examples/channel blocks probes/search/evidence/v9-paced > "$out/channel"
+python3 tools/foul_play_audit.py --adapter v9 "$PRIOR" < "$out/channel" > "$out/v9.jsonl"
+```
+
 ## V8 live inference
 
 V8 retains v7 and uses a preceding public hit to seed the damage
