@@ -208,8 +208,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    553779200 through 563609600. Keep Paced Visits as the teacher.
    The [reply fits](paired-search.md#reply-prediction-results)
    reduced Brier loss against v10. The extra gain from concealing
-   our sets failed the external bound. Test the calibrated reply
-   distribution in search against unrestricted and raw controls.
+   our sets failed the external bound. The [live reply screen](paired-search.md#reply-screen-results)
+   gained 9.84 points against v10 but missed one spending gate and
+   both Simple contrasts. Retire smoke at 609484800, calibrations at
+   612761600 and 616038400 and all four windows at 642252800 through
+   652083200. Replicate against v10 under matched CPU and test
+   against independent search opponents before advancing the teacher.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training
    and test draws at 442368000, 445644800 and 448921600. The

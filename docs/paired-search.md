@@ -1445,3 +1445,33 @@ lower bounds for fit over both controls against each opponent. Use
 threshold 80 for these four development comparisons. Check the
 extracted archive with `transfer replies DIRECTORY`. This is a
 screen. Promotion requires independent replication.
+
+### Reply screen results
+
+**The fit gained 9.84 percentage points against v10. The screen
+failed.** On the first window it spent 5.48% more CPU than base,
+above the 5% limit. Both gains against Simple were negative. All
+six external spending checks passed. Keep the result as a hypothesis
+about opponents that use search. The fit learned only from Visits
+actions in the existing self-play archive.
+
+| Opponent | Base points | Raw points | Fit points | Fit vs base, pp / lower | Fit vs raw, pp / lower |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v10 | 1928 | 1821 | 2331 | +9.839 / +6.544 | +12.451 / +9.092 |
+| Simple | 3514 | 3494 | 3479 | −0.854 / −3.063 | −0.366 / −2.602 |
+
+Each cell contains 4096 games. The paired [results](../probes/search/evidence/replies/results.txt)
+use 2048 team draws per opponent. All 24576 [archived games](../probes/search/evidence/replies/paired.tar.gz)
+replayed. The [work ledger](../probes/search/evidence/replies/paired.tsv)
+records two passes per sampled world when the budget allowed.
+Against v10 the fit retained 1148653 of 4363668 reply options.
+Raw retained 3232309 of 4179843 on its own paths. The fixed
+3f5e33b release ran on the shared M5 Max for 3855.66 s, consuming
+22544.51 CPU s with peak process RSS 92930048 bytes.
+
+| Window | Base CPU s | Raw CPU s | Fit CPU s | Fit vs base |
+| --- | ---: | ---: | ---: | ---: |
+| a | 1321.397 | 1361.915 | 1393.824 | +5.48% |
+| b | 1324.239 | 1359.104 | 1360.343 | +2.73% |
+| c | 940.350 | 962.940 | 979.548 | +4.17% |
+| d | 958.702 | 968.911 | 1006.142 | +4.95% |

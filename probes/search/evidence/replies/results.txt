@@ -1,0 +1,18 @@
+distinct rosters including prior, calibration and distillation=41832
+v10 642252800 base native_ns=1321396900000 rival_cpu_us=1362738653 matched=true
+v10 642252800 raw native_ns=1361914747000 rival_cpu_us=1373274789 matched=true
+v10 642252800 fit native_ns=1393824341000 rival_cpu_us=1423273457 matched=false
+v10 645529600 base native_ns=1324238850000 rival_cpu_us=1366800465 matched=true
+v10 645529600 raw native_ns=1359103797000 rival_cpu_us=1373642851 matched=true
+v10 645529600 fit native_ns=1360343376000 rival_cpu_us=1417501416 matched=true
+v10/base n=2048 points=2331 vs 1928 delta=0.09839 lower=0.06544 Hoeffding=[0.03837,0.15841] [38, 0, 319, 0, 1015, 0, 554, 0, 122]
+v10/raw n=2048 points=2331 vs 1821 delta=0.12451 lower=0.09092 Hoeffding=[0.06449,0.18453] [41, 0, 294, 0, 960, 0, 620, 0, 133]
+simple 648806400 base native_ns=940350354000 rival_wall_us=62796 matched=true
+simple 648806400 raw native_ns=962940111000 rival_wall_us=78312 matched=true
+simple 648806400 fit native_ns=979547769000 rival_wall_us=72583 matched=true
+simple 652083200 base native_ns=958702109000 rival_wall_us=64517 matched=true
+simple 652083200 raw native_ns=968910829000 rival_wall_us=64196 matched=true
+simple 652083200 fit native_ns=1006141979000 rival_wall_us=69827 matched=true
+simple/base n=2048 points=3479 vs 3514 delta=-0.00854 lower=-0.03063 Hoeffding=[-0.06857,0.05148] [13, 0, 304, 0, 1444, 0, 279, 0, 8]
+simple/raw n=2048 points=3479 vs 3494 delta=-0.00366 lower=-0.02602 Hoeffding=[-0.06368,0.05636] [12, 0, 306, 0, 1422, 0, 301, 0, 7]
+Error: "replies screen failed: matched=false improved=false"
