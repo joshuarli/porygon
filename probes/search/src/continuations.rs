@@ -74,7 +74,23 @@ impl Comparison {
     }
 }
 
+const REPEATS: &str = "root\tseed\tside\tturn\tparticles\tleader\trunner_up\tstudent32\tvisits\tvisits_repeat";
+
+enum SearchTraining {
+    Relabel(String),
+    Value,
+    Policy,
+}
+
+fn search_target(a: &str, b: &str, mass: f64, value: bool) -> Result<Vec<f64>> {
+    if !(0.0..=1.0).contains(&mass) { return Err("invalid visit probability".into()); }
+    let mean = (target(a, 8)?[0] + target(b, 8)?[0]) / 2.;
+    let p = if value { mean } else { mass };
+    Ok(vec![p, 1.-p])
+}
+
 struct Study {
+    training: Option<SearchTraining>,
     comparison: Option<(Comparison, String)>,
     visits: Projection,
     prior: Prior,
@@ -124,7 +140,39 @@ impl Study {
                         let mut draw = BattleRng::new(Seed::fast(u64::from(rng.next_u32()) << 32 | u64::from(rng.next_u32())));
                         let chance = BattleRng::new(Seed::fast(u64::from(rng.next_u32()) << 32 | u64::from(rng.next_u32())));
                         let at = |i: usize| shown.slot(0).get(i).copied().map(Choice::single).ok_or("bad action index");
-                        if self.repeats == 0 {
+                        if let Some(training) = &mut self.training {
+                            if let Some(row) = self.rows.remove(&key) {
+                                let fields: Vec<_> = row.split('\t').collect();
+                                let [s,side,turn,n,i,j,student,a,b,extra @ ..] = fields.as_slice() else {
+                                    return Err("short stability row".into());
+                                };
+                                let first = at(i.parse()?)?;
+                                let second = at(j.parse()?)?;
+                                let mask = pair::candidates(&shown, first, second).ok_or("invalid pair")?;
+                                if s.parse::<u64>()? != seed || *side != format!("{me:?}") || turn.parse::<u16>()? != view.turn()
+                                    || n.parse::<usize>()? != particles.len()
+                                    || trials(particles, me, &mask, chance, &self.agent, &self.agent).as_deref() != Some(*student)
+                                { return Err(format!("stability drift {key}").into()); }
+                                let example = Example::new(&view, &mask, first).ok_or("unencodable pair")?;
+                                match training {
+                                    SearchTraining::Relabel(out) => {
+                                        if !extra.is_empty() { return Err("unexpected probability".into()); }
+                                        let scores = self.visits.rank(&view, &shown, &mut draw).ok_or("unsupported root")?;
+                                        let mass = |choice| scores.iter().filter(|x| map(x.0, &shown) == Some(choice))
+                                            .map(|x| x.1).sum::<f64>();
+                                        let left = mass(first);
+                                        let p = left / (left + mass(second));
+                                        search_target(a, b, p, false)?;
+                                        writeln!(out, "{key}\t{row}\t{p}")?;
+                                    }
+                                    SearchTraining::Value | SearchTraining::Policy => {
+                                        let [p] = extra else { return Err("expected visit probability".into()); };
+                                        let y = search_target(a, b, p.parse()?, matches!(training, SearchTraining::Value))?;
+                                        self.examples.push(example.with_distribution(y)?);
+                                    }
+                                }
+                            }
+                        } else if self.repeats == 0 {
                             if let Some(scores) = self.visits.rank(&view, &shown, &mut draw)
                                 && let Some(mask) = shortlist(&scores, &shown)
                             {
@@ -171,12 +219,25 @@ impl Study {
 }
 
 pub fn run(args: Vec<String>) -> Result<()> {
+    let mut training = None;
     let comparison = match args.first().map(String::as_str) {
         Some("stability") => Some(Comparison::Stability),
         Some("transfer") => Some(Comparison::Transfer),
         _ => None,
     };
     let (repeats, text, dirs) = match args.as_slice() {
+        [cmd, path, dirs @ ..] if cmd == "relabel" => {
+            training = Some(SearchTraining::Relabel(format!("{REPEATS}\tprobability\n")));
+            (0, fs::read_to_string(path)?, dirs)
+        }
+        [cmd, mode, path, dirs @ ..] if cmd == "fit-search" => {
+            training = Some(match mode.as_str() {
+                "value" => SearchTraining::Value,
+                "policy" => SearchTraining::Policy,
+                _ => return Err("expected value or policy".into()),
+            });
+            (0, fs::read_to_string(path)?, dirs)
+        }
         [cmd, dirs @ ..] if cmd == "collect" || comparison.is_some() => (0, String::new(), dirs),
         [cmd, mode, path, dirs @ ..] if cmd == "fit-pairs" => (
             match mode.as_str() { "one" => 1, "eight" => 8, _ => return Err("expected one or eight".into()) },
@@ -185,8 +246,17 @@ pub fn run(args: Vec<String>) -> Result<()> {
     };
     if dirs.is_empty() { return Err("missing training directories".into()); }
     let mut rows = HashMap::new();
-    for line in text.lines() {
-        let (key, data) = line.split_once(' ').ok_or("missing paired data")?;
+    let mut input = text.lines();
+    if let Some(mode) = &training {
+        let header = input.next().ok_or("missing stability header")?;
+        let valid = match mode {
+            SearchTraining::Relabel(_) => header == REPEATS,
+            _ => header == format!("{REPEATS}\tprobability"),
+        };
+        if !valid || input.clone().next().is_none() { return Err("invalid stability ledger".into()); }
+    }
+    for line in input {
+        let (key, data) = line.split_once(if training.is_some() { '\t' } else { ' ' }).ok_or("missing paired data")?;
         if rows.insert(key.to_owned(), data.to_owned()).is_some() { return Err("duplicate row".into()); }
     }
     let source = Teams::gen9ou_sets()?;
@@ -196,7 +266,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
             let columns = mode.columns().join("\t");
             (mode, format!("root\tseed\tside\tturn\tparticles\tleader\trunner_up\tstudent32\t{columns}\n"))
         }),
-        repeats, rows, examples: Vec::new(), opportunities: 0, supported: 0, close: 0 };
+        training, repeats, rows, examples: Vec::new(), opportunities: 0, supported: 0, close: 0 };
     let mut digest = Fnv1a::new();
     digest.write(include_bytes!("continuations.rs"));
     digest.write(include_bytes!("../../../crates/porygon/examples/arena/belief.rs"));
@@ -205,6 +275,11 @@ pub fn run(args: Vec<String>) -> Result<()> {
     digest.write(study.visits.name().as_bytes());
     digest.write(study.agent.name().as_bytes());
     digest.write(&[repeats as u8]);
+    match study.training {
+        Some(SearchTraining::Value) => digest.write(b"value"),
+        Some(SearchTraining::Policy) => digest.write(b"policy"),
+        _ => (),
+    }
     digest.write(text.as_bytes());
     let mut seen = std::collections::HashSet::new();
     for dir in dirs {
@@ -214,7 +289,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
         let header: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
         let ["experimental-pairs-1", hash, policy, foe] = header.as_slice() else { return Err("bad header".into()); };
         let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-        let opponent = if comparison.is_some() { "fp-v7-" } else { "fp-v4-" };
+        let opponent = if comparison.is_some() || study.training.is_some() { "fp-v7-" } else { "fp-v4-" };
         if !policy.starts_with("projection-Visits-") || !foe.starts_with(opponent)
             || *hash != hex(&manifest(format!("{policy}/{foe}")).hash())
             || lines.next() != Some("seed\tA_as_p1\tA_as_p2") || lines.clone().next().is_none()
@@ -239,8 +314,24 @@ pub fn run(args: Vec<String>) -> Result<()> {
         study.supported, study.close, study.examples.len());
     if !study.rows.is_empty() { return Err("unmatched rows".into()); }
     if let Some((_, ledger)) = study.comparison { print!("{ledger}"); }
-    if repeats > 0 { print!("{}", Student::fit(&mut study.examples, true, digest.digest())?); }
+    match study.training {
+        Some(SearchTraining::Relabel(out)) => print!("{out}"),
+        None if repeats == 0 => (),
+        _ => print!("{}", Student::fit(&mut study.examples, true, digest.digest())?),
+    }
     Ok(())
+}
+
+#[test]
+fn search_labels_distinguish_pooled_visits_from_repeated_advantages() {
+    let win = "2020202020202020";
+    let loss = "0202020202020202";
+    let tie = "2222222222222222";
+    assert_eq!(search_target(win, loss, 0.6, true).unwrap(), [0.5, 0.5]);
+    assert_eq!(search_target(win, tie, 0.6, true).unwrap(), [0.75, 0.25]);
+    assert_eq!(search_target(win, loss, 0.6, false).unwrap(), [0.6, 0.4]);
+    assert!(search_target(win, loss, f64::NAN, true).is_err());
+    assert!(search_target(win, "20", 0.6, false).is_err());
 }
 
 #[test]

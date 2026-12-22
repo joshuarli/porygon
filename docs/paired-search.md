@@ -328,3 +328,80 @@ a tie in at least one Visits run. Shared luck and particle choices
 can inflate agreement. This supports testing Visits labels directly.
 It does not establish policy improvement or generalization to fresh
 belief draws. Keep the whole block out of qualification.
+
+## First Visits-trained judges
+
+The [development bundle](../probes/search/evidence/paired/generation1)
+uses all 138 pairs in the repeat ledger. Reconstruct each observation
+and rerun Visits once on the full action menu. Normalize pooled mass
+over the original two actions. Reject missing combined mass. The
+new search favored the original runner-up on 19 pairs. Freeze this
+probability alongside the original columns because search uses donor
+randomness. Verify the original columns with `cut -f1-10` and `cmp`.
+
+Fit two 16-unit judges for 12 epochs using identical examples, ordering,
+initialization and shuffles. Policy uses the frozen probability.
+Value averages the two eight-trial soft preference targets from Visits.
+The repeats share trial draws. Student32 only supplies the fixed root
+reply and a deterministic replay check. Neither arm trains on Student32
+scores. The fit checks match identity, seat, turn, particle count,
+legal pair, Student32 trial replay and terminal score encoding. It
+trusts the frozen Visits outcomes and mass after these checks.
+
+```sh
+g="$e/generation1"
+block="$r/matches/v7-1-visits"
+"$s" relabel "$e/stability.tsv" "$block" > "$r/new-targets.tsv"
+cut -f1-10 "$g/targets.tsv" | cmp - "$e/stability.tsv"
+for arm in value policy; do
+    "$s" fit-search "$arm" "$g/targets.tsv" "$block" > "$r/$arm"
+    cmp "$r/$arm" "$g/$arm.txt"
+done
+```
+
+For the v7 screen use eight blocks numbered i = 0 through 7 and
+four workers. Within a block rotate visits, value, policy left by i
+places. For each arm choose a fresh output directory and run both
+seats for four seeds. The three arms share team seeds. Retire all
+32 pairs for development. The v7 peer uses its original damage API.
+
+```sh
+mode=visits
+if test "$arm" != visits; then mode="paired:$g/$arm.txt"; fi
+PORYGON_SEARCH="$mode" "$s" projection "v7:$PRIOR" 5 250 "$((334233600+4*i))" 4 "$out" 2>"$out.log"
+target/release/porygon verify "$out"
+```
+
+Recompute arm totals, mean differences against Visits and standard
+errors over paired two-seat seed scores.
+
+```sh
+jaq --from tsv -s '
+def result: if .[3]=="Draw" then 0.5 elif .[1]==.[3] then 1 else 0 end;
+def delta($arm): group_by(.[0]) | map(map(result * (if .[2]==$arm then 1 elif .[2]=="visits" then -1 else 0 end))|add/2) |
+ length as $n | add/$n as $m | [$n,$m,(map((.-$m)*(.-$m))|add/($n*($n-1))|sqrt)];
+.[1:] | {arms:(group_by(.[2]) | map([.[0][2],length,(map(result)|add),(map(.[4])|add/1e9),(map(.[5])|add/1e6),(map(.[6])|add),(map(.[7])|add)])),value:delta("value"),policy:delta("policy")}
+' "$g/games.tsv"
+```
+
+| Arm | Wins / 64 | Native CPU s | Peer CPU s | Ratio | Overrides / eligible | Contradictions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Visits | 31 | 32.933 | 36.123 | 0.912 | — | 1 |
+| Value | 27 | 30.935 | 34.386 | 0.900 | 224/434 | 1 |
+| Policy | 26 | 38.466 | 41.483 | 0.927 | 249/562 | 2 |
+
+All 192 games were decisive and replayed after extracting
+`matches.tar.gz`. Every seat and winner matched its paired receipt.
+Run `target/release/porygon verify DIR` on each of the 24 extracted
+directories. Process CPU and override counts come from the original
+logs. All warning cases stayed in the denominator.
+
+**Retain Visits.** Value minus Visits was −6.25 percentage points
+with paired standard error 6.64 points. Policy minus Visits was
+−7.81 points with standard error 7.81 points. All three spending
+ratios missed the 0.95–1.05 tolerance on busy macOS arm64. The
+screen cannot establish a strength difference at matched CPU. With
+only 13 contributing training seeds, two judges that change roughly
+half the eligible decisions and no demonstrated improvement, neither
+model qualifies to teach a second generation. Check held-out preference
+prediction and spending before scaling this training recipe.

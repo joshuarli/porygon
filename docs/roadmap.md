@@ -77,6 +77,11 @@ on 91. Signed agreement exceeded Student32 by 0.1694 with standard
 error 0.0723 across 13 contributing team seeds. These are development
 data. Keep seeds 324403216–324403231 retired from qualification.
 
+The [first Visits-trained judges](paired-search.md#first-visits-trained-judges)
+used the same 138 positions. Visits scored 31/64 against v7, Value
+27/64 and Policy 26/64. All 192 games replayed. No arm met CPU
+tolerance. Retire 334233600–334233631. Keep Visits as teacher.
+
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
 It cleared five of six against Student32. The full test passed 14 of
@@ -109,12 +114,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    implementation separately. Investigate the remaining eleven cases,
    starting with per-hit damage attribution for Beat Up and Icicle Spear.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Use Visits continuations for value targets. Keep ties and group
-   uncertainty by team seed. Compare
-   against distilling the same engine's root visit distribution on the
-   same observations. Screen each frozen challenger against Visits at
-   matched CPU on disjoint draws. Only a replicated improvement can
-   become the teacher for a second generation.
+   Check both frozen judges on unseen Visits continuation labels before
+   increasing the training budget. Report preference loss, ties and
+   change frequency by team seed. Calibrate actual spending separately
+   from the screen. Require two fresh matched-CPU windows before
+   promotion. Only a replicated improvement can teach a second generation.
    Ablate the prior, search and fallback on common draws
    and test transfer to a second independent opponent. Retire all
    projection trial and pilot draws, including the invalid 7k schedule.

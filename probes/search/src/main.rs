@@ -427,11 +427,13 @@ Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, a
 porygon-search collect DIR... > rows
 porygon-search transfer V7_DIR... > comparison.tsv
 porygon-search stability V7_DIR... > repeats.tsv
+porygon-search relabel REPEATS V7_DIR... > targets.tsv
+porygon-search fit-search value|policy TARGETS V7_DIR... > model
 porygon-search fit-pairs one|eight ROWS DIR... > model
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
-    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "transfer" | "stability" | "fit-pairs")) {
+    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "transfer" | "stability" | "fit-pairs" | "relabel" | "fit-search")) {
         return continuations::run(std::env::args().skip(1).collect());
     }
     if std::env::args().skip(1).take(2).any(|s| s == "projection") {
