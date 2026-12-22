@@ -6,8 +6,10 @@ on a [million experimental games](docs/qualification.md#million-game-differentia
 from a frozen synthetic population. The [evaluation record](docs/intelligence-loop.md)
 covers replay, observation-only decisions and a learned model tested on
 held-out synthetic teams. The [offline arena](docs/arena.md) compares
-full-battle search with frozen policies and Foul Play. Competitive
-qualification remains open.
+full-battle search with frozen policies and Foul Play. The
+[Silver challenger](docs/challenger.md#silver-qualification) cleared
+both matched-CPU v10 score windows and all 24 required native
+transfer comparisons. Parity and higher milestones remain open.
 
 **Fleet Tier 3; independent active development / heavy WIP.** Not on the strategic universe's critical path. Routine fleet maintenance remains eligible; independent project work follows its own roadmap and explicit authorization.
 
