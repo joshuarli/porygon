@@ -289,9 +289,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    matched the parent's cost. The [trial](paired-search.md#player-shortlist-result)
    scored 49.95% and 50.24% with both lower bounds below 50%.
    Retire 999424000 through 1012531200 and keep the full player menu.
-   Test [paired interventions](paired-search.md#paired-decisions-in-fitted-self-play)
-   at close parent decisions with both sides continuing under the
-   same guarded fitted policy. Keep both original splits in development.
+   The [paired attempts](paired-search.md#fitted-intervention-result)
+   replayed 19766 continuations under the fitted parent. Both
+   override rules failed on the diagnostic split. Keep the vote
+   winner and reserve both splits for development.
    Keep the independent opponent requirement
    for general promotion.
    Both [full-policy fits](paired-search.md#full-policy-results)

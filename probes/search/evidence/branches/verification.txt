@@ -1,0 +1,6 @@
+train source=88759359175ff3a4bbe48d5d32c35b01ca6f5cfd5c922c5fa7a396f69857a067 continuation=projection-PacedVisits(10)-e426b0cad9b6da6bf9afaf0f4652a9ea812e3f2546714c69e94369267be8c45d-fitted-replies-6-8d1d01e4f2bb2fb0394f5a83eb3050209f8d7becf4ea806f4fa40897815ce41b-guarded
+games=4096 pairs=[3940, 3970] requests=70239 conservation=214 first_second=[1007, 1030] tied=5873
+Meter { ns: 17270210262000, peak: 60653000, calls: 706216, samples: 6288110, iterations: 16302846200, partial: 6094, forced: 22439, fallback: 13661 }
+test source=88759359175ff3a4bbe48d5d32c35b01ca6f5cfd5c922c5fa7a396f69857a067 continuation=projection-PacedVisits(10)-e426b0cad9b6da6bf9afaf0f4652a9ea812e3f2546714c69e94369267be8c45d-fitted-replies-6-8d1d01e4f2bb2fb0394f5a83eb3050209f8d7becf4ea806f4fa40897815ce41b-guarded
+games=1024 pairs=[987, 986] requests=17756 conservation=43 first_second=[257, 265] tied=1451
+Meter { ns: 4595677924000, peak: 60507000, calls: 179283, samples: 1589709, iterations: 3862053700, partial: 7055, forced: 5601, fallback: 3517 }

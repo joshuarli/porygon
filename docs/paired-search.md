@@ -2577,6 +2577,55 @@ iterations. The split verifier consumed all 128 traces before rejecting
 the short file. Swapping the first two rows triggered a key mismatch.
 Use this block once as the beginning of training.
 
+### Fitted intervention result
+
+Both rules failed. Keep the parent's original vote winner. The
+[recordings and model](../probes/search/evidence/branches) from
+c9f0585 include 19766 replayed continuations over 9883 decisions.
+The 357 seats without an eligible choice have one marker each.
+They contribute zero to the mean. The learned rule often changed
+the decision, but its diagnostic gain was close to zero. Saving
+Tera alone triggered too rarely to clear the minimum count.
+
+| Split | Eligible P1 / P2 | First better | Second better | Equal | Missing |
+|---|---:|---:|---:|---:|---:|
+| Train | 3940 / 3970 | 1007 | 1030 | 5873 | 282 |
+| Diagnostic | 987 / 986 | 257 | 265 | 1451 | 75 |
+
+| Diagnostic rule | Overrides | Gain pp | Paired SE pp | Lower pp |
+|---|---:|---:|---:|---:|
+| Ridge | 1169 | −0.146 | 0.828 | −3.353 |
+| Save Tera | 43 | −0.098 | 0.195 | −1.083 |
+
+With the parent files above, reproduce the fitted model and compare
+every gain. The SHA-256 of a.tsv is
+`d11e0da3c8fa9b281ddb567a522393760831a9b3184628892bdac1b04c8feeac`
+and of b.tsv is
+`61f74e8423a579e68946249217e1f661722304ed5101eb785068dad28b63ab01`.
+
+```sh
+e=probes/search/evidence/branches
+gzip -dc "$e/train-a.tsv.gz" "$e/train-b.tsv.gz" > a.tsv
+gzip -dc "$e/test.tsv.gz" > b.tsv
+"$engine" distill branches fit train.tsv a.tsv test.tsv b.tsv gains > verification.txt
+cmp "$e/verification.txt" verification.txt
+diff -r "$e/fit" gains
+```
+
+The train blocks used 17312.74 CPU s, 18389.85 summed elapsed s
+and at most 34045952 bytes process RSS. The diagnostic blocks used
+4608.20 CPU s, 5394.12 summed elapsed s and 32833536 bytes peak RSS.
+Groups overlapped on the shared M5 Max with up to four workers per
+group. Their worker counts in start order were 1, 4, 2, 2 for train
+and 3 for the diagnostic. The recorded calls account for 17270.210
+and 4595.678 CPU s respectively. They consumed 16302846200 and
+3862053700 iterations including partial searches. Replaying both
+splits and fitting took 10.71 s elapsed and 9.26 CPU s with peak
+RSS 15597568 bytes. The saved block files count complete searches
+from stderr. The verification report also charges attempts that
+fell back after partial work. Time guards and donor sampling make
+fresh collections variable.
+
 ## Learning which replies to keep at fixed capacity
 
 The [self-play refit](#reply-refit-result) improved Brier loss
