@@ -530,6 +530,7 @@ Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1
 Use paced-visits:N for five samples. Samples 1 and 3 each use 5 ms.
 Split N fixed batches (3 to 30, each 1000 iterations) evenly over samples 2, 4 and 5, earlier first.
 Use confidence-visits or distilled-visits to reallocate the last two fixed samples inside a game.
+Append :N to either allocation policy to set fixed batches as in paced-visits:N (default 11).
 Example: PORYGON_SEARCH=distilled-visits porygon-search projection simple 5 250 462028800 2 trial
 Use visits-21k for up to five samples of 4000, 4000, 5000, 4000 and 4000 iterations.
 Use visits-22k for up to five samples of 4000, 5000, 4000, 5000 and 4000 iterations.
@@ -599,8 +600,8 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok("visits-21k") => Policy::Visits21k,
             Ok(text) if text.starts_with("paced-visits:") => pace(&text[13..])?,
             Ok("visits-22k") => Policy::Visits22k,
-            Ok(mode @ ("confidence-visits" | "distilled-visits")) => {
-                let agent = allocation::engine(mode == "distilled-visits")?;
+            Ok(mode) if matches!(mode.split(':').next(), Some("confidence-visits" | "distilled-visits")) => {
+                let agent = allocation::engine(mode)?;
                 return arena::run(Some(Box::new(agent)), None);
             }
             Ok("uniform-sets") => Policy::Inference(posterior::Model::Uniform),

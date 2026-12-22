@@ -781,3 +781,49 @@ past five samples may spend one saved pair on fresh determinizations.
 Charge the pair at the sixth sample, keep the existing 60 ms cutoff
 on starting another sample and discard remaining credit at the next
 preview. The arena runs one game per agent at a time.
+
+### Allocation calibration and live screen
+
+Append `:N` to either allocation policy to use the same division of
+fixed work as `paced-visits:N`. At 375e45e, the default 11 fixed
+batches used in training exceeded v9 CPU by 8.69% for the unchanged
+control and 9.70% for confidence alone. The learned arm spent 3.17%
+more than v9. Repeating with **ten** batches put all three arms
+within 5% of their respective rival. Keep the fitted model unchanged.
+This is a transfer test across a small change in work per decision
+within the same search policy.
+
+The two [calibration runs](../probes/search/evidence/allocation) used
+the same 32 paired seeds at 458752000 against v9 and 462028800 against
+Simple. Each arm played 64 games per opponent per setting. All 768
+games replayed. Retire the draws. Scores do not enter selection.
+
+| Fixed batches | Policy | V9 window native / rival CPU s | Simple window native CPU s |
+| ---: | --- | ---: | ---: |
+| 11 | Visits | 45.747 / 42.089 | 30.311 |
+| 11 | Confidence | 48.571 / 44.278 | 29.914 |
+| 11 | Distilled | 43.848 / 42.501 | 29.228 |
+| 10 | Visits | 43.790 / 43.343 | 27.558 |
+| 10 | Confidence | 46.188 / 45.502 | 28.819 |
+| 10 | Distilled | 48.197 / 46.180 | 28.377 |
+
+Freeze a six-worker screen with 32 blocks in each of four windows.
+Use 16 pairs per block against v9 at 465305600 and 468582400, then
+32 per block against Simple at 471859200 and 475136000. Interleave
+all four windows by block index. Start with Visits, confidence and
+distilled in that order, rotating left by block plus window index,
+both zero-based. Keep the original prior, both seats, 5 ms rival
+samples and 250 ms caps. Every policy uses ten fixed batches, with
+the first two fixed budgets 4000 and 3000 and the last 3000. At a
+qualifying stop the last two can be reassigned once in the same game.
+
+Require replay of all 18432 games and roster separation from the prior,
+smoke, fit, validation and calibration draws. For each v9 window require
+each policy's total decision CPU within 5% of the matched opponent.
+On both opponents require each adaptive arm within 5% of Visits in
+each window. Game length can change spending. Simple's clock is wall
+time. Pool the two windows per opponent, compare seat-averaged scores
+within draw with half for draws, and require the distilled arm to beat
+both alternatives against both opponents using 99-bet lower bounds at
+threshold 80. Reject missing or failed blocks. A pass warrants fresh
+replication only. Keep training and promotion holdouts separate.

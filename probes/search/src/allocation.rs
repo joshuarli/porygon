@@ -16,8 +16,17 @@ pub(super) struct Plan<'a> {
     support: f64,
 }
 
-pub(super) fn engine(learned: bool) -> Result<Projection, String> {
-    let mut engine = Projection::new(Policy::PacedVisits(11))?;
+pub(super) fn engine(mode: &str) -> Result<Projection, String> {
+    let (label, policy) = match mode.split_once(':') {
+        Some((label, budget)) => (label, super::pace(budget)?),
+        None => (mode, Policy::PacedVisits(11)),
+    };
+    let learned = match label {
+        "confidence-visits" => false,
+        "distilled-visits" => true,
+        _ => return Err("expected confidence-visits or distilled-visits".into()),
+    };
+    let mut engine = Projection::new(policy)?;
     let mut id = Fnv1a::new();
     id.write(include_bytes!("allocation.rs"));
     let student = if learned {
@@ -105,8 +114,8 @@ fn saving_requires_three_matching_leaders_support_and_confirmation() {
 
 #[test]
 fn credits_and_student_identity_are_local_to_the_arm() {
-    let confidence = engine(false).unwrap();
-    let distilled = engine(true).unwrap();
+    let confidence = engine("confidence-visits").unwrap();
+    let distilled = engine("distilled-visits").unwrap();
     assert_ne!(confidence.name(), distilled.name());
     let allocator = distilled.allocation.as_ref().unwrap();
     *allocator.credits.lock().unwrap() = 2;
@@ -114,4 +123,16 @@ fn credits_and_student_identity_are_local_to_the_arm() {
     assert_eq!(allocator.begin(Request::Move).unwrap().extra(), 2);
     assert!(allocator.begin(Request::TeamPreview { bring: 6 }).is_none());
     assert_eq!(allocator.begin(Request::Move).unwrap().extra(), 0);
+}
+
+#[test]
+fn calibration_uses_the_same_schedule_as_paced_visits() {
+    for invalid in ["confidence-visits:", "distilled-visits:0", "distilled-visits:31", "other:10"] {
+        assert!(engine(invalid).is_err());
+    }
+    let control = engine("confidence-visits:10").unwrap();
+    let learned = engine("distilled-visits:10").unwrap();
+    assert_eq!(control.policy, Policy::PacedVisits(10));
+    assert_eq!(control.policy, learned.policy);
+    assert_eq!([3,4].map(|i| learned.policy.iterations(i)), [3000,3000]);
 }
