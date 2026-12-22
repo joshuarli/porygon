@@ -202,4 +202,4 @@ These macOS figures come from a busy host, so they are upper estimates.
 | `search` decision in Random Doubles, median | 62 ms |
 | `search` decision in Random Doubles, p95 | 133 ms |
 | `search` decision in Random Doubles, longest | 265 ms |
-| Page script, plain and gzip | 1408445 and 311702 bytes |
+| Page script, plain and gzip | 1409674 and 315080 bytes |
