@@ -425,21 +425,48 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     Ok(())
 }
 
+fn projection_controls(root: &Path) -> Result<(), String> {
+    const BUILD: &str = "a6b3f1044cde6c1506bf804093b3a348810beb369f26a1fee2df1731503fcb5e";
+    const DRIVER: &str = "397ad1a6e0713733384293913f1ca5ab661089256f481bf0f08d6ea0a7380fb2";
+    const V7: &str = "fp-v7-cfecd492b9315d05f4d091554c6fa0d3494d119f4d604409ba806e173a0d9549-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
+    for (peer, rival, first) in [("v7", V7, 367001600), ("simple", SIMPLE, 370278400)] {
+        let read = |arm: &str, name: &str| read_frozen(&root.join(format!("{peer}-{arm}")),
+            first, 32, &format!("projection-{name}-{BUILD}"), rival, DRIVER);
+        let base = read("visits-22k", "Visits22k")?;
+        for (arm, name) in [("small-prior", "SmallPrior"), ("heuristic-fallback", "HeuristicFallback"),
+                            ("exchange-only", "ExchangeOnly")] {
+            let scores = read(arm, name)?;
+            let n = scores.len() as f64;
+            let points = scores.iter().sum::<f64>() * 2.;
+            let control = base.iter().sum::<f64>() * 2.;
+            let delta = (points-control)/(2.*n);
+            let squares = scores.iter().zip(&base).map(|(x,y)| (x-y-delta).powi(2)).sum::<f64>();
+            let se = (squares/(n*(n-1.))).sqrt();
+            println!("{peer} {arm} points={points} visits={control} delta={delta:.5} se={se:.5}");
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     if std::env::args_os().skip(1).any(|s| s == "-h" || s == "--help") {
         println!("transfer DIRECTORY [replicas]
 transfer student|mixed|frozen|hybrid|leads MODEL
 transfer screen|exchange|tuned|order MODEL
+transfer controls DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
 the matching checkpoint and exit nonzero on an unmet gate. Screen uses
 a student, exchange uses its initial tactical head and tuned uses a
 trained exchange checkpoint. Order isolates reserve sorting on Lead48. See docs/exchange.md for budgets.
+Controls checks the eight extracted projection arms and prints paired differences.
+Example: transfer controls controls
 Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
         return Ok(());
     }
     if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice() {
         let trial = match mode.to_str() {
+            Some("controls") => return projection_controls(Path::new(model)),
             Some("student") => Some(Trial::Student),
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),

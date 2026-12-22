@@ -172,6 +172,9 @@ fn read_clock(clock: libc::clockid_t) -> Option<Duration> {
 enum Policy {
     Visits,
     Visits22k,
+    SmallPrior,
+    HeuristicFallback,
+    ExchangeOnly,
     BudgetedVisits(u32),
     Values,
     Deep,
@@ -184,7 +187,9 @@ enum Policy {
 impl Policy {
     fn budget(self) -> (usize, u32) {
         match self {
-            Self::Visits | Self::Visits22k | Self::Values | Self::Stratified | Self::Advice => (5, 4000),
+            Self::Visits | Self::Visits22k | Self::SmallPrior | Self::HeuristicFallback
+            | Self::Values | Self::Stratified | Self::Advice => (5, 4000),
+            Self::ExchangeOnly => (0, 0),
             Self::BudgetedVisits(iterations) => (5, iterations),
             Self::Deep => (2, 10000),
             Self::Race => (7, 2000),
@@ -194,7 +199,7 @@ impl Policy {
 
     fn iterations(self, index: usize) -> u32 {
         match self {
-            Self::Visits22k if matches!(index, 1 | 3) => 5000,
+            Self::Visits22k | Self::SmallPrior | Self::HeuristicFallback if matches!(index, 1 | 3) => 5000,
             Self::Race if index >= 4 => 4000,
             _ => self.budget().1.div_ceil(1000) * 1000,
         }
@@ -202,10 +207,12 @@ impl Policy {
 
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
-            Self::Visits | Self::Visits22k | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
+            Self::Visits | Self::Visits22k | Self::SmallPrior | Self::HeuristicFallback
+            | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
                 f64::from(node.visits) / f64::from(iterations.max(1))
             }
             Self::Values | Self::Race | Self::Broad => f64::from(node.average_score()),
+            Self::ExchangeOnly => unreachable!("no search samples"),
         }
     }
 }
@@ -226,7 +233,12 @@ impl Projection {
     fn new(policy: Policy) -> Result<Self, String> {
         let mut prior: HashMap<_, Vec<_>> = HashMap::new();
         let source = Teams::gen9ou_sets()?;
-        for seed in 72000..76096 {
+        let count = match policy {
+            Policy::SmallPrior => 1024,
+            Policy::ExchangeOnly => 0,
+            _ => 4096,
+        };
+        for seed in 72000..72000+count {
             for set in source.generate(seed)?.sets {
                 prior.entry(set.species).or_default().push(set);
             }
@@ -366,7 +378,7 @@ impl Projection {
             if ours.is_empty() || theirs.is_empty() { return None; }
             let work = self.policy.iterations(index);
             let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, work);
-            if self.policy == Policy::Visits22k {
+            if matches!(self.policy, Policy::Visits22k | Policy::SmallPrior | Policy::HeuristicFallback) {
                 assert_eq!(result.iteration_count, work, "donor iteration drift");
                 eprintln!("projection_iterations {}", result.iteration_count);
             }
@@ -420,7 +432,10 @@ impl Projection {
             return Some(c);
         }
         eprintln!("fallback {:?}", legal.request());
-        self.fallback.decide(v, legal, rng)
+        match self.policy {
+            Policy::HeuristicFallback => porygon::agents::Heuristic.decide(v, legal, rng),
+            _ => self.fallback.decide(v, legal, rng),
+        }
     }
 }
 
@@ -448,6 +463,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, advice or paired:MODEL.
 Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1000).
 Use visits-22k for up to five samples of 4000, 5000, 4000, 5000 and 4000 iterations.
+Controls for visits-22k: small-prior uses 1024 teams, heuristic-fallback changes unsupported decisions,
+exchange-only skips search and uses Exchange48 on all non-forced decisions.
 porygon-search collect DIR... > rows
 porygon-search transfer V7_DIR... > comparison.tsv
 porygon-search stability V7_DIR... > repeats.tsv
@@ -479,6 +496,9 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         let policy = match std::env::var("PORYGON_SEARCH").as_deref() {
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
             Ok("visits-22k") => Policy::Visits22k,
+            Ok("small-prior") => Policy::SmallPrior,
+            Ok("heuristic-fallback") => Policy::HeuristicFallback,
+            Ok("exchange-only") => Policy::ExchangeOnly,
             Ok(text) if text.starts_with("visits:") => visit_budget(&text[7..])?,
             Ok("values") => Policy::Values,
             Ok("deep") => Policy::Deep,

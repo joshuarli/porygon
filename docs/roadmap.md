@@ -66,6 +66,12 @@ Three earlier settings failed matching. Retire 32 pairs at 337510400
 and 128 pairs at each of the eight [window starts](arena.md#v7-process-cpu-calibration).
 Keep this as a spending control. Parity and learned gains remain open.
 
+The [common-seed controls](projection.md#search-prior-size-and-fallback)
+lost 15 wins against v7 and 26 against Simple when search was removed
+over 64 games each. Compute also fell sharply. The smaller prior
+increased fallback use. Neither prior size nor fallback choice had
+a clear score effect. Retire 32 pairs each at 367001600 and 370278400.
+
 The [paired Visits experiment](paired-search.md) at 5f6af6d trained
 on 2251 close decisions. Eight continuations scored 95/192 against
 v7 versus 93 for Visits and 97 for one continuation. Against Simple
@@ -133,8 +139,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    reserve fresh seeds for evaluating any new generation. Calibrate spending separately
    from the screen. Require two fresh matched-CPU windows before
    promotion. Only a replicated improvement can teach a second generation.
-   Ablate the prior, search and fallback on common draws
-   and test transfer to a second independent opponent. Retire all
+   Test alternate observation-conditioned priors on shared positions
+   with matched work and measure transfer to a second independent opponent. Retire all
    projection trial and pilot draws, including the invalid 7k schedule.
 2. The reserve-order ablation retained the duel gains on Sets and
    Uniform. Measure the effect of leading against a fast opponent

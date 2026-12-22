@@ -12,6 +12,16 @@ fn visits_budget_matches_donor_batch_boundaries() {
     }
     let schedule = |policy: Policy| (0..policy.budget().0).map(|i| policy.iterations(i)).collect::<Vec<_>>();
     assert_eq!(schedule(Policy::Visits22k), [4000,5000,4000,5000,4000]);
+    for (policy, teams) in [(Policy::SmallPrior, 1024), (Policy::HeuristicFallback, 4096), (Policy::ExchangeOnly, 0)] {
+        let agent = Projection::new(policy).unwrap();
+        assert_eq!(agent.prior.values().map(Vec::len).sum::<usize>(), 6 * teams);
+        if teams == 0 {
+            assert!(schedule(policy).is_empty());
+        } else {
+            assert_eq!(schedule(policy), schedule(Policy::Visits22k));
+            check_isolation(policy);
+        }
+    }
     assert_eq!(schedule(Policy::Race), [2000,2000,2000,2000,4000,4000,4000]);
     check_isolation(Policy::Visits22k);
 }

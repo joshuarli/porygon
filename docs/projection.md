@@ -319,3 +319,68 @@ or process timing.
 cargo build --locked --offline --release -p porygon --example channel
 target/release/examples/channel "$RAW/a2" | awk '/^game/{show=($2==245760164 && $3=="P2")} show && /Dancer|Revelation Dance/ && !/^\|request/'
 ```
+
+## Search, prior size and fallback
+
+This [development screen](../probes/search/evidence/controls) compares
+the v7 spending control from e13b044 with three changes made separately.
+Use the same 32 Sets pairs per arm within each opponent. Both seats
+play the same team assignment. The v7 schedule starts at 367001600
+and the Simple schedule at 370278400. All 512 games were decisive
+and replayed from the archive. All warnings stayed in the sample.
+
+* Visits uses the five-sample 22000-iteration schedule and Exchange48
+  on unsupported decisions. The smaller prior takes only the first
+  1024 of 4096 teams starting at 72000. It still conditions on every
+  supported revelation. This tests pool size, not absence of inference.
+* Heuristic replaces Exchange48 only at fallback. Exchange alone
+  skips search. All arms use the same forced-action shortcut.
+
+Differences are percentage points relative to Visits. The ± column
+gives one paired standard error across 32 two-seat scores. Search and
+fallback counts include preview and exclude forced shortcuts. Rival
+seconds are process CPU for v7 and elapsed time for native Simple.
+
+| Peer | Arm | Wins / 64 | Difference ± SE | Search / fallback | Native CPU s | Rival s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| v7 | Visits | 27 | — | 1620 / 60 | 36.332 | 34.823 |
+| v7 | Smaller prior | 27 | 0.00 ± 6.74 | 1658 / 130 | 37.900 | 35.440 |
+| v7 | Heuristic fallback | 22 | −7.81 ± 7.14 | 1714 / 62 | 39.137 | 35.861 |
+| v7 | Exchange alone | 12 | −23.44 ± 7.44 | 0 / 1543 | 0.042 | 32.667 |
+| Simple | Visits | 58 | — | 1263 / 0 | 26.416 | 0.001781 |
+| Simple | Smaller prior | 53 | −7.81 ± 5.07 | 1196 / 92 | 25.647 | 0.001563 |
+| Simple | Heuristic fallback | 55 | −4.69 ± 3.45 | 1219 / 12 | 25.605 | 0.001582 |
+| Simple | Exchange alone | 32 | −40.63 ± 6.90 | 0 / 1234 | 0.018 | 0.000358 |
+
+Removing search produced the largest loss against both peers and
+also cut CPU sharply. These contrasts include the value of spending
+more compute. Only Visits met the v7 tolerance here. The smaller
+prior increased fallback use. Neither prior size nor fallback choice
+has a resolved score effect. Even with shared seeds the searches can
+follow different trajectories. Visits never invoked fallback against
+Simple while the heuristic arm used it twelve times. Keep Visits.
+Simple is a local control and cannot establish independent transfer.
+
+Build the [standalone probe](paired-search.md#reproduction) and the porygon release binary as above.
+Run one worker per arm on macOS arm64. Use a fresh directory per
+combination. The ledger games.tsv contains process observations that
+cannot be recovered from the tapes.
+
+```sh
+s=target/search/release/porygon-search
+for arm in visits-22k small-prior heuristic-fallback exchange-only; do
+  PORYGON_SEARCH="$arm" "$s" projection "v7:$PRIOR" 5 250 367001600 32 "$raw/v7-$arm" 2>"$raw/v7-$arm.log"
+  PORYGON_SEARCH="$arm" "$s" projection simple 5 250 370278400 32 "$raw/simple-$arm" 2>"$raw/simple-$arm.log"
+done
+```
+
+For the saved results use a fresh extraction directory. The transfer
+example checks the frozen manifests, schedules, seats and outcomes.
+
+```sh
+cargo build --offline --locked --release -p porygon --example transfer
+mkdir "$TMPDIR/controls"
+tar -xzf probes/search/evidence/controls/matches.tar.gz -C "$TMPDIR/controls"
+for d in "$TMPDIR/controls"/*; do target/release/porygon verify "$d" || exit 1; done
+target/release/examples/transfer controls "$TMPDIR/controls"
+```
