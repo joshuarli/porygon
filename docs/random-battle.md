@@ -75,3 +75,51 @@ on the unseen bench. This qualifies an opening experiment only.
 Future decisions require new conditioning. The generator and
 forecast use 64-bit keys. The bank and the test draws stay separate
 from any live match or learning schedule.
+
+## Zero-shot policy protocol
+
+Freeze the four OU checkpoints before any agent trials here. In order
+use epoch 64, Student32, Exchange48 and the [soft Visits student](paired-search.md).
+Random Battle has no team preview so a preview head has no decision
+to make. The trial uses neither the opening prior nor retraining.
+Compare to the donor's Simple Heuristics with setup and request Tera
+at 524288000 and Max Base Power at 527564800. Each plays every
+checkpoint for 32768 draws in both seats. Both opponents are pikapro-rl
+baselines. This measures transfer across formats, without establishing
+performance against independent engines or at matched process CPU.
+
+For each draw `i` generate P1 and P2 from `2i` and `2i+1` as above.
+Reject repeated rosters within and across both windows, the prior bank
+and its evaluation before playing. Keep the team assignment fixed when
+the policies swap seats. Use the contract's Battle stream with Gen 5
+chance and AgentP1 and AgentP2 with their existing RNG. Present the
+public tracker, own overlay and shown menu only. An unavailable action
+can reveal a restriction only to its owner. Fail on an invalid choice,
+more than eight attempts, a game over 2048 requests or incomplete
+coverage. Replay every submission including private refusals from the
+opening. Check the request, side, displayed legality, acceptance,
+advancement and complete terminal result. Reject extra or omitted
+actions. Store half points by seat, turns, accepted decisions and
+refusals by pair, plus a digest of the eight tapes per draw.
+The two single-team test keys start at 524288000. Serial and parallel
+tests use eight draw keys starting at 530841600, disjoint from the
+trial's generation and battle streams.
+
+Use one observation per draw, the seat average with half credit for
+ties. Report all six later-minus-earlier comparisons per opponent,
+their paired standard errors and the shared 99-bet one-sided lower
+bounds at threshold 240 across twelve tests. A positive lower bound
+on both opponents establishes that contrast on these populations.
+Keep the incumbent frozen regardless of this result. Choose the
+highest equal-opponent mean only for follow-up development. Resolve
+ties by the checkpoint order above. Report process CPU including
+roster checks, simulation, replays and scoring, and peak RSS on
+the shared M5 Max. To reproduce with four workers, run
+
+```sh
+cargo build --release --locked --offline -p porygon --example random
+/usr/bin/time -l target/release/examples/random zero > "$TMPDIR/zero.tsv"
+```
+
+The source fingerprint includes the CLI. Use 444173c for the
+original opening-prior fingerprint. Its score rows stay unchanged.

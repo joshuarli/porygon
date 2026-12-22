@@ -1,0 +1,140 @@
+use super::prior::{Result, opening};
+use pikapro::{Battle, BattleResult, BattleRng, Choice, Progress, Request, SideId, SlotAction, Team};
+use pikapro_protocol::format_choice;
+use pikapro_view::{OwnOverlay, PlayerView, PublicTracker, Unavailable};
+use porygon::{agent::Agent, contract::{Fnv1a, Stream, rng_for, stream_seed}, engine::MAX_REQUESTS};
+use std::fmt::Write;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Action {
+    request: u32,
+    side: SideId,
+    choice: Choice,
+    accepted: bool,
+}
+
+enum Mode<'a> {
+    Play([&'a dyn Agent; 2], [BattleRng; 2]),
+    Replay(&'a [Action]),
+}
+
+fn play(mut battle: Battle, mut mode: Mode<'_>) -> Result<(BattleResult, Vec<Action>)> {
+    if battle.format().id != "gen9randombattle" || battle.turn() != 1 {
+        return Err("expected a Random Battle opening".into());
+    }
+    let mut tracker = PublicTracker::for_format(battle.format());
+    let mut tape = Vec::new();
+    for request in 1..=MAX_REQUESTS {
+        for event in battle.drain_events() { tracker.apply(&event); }
+        let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
+        let mut left = pending.iter().filter(|&&x| x).count();
+        if left == 0 { return Err("empty request".into()); }
+        for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
+            let mut own = OwnOverlay::from_request(&battle.request_data(side));
+            let mut tries = 0;
+            loop {
+                tries += 1;
+                if tries > 8 { return Err("unavailable action retry limit".into()); }
+                let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
+                let choice = match &mut mode {
+                    Mode::Play(agents, rngs) => agents[side.index()]
+                        .decide(&PlayerView::new(side, &tracker, &own), &shown, &mut rngs[side.index()])
+                        .ok_or("empty decision")?,
+                    Mode::Replay(entries) => entries.get(tape.len()).ok_or("short tape")?.choice,
+                };
+                if !shown.is_legal(&choice) { return Err("action outside shown menu".into()); }
+                let accepted = battle.legal_actions(side).is_legal(&choice);
+                let entry = Action { request, side, choice, accepted };
+                if let Mode::Replay(entries) = &mode
+                    && entries[tape.len()] != entry {
+                    return Err("request, seat or refusal differs on replay".into());
+                }
+                tape.push(entry);
+                if accepted {
+                    left -= 1;
+                    let progress = battle.submit(side, choice).map_err(|e| format!("submit: {e:?}"))?;
+                    let expected = if left == 0 { Progress::Resolved } else { Progress::Waiting };
+                    if progress != expected { return Err("unexpected progress".into()); }
+                    break;
+                }
+                let Choice::Actions(actions) = choice else { return Err("unexpected preview".into()) };
+                let hidden = match actions[0] {
+                    SlotAction::Switch(_) => Unavailable::Switch,
+                    SlotAction::Move { index, .. } => Unavailable::Move { index },
+                    SlotAction::Pass => return Err("illegal pass".into()),
+                };
+                if !own.reject(&battle, 0, hidden) { return Err("no new restriction".into()); }
+            }
+        }
+        if let Some(result) = battle.result() {
+            if matches!(mode, Mode::Replay(entries) if tape.len() != entries.len()) {
+                return Err("trailing actions".into());
+            }
+            return Ok((result, tape));
+        }
+    }
+    Err("request cap exceeded".into())
+}
+
+pub(super) struct Game {
+    pub(super) result: BattleResult,
+    pub(super) decisions: usize,
+    pub(super) refused: usize,
+    pub(super) digest: [u8; 32],
+}
+
+pub(super) fn verified(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2]) -> Result<Game> {
+    let start = || opening(&teams[0], &teams[1], SideId::P1, stream_seed(draw, Stream::Battle));
+    let rngs = [Stream::AgentP1, Stream::AgentP2].map(|s| rng_for(draw, s));
+    let (result, tape) = play(start()?, Mode::Play(agents, rngs))?;
+    let (replayed, _) = play(start()?, Mode::Replay(&tape))?;
+    if replayed != result { return Err("terminal result diverged".into()); }
+    let mut hash = Fnv1a::new();
+    hash.write(&draw.to_le_bytes());
+    for agent in agents { hash.write(agent.name().as_bytes()); }
+    let mut text = format!("{result:?}\n");
+    let mut refused = 0;
+    for a in &tape {
+        refused += usize::from(!a.accepted);
+        writeln!(text, "{} {:?} {} {}", a.request, a.side, format_choice(&a.choice, 1), a.accepted).unwrap();
+    }
+    hash.write(text.as_bytes());
+    Ok(Game { result, decisions: tape.len() - refused, refused, digest: hash.digest() })
+}
+
+#[test]
+fn replay_checks_order_length_and_refusals() {
+    let source = super::generator().unwrap();
+    let [a,b] = [524288000,524288001].map(|k| super::generate(&source,k).unwrap());
+    let start = || opening(&a, &b, SideId::P1, 7).unwrap();
+    let agents: [&dyn Agent;2] = [&super::simple::Simple, &super::simple::Simple];
+    let rngs = [Stream::AgentP1, Stream::AgentP2].map(|s| rng_for(7,s));
+    let (end, mut tape) = play(start(), Mode::Play(agents, rngs)).unwrap();
+    assert_eq!(tape[0].request, 1);
+    assert_eq!(tape[0].side, SideId::P1);
+    assert_eq!(play(start(), Mode::Replay(&tape)).unwrap().0, end);
+    assert!(play(start(), Mode::Replay(&tape[..tape.len()-1])).is_err());
+    tape[0].accepted = !tape[0].accepted;
+    assert!(play(start(), Mode::Replay(&tape)).is_err());
+    tape[0].accepted = !tape[0].accepted;
+    tape.push(tape[0]);
+    assert!(play(start(), Mode::Replay(&tape)).is_err());
+    tape.pop();
+    tape[0].side = SideId::P2;
+    assert!(play(start(), Mode::Replay(&tape)).is_err());
+}
+
+#[test]
+fn unsupported_agent_cannot_invoke_a_fallback() {
+    struct Missing;
+    impl Agent for Missing {
+        fn name(&self) -> &str { "missing" }
+        fn decide(&self, _: &PlayerView<'_>, _: &pikapro::LegalActions, _: &mut BattleRng) -> Option<Choice> {
+            None
+        }
+    }
+    let source = super::generator().unwrap();
+    let teams = [524288000,524288001].map(|key| super::generate(&source,key).unwrap());
+    assert_eq!(verified(&teams, 7, [&Missing, &super::simple::Simple]).err().as_deref(),
+        Some("empty decision"));
+}

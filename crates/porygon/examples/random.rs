@@ -1,4 +1,12 @@
-//! Opening beliefs for pinned Gen 9 Random Battle singles.
+//! Observation and policy trials for pinned Gen 9 Random Battle singles.
+#[path = "arena/interval.rs"]
+mod interval;
+#[path = "arena/simple.rs"]
+mod simple;
+#[path = "random/play.rs"]
+mod play;
+#[path = "random/zero.rs"]
+mod zero;
 #[path = "random/prior.rs"]
 mod prior;
 
@@ -12,7 +20,12 @@ const GAMES: usize = 8192;
 const HELP: &str = "random prior
   Score 8192 independent no-preview openings against an empirical lead prior.
   Print a complete per-opening TSV to stdout and the paired report to stderr.
-  Example: cargo run --offline --locked --release -p porygon --example random -- prior > prior.tsv";
+  Example: cargo run --offline --locked --release -p porygon --example random -- prior > prior.tsv
+
+random zero
+  Evaluate four frozen OU policies against two fixed opponents without preview.
+  Write a TSV of both seats and replay digests to stdout and the paired report to stderr.
+  Example: cargo run --offline --locked --release -p porygon --example random -- zero > zero.tsv";
 
 #[derive(Clone,Copy,Debug,Eq,Ord,PartialEq,PartialOrd)]
 enum Fact {
@@ -128,6 +141,7 @@ fn score() -> Result<()> {
 fn main() -> Result<()> {
     match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
         [mode] if mode == "prior" => score(),
+        [mode] if mode == "zero" => zero::run(),
         [] => { println!("{HELP}"); Ok(()) }
         [mode] if matches!(mode.as_str(), "-h" | "--help") => { println!("{HELP}"); Ok(()) }
         _ => Err(HELP.into()),
