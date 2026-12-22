@@ -1,0 +1,4 @@
+block	games	p1wins	p2wins	draws	native_ns	rival_us	decisions	searched	fallback	samples	iterations	prior_agree	prior_disagree	incompatible	items	warnings	real_s	user_s	sys_s	peak_rss_bytes
+s00-base	8	3	2	0	3709224000	296	166	147	13	735	3212000	0	0	0	0	0	3.98	3.79	0.03	19890176
+s00-joint	8	4	3	0	3745837000	317	170	152	13	760	3360000	0	0	0	0	0	4.03	3.84	0.03	37011456
+s00-prior	8	4	3	0	3341959000	282	161	143	13	715	3410000	79	56	0	0	0	3.67	3.43	0.03	38715392

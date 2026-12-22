@@ -1,0 +1,69 @@
+# Sharing the decision across hidden sets
+
+Paced Visits searches each hypothesized opponent independently.
+On the [512 held-out self-play games](paired-search.md#full-policy-results),
+the five unique most-visited actions disagreed at 8291 of 26016
+non-preview decisions (31.87%) and 445 of 1021 previews. Exclude
+425 and three roots respectively with a tie in any sample. Both
+sampling noise and hidden-set variation could cause disagreement.
+
+Reproduce by counting distinct maximizing columns across complete
+five-sample menus. First verify the traces with the distillation fit.
+
+```sh
+e=probes/search/evidence
+gzip -dc "$e/distill/test-traces.tsv.gz" | jaq --from tsv -s '
+[.[] | .[5:][] | split("|") | select((.[3] | startswith("-"))|not) | {lead:(.[1]|startswith("team ")),roots:(.[3]|split(";")|map(split(",")|map(tonumber)))} | select(.roots|length==5)
+ | .as = (.roots|map(. as $a| [range(0;length)|select($a[.] == ($a|max))]))
+ | .k = (.as | add | unique | length) | .tie = any(.as[];length>1) | {lead,k,tie}]
+ | group_by(.lead)[] | {preview:.[0].lead,complete:length,ties:(map(select(.tie))|length),hist:(map(select(.tie|not))|group_by(.k)|map({k:.[0].k,count:length}))}'
+```
+
+## Search and prior
+
+Keep the upstream selection, chance, expansion, evaluation and
+backpropagation routines. The [staged driver](../probes/search/leaf/shared.rs)
+runs one donor iteration on a uniformly sampled hypothesis. The
+five states come from the 4096-team prior, filtered on public evidence
+exactly as in Paced Visits. Our root move counts and scores are common
+to all five. Each state keeps its own opposing replies, evaluation
+origin and child tree. Both root selectors use the total number of
+iterations in the logarithmic exploration term. Both sides in deeper
+nodes still know the determinization. This only enforces a common
+choice at our root. The usual forced shortcut and Exchange48 fallback
+remain. Incompatible root menus also fall back and are counted.
+
+`joint-visits:N` chooses the most visited action. `prior-visits:N`
+adds 8 to the cumulative score of the [distilled soft policy's](../probes/search/evidence/distill/soft.txt)
+top legal action, when representable. Its contribution to the mean
+is 8 divided by that action's visits. All options still receive
+initial exploration. No pseudo-visits enter the result. The prior
+was trained on Paced Visits play by both seats. No learned bonus is
+available for preview. Both modes run two timed stages of 5 ms each
+in 1000-iteration batches (100 batches maximum per stage), followed
+by N fixed batches. One search covers all five states. A single-world
+fixed-work test checks bit-identical visits and cumulative scores
+against poke-engine with a shared seed. Multi-world tests require
+restored states, independent reply lists, counted real visits,
+reproducibility and isolation from unrevealed moves, items and RNG.
+
+Build in a new ignored directory using the [staged donor procedure](paired-search.md#evaluation-inside-the-tree).
+Use the existing v10 adapter and 250 ms wall ceiling. Keep the binary
+fixed across modes and retain all failures. The [smoke](../probes/search/evidence/joint/smoke.tar.gz)
+used four Simple pairs at 694681600 with `paced-visits:10`,
+`joint-visits:9` and `prior-visits:9`. All 24 games replayed.
+The [ledger](../probes/search/evidence/joint/smoke.tsv) counts real
+per-state visits, prior agreement and disagreement with the final
+choice and incompatible menus. The release binary SHA-256 is
+`1748d3997d808aa7e293c6f47af3bba825ba9d6871167bc6d556a2c4d7279bda`.
+
+## Spending calibration
+
+Use 256 new pairs at 697958400 against v10 and 701235200 against
+Simple. Run eight blocks of 32 pairs per opponent and arm, rotating
+order by block and opponent. Start all three arms at ten fixed
+batches. Compare native process CPU to Paced Visits per opponent
+and to v10 process CPU separately, within 5% in each case. Simple
+time is wall time. Only spending can select revised batch counts.
+Keep the original data and reserve new seeds for recalibration.
+All calibration draws are excluded from evaluation.

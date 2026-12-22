@@ -7,6 +7,8 @@ mod distill;
 mod forecast;
 #[cfg(porygon_leaf)]
 mod leaf;
+#[cfg(porygon_leaf)]
+mod shared;
 mod reanalysis;
 mod intervention;
 mod interrupt;
@@ -263,6 +265,8 @@ struct Projection {
     leaf: Option<leaf::Evaluator>,
     #[cfg(porygon_leaf)]
     replies: Option<distill::replies::live::Filter>,
+    #[cfg(porygon_leaf)]
+    joint: Option<shared::Joint>,
     judge: Option<porygon::student::Student>,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
     posterior: Option<(posterior::Pool, posterior::Model)>,
@@ -314,6 +318,8 @@ impl Projection {
             leaf: None,
             #[cfg(porygon_leaf)]
             replies: None,
+            #[cfg(porygon_leaf)]
+            joint: None,
             name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
@@ -502,6 +508,8 @@ impl Projection {
 
     fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
               observe: impl FnMut(&poke_engine::mcts::MctsResult)) -> Option<Choice> {
+        #[cfg(porygon_leaf)]
+        if let Some(joint) = &self.joint { return joint.choose(self,v,legal,rng); }
         let mut samples = Vec::new();
         let model = self.forecast.as_ref().filter(|_| matches!(legal.request(), Request::Move | Request::ForceSwitch { .. }));
         let scores = self.rank_observed(v, legal, rng, observe, model.map(|_| &mut samples))?;
@@ -619,7 +627,7 @@ porygon-search score-search MODEL TRANSFER V7_DIR... > decisions.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP, intervention::HELP, posterior::HELP, distill::HELP);
         #[cfg(porygon_leaf)]
-        println!("{}\n{}", leaf::HELP,distill::replies::live::HELP);
+        println!("{}\n{}\n{}", leaf::HELP,distill::replies::live::HELP,shared::HELP);
         return Ok(());
     }
     if std::env::args().nth(1).as_deref() == Some("distill") {
@@ -681,6 +689,10 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             #[cfg(porygon_leaf)]
             Ok(mode) if matches!(mode.split(':').next(),Some("raw-replies" | "fitted-replies")) => {
                 return arena::run(Some(Box::new(distill::replies::live::engine(mode)?)), None);
+            }
+            #[cfg(porygon_leaf)]
+            Ok(mode) if matches!(mode.split(':').next(),Some("joint-visits" | "prior-visits")) => {
+                return arena::run(Some(Box::new(shared::engine(mode)?)), None);
             }
             #[cfg(porygon_leaf)]
             Ok(mode) if leaf::accepts(mode) => {

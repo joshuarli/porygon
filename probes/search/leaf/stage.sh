@@ -31,6 +31,9 @@ if test "$(git hash-object --no-filters "$dst/poke-engine/src/mcts.rs")" != 9fae
     printf '%s\n' 'Patched MCTS source differs from the reviewed blob' >&2
     exit 1
 fi
+mkdir "$dst/poke-engine/src/mcts"
+cp probes/search/leaf/shared.rs "$dst/poke-engine/src/mcts/"
+printf '\npub mod shared;\n' >> "$dst/poke-engine/src/mcts.rs"
 cp Cargo.toml Cargo.lock "$dst/"
 cp -R crates/porygon "$dst/crates/"
 cp -R probes/pikapro "$dst/probes/"
