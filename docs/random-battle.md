@@ -1221,3 +1221,48 @@ Both panels are development data for that investigation.
 The same staged executable as the rehearsal took 230.00 and
 231.81 elapsed seconds, 172.23 and 173.65 CPU seconds, with
 99876864 and 99713024 bytes peak RSS on the shared M5 Max.
+
+### Full-prior switch protocol
+
+Use the [same public inputs](#replaying-hypothesis-comparisons).
+Test whether retaining all prior species in the forecast
+improves probability and exact support together. The two
+archived panels helped motivate this experiment. They serve
+as development checks and cannot confirm new strength.
+
+1. Count each species' non-lead occurrences in the 131072
+   independent teams. Remove displayed species numbers. Give
+   a species with only leads half a ticket. Normalize to get
+   frequency `p`. For `q`, reweight these counts by the
+   exponentiated frozen OU switch preference and normalize
+   again. Keep probability separate from menu size.
+2. Fit a single mixture weight on the 717 unseen switches from
+   the prior 768 calibration games. Minimize mean categorical
+   Brier loss along `p + a(q − p)` for `0 ≤ a ≤ 1`. Count
+   missing targets in the loss. Freeze this weight on both
+   panels. This adapts to Random Battle. Preserve the original
+   zero-shot evidence.
+3. Keep the first world unchanged. Keep every displayed set
+   and every active-set ticket in all five. For each remaining
+   world in order, remove at most one hidden slot, starting
+   with the smallest loss of covered probability. A duplicate
+   has zero marginal cost. Skip removals that leave the
+   roster outside the checked composition limits. Insert the
+   highest-mass compatible species absent across the worlds
+   only for a strict increase in covered mass. Draw its actual
+   set from an independent non-lead prior ticket. Recompute
+   coverage before editing the next world.
+4. Compare the original five worlds, the same expansion with
+   `p` only and expansion with the fitted mixture. Check
+   species numbers, type counts, shared weaknesses, double
+   weaknesses, Freeze-Dry weakness and level-100 counts on
+   edited worlds. These are partial generator constraints.
+   Hypotheses can still combine sets from different donors.
+   They are never entered as actual teams.
+5. Keep the [paired coverage gates](#five-world-coverage-protocol)
+   with frequency expansion replacing Spread. Also report
+   forecast mass on offered unseen species against empirical
+   coverage. Check the original keys, visibility and root
+   support against the previous audit. A pass advances to
+   a distinct allocation test and then fresh games. A miss
+   leaves the incumbent sampler in place.
