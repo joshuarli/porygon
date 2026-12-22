@@ -2,6 +2,7 @@
 #[path = "../../../crates/porygon/examples/arena.rs"]
 mod arena;
 mod continuations;
+mod reanalysis;
 #[cfg(test)]
 mod tests;
 
@@ -357,6 +358,11 @@ fn close_alternative(best: f64, suggested: f64) -> bool {
 
 impl Projection {
     fn rank(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Vec<(Action, f64)>> {
+        self.rank_observed(v, legal, rng, |_| {})
+    }
+
+    fn rank_observed(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
+                     mut observe: impl FnMut(&poke_engine::mcts::MctsResult)) -> Option<Vec<(Action, f64)>> {
         if matches!(legal.request(), Request::Move) && !matches!(v.own.active[0]?.moves, OwnMoves::Moves(_)) {
             return None;
         }
@@ -383,6 +389,7 @@ impl Projection {
                 eprintln!("projection_iterations {}", result.iteration_count);
             }
             samples += 1;
+            observe(&result);
             for node in result.s1 {
                 let weight = self.policy.weight(&node, result.iteration_count);
                 if let Some(entry) = scores.iter_mut().find(|x| x.0 == node.move_choice) {
@@ -442,6 +449,7 @@ impl Projection {
 impl Agent for Projection {
     fn name(&self) -> &str { &self.name }
     fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        reanalysis::checkpoint();
         let start = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)?;
         let choice = self.select(v, legal, rng);
         let cost = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)?.checked_sub(start)?;
@@ -465,6 +473,7 @@ Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1
 Use visits-22k for up to five samples of 4000, 5000, 4000, 5000 and 4000 iterations.
 Controls for visits-22k: small-prior uses 1024 teams, heuristic-fallback changes unsupported decisions,
 exchange-only skips search and uses Exchange48 on all non-forced decisions.
+{}
 porygon-search collect DIR... > rows
 porygon-search transfer V7_DIR... > comparison.tsv
 porygon-search stability V7_DIR... > repeats.tsv
@@ -473,8 +482,15 @@ porygon-search relabel REPEATS V7_DIR... > targets.tsv
 porygon-search fit-search value|policy TARGETS V7_DIR... > model
 porygon-search score-search MODEL TRANSFER V7_DIR... > decisions.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
-Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
+Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP);
         return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some(reanalysis::COMMAND) {
+        let Some(selected) = reanalysis::range(&std::env::args().skip(2).collect::<Vec<_>>()) else {
+            eprintln!("{}", reanalysis::HELP);
+            std::process::exit(2);
+        };
+        return reanalysis::run(selected);
     }
     if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "transfer" | "stability" | "redraw" | "fit-pairs" | "relabel" | "fit-search" | "score-search")) {
         return continuations::run(std::env::args().skip(1).collect());

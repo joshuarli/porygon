@@ -32,8 +32,8 @@ fn finish(mut p: Particle, me: SideId, first: Choice, reply: Option<Choice>,
     None
 }
 
-fn trials(particles: &[Particle], me: SideId, mask: &LegalActions, mut rng: BattleRng,
-          responder: &Student, continuation: &dyn Agent) -> Option<String> {
+pub(super) fn trials(particles: &[Particle], me: SideId, mask: &LegalActions, mut rng: BattleRng,
+          responder: &dyn Agent, continuation: &dyn Agent) -> Option<String> {
     let mut results = String::new();
     for _ in 0..8 {
         let parent = rng.sample(particles);
@@ -109,46 +109,64 @@ struct Study {
     close: usize,
 }
 
+pub(super) fn matchup(source: &Teams, seed: u64) -> Result<[pikapro::Team; 2]> {
+    Ok([source.generate(stream_seed(seed, Stream::Teams))?,
+        source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?])
+}
+
+pub(super) fn replay(teams: [pikapro::Team; 2], tape: &Shard, me: SideId,
+    mut observe: impl FnMut(u32, &PlayerView<'_>, &LegalActions, Vec<String>, Option<Choice>) -> Result<()>) -> Result<()> {
+    let seed = tape.match_seed;
+    let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(stream_seed(seed, Stream::Battle))))?;
+    let renderer = Renderer::new(battle.format(), Perspective::Player(me));
+    let mut tracker = PublicTracker::for_format(battle.format());
+    let mut decisions = tape.decisions.iter();
+    for request in 1..=MAX_REQUESTS {
+        if battle.is_over() { break; }
+        let lines = renderer.log(battle.events());
+        for event in battle.drain_events() { tracker.apply(&event); }
+        let own = OwnOverlay::from_request(&battle.request_data(me));
+        let view = PlayerView::new(me, &tracker, &own);
+        let shown = pikapro::legal::shown_actions(&battle, me, &own.revealed());
+        let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
+        let mut joint = [None; 2];
+        for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
+            let d = decisions.next().ok_or("short tape")?;
+            if (request, side) != (d.request, d.side) { return Err("decision drift".into()); }
+            joint[side.index()] = Some(parse_choice_for(&battle, side, &d.choice, &[]).map_err(|e| format!("{e:?}"))?);
+        }
+        observe(request, &view, &shown, lines, joint[me.index()])?;
+        for (side, choice) in SideId::BOTH.into_iter().zip(joint) {
+            if let Some(c) = choice { battle.submit(side, c).map_err(|e| format!("{e:?}"))?; }
+        }
+    }
+    let result = battle.result().ok_or("unfinished game")?;
+    let outcome = match result.winner { None => Outcome::Draw, Some(SideId::P1) => Outcome::P1, Some(SideId::P2) => Outcome::P2 };
+    if outcome != tape.outcome || result.turns != tape.turns || decisions.next().is_some() { return Err("replay drift".into()); }
+    Ok(())
+}
+
 impl Study {
     fn game(&mut self, source: &Teams, tape: &Shard, me: SideId) -> Result<()> {
         let seed = tape.match_seed;
-        let teams = [seed, seed ^ OPPONENT_MASK].map(|key| source.generate(stream_seed(key, Stream::Teams)));
-        let [a,b] = teams;
-        let teams = [a?, b?];
+        let teams = matchup(source, seed)?;
         let mut strategy = Strategy::new(teams[me.index()].clone(), &self.prior, Method::Reuse);
         let stream = if me == SideId::P1 { Stream::AgentP1 } else { Stream::AgentP2 };
+        let mut rng = rng_for(seed, stream);
         let mut redraws = matches!(self.training, Some(SearchTraining::Redraw(_))).then(|| {
             [1_u64, 2].map(|k| (
                 Strategy::new(teams[me.index()].clone(), &self.prior, Method::Reuse),
                 rng_for(seed ^ (k << 60), stream),
             ))
         });
-        let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(stream_seed(seed, Stream::Battle))))?;
-        let renderer = Renderer::new(battle.format(), Perspective::Player(me));
-        let mut tracker = PublicTracker::for_format(battle.format());
-        let mut decisions = tape.decisions.iter();
-        let mut rng = rng_for(seed, stream);
-        for request in 1..=MAX_REQUESTS {
-            if battle.is_over() { break; }
-            let lines = renderer.log(battle.events());
-            for event in battle.drain_events() { tracker.apply(&event); }
-            let own = OwnOverlay::from_request(&battle.request_data(me));
-            let view = PlayerView::new(me, &tracker, &own);
-            let shown = pikapro::legal::shown_actions(&battle, me, &own.revealed());
+        replay(teams, tape, me, |request, view, shown, lines, played| {
             if let Some(filters) = &mut redraws {
                 for (filter, random) in filters {
-                    filter.condition(&view, lines.clone(), &shown, random);
+                    filter.condition(view, lines.clone(), shown, random);
                 }
             }
-            strategy.condition(&view, lines, &shown, &mut rng);
-            let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
-            let mut joint = [None; 2];
-            for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
-                let d = decisions.next().ok_or("short tape")?;
-                if (request, side) != (d.request, d.side) { return Err("decision drift".into()); }
-                joint[side.index()] = Some(parse_choice_for(&battle, side, &d.choice, &[]).map_err(|e| format!("{e:?}"))?);
-            }
-            if let Some(played) = joint[me.index()] {
+            strategy.condition(view, lines, shown, &mut rng);
+            if let Some(played) = played {
                 let fresh = redraws.as_mut().map(|filters| filters.each_mut().map(|(filter, _)|
                     filter.record(played).expect("condition created the frame")));
                 let particles = strategy.record(played).ok_or("missing frame")?;
@@ -168,12 +186,12 @@ impl Study {
                                 };
                                 let first = at(i.parse()?)?;
                                 let second = at(j.parse()?)?;
-                                let mask = pair::candidates(&shown, first, second).ok_or("invalid pair")?;
+                                let mask = pair::candidates(shown, first, second).ok_or("invalid pair")?;
                                 if s.parse::<u64>()? != seed || *side != format!("{me:?}") || turn.parse::<u16>()? != view.turn()
                                     || n.parse::<usize>()? != particles.len()
                                     || trials(particles, me, &mask, chance, &self.agent, &self.agent).as_deref() != Some(*student)
                                 { return Err(format!("stability drift {key}").into()); }
-                                let example = Example::new(&view, &mask, first).ok_or("unencodable pair")?;
+                                let example = Example::new(view, &mask, first).ok_or("unencodable pair")?;
                                 match (training, rest) {
                                     (SearchTraining::Redraw(out), [b]) => {
                                         if reversal(a, b)? {
@@ -192,13 +210,13 @@ impl Study {
                                     }
                                     (SearchTraining::Score { judge, out }, []) => {
                                         let advantage = 2. * target(a, 8)?[0] - 1.;
-                                        let choice = judge.decide(&view, &mask, &mut draw).ok_or("no prediction")?;
+                                        let choice = judge.decide(view, &mask, &mut draw).ok_or("no prediction")?;
                                         if !mask.is_legal(&choice) { return Err("invalid prediction".into()); }
                                         writeln!(out, "{key}\t{seed}\t{advantage}\t{}", u8::from(choice == second))?;
                                     }
                                     (SearchTraining::Relabel(out), [b]) => {
-                                        let scores = self.visits.rank(&view, &shown, &mut draw).ok_or("unsupported root")?;
-                                        let mass = |choice| scores.iter().filter(|x| map(x.0, &shown) == Some(choice))
+                                        let scores = self.visits.rank(view, shown, &mut draw).ok_or("unsupported root")?;
+                                        let mass = |choice| scores.iter().filter(|x| map(x.0, shown) == Some(choice))
                                             .map(|x| x.1).sum::<f64>();
                                         let left = mass(first);
                                         let p = left / (left + mass(second));
@@ -213,8 +231,8 @@ impl Study {
                                 }
                             }
                         } else if self.repeats == 0 {
-                            if let Some(scores) = self.visits.rank(&view, &shown, &mut draw)
-                                && let Some(mask) = shortlist(&scores, &shown)
+                            if let Some(scores) = self.visits.rank(view, shown, &mut draw)
+                                && let Some(mask) = shortlist(&scores, shown)
                             {
                                 self.close += 1;
                                 let index = |s| shown.slot(0).iter().position(|x| x == s).unwrap();
@@ -237,24 +255,18 @@ impl Study {
                             let fields: Vec<_> = row.split_whitespace().collect();
                             let [a,b,scores] = fields.as_slice() else { return Err("bad row".into()); };
                             let first = at(a.parse()?)?;
-                            let mask = pair::candidates(&shown, first, at(b.parse()?)?).ok_or("invalid pair")?;
+                            let mask = pair::candidates(shown, first, at(b.parse()?)?).ok_or("invalid pair")?;
                             if trials(particles, me, &mask, chance, &self.agent, &self.agent).as_deref() != Some(*scores) {
                                 return Err(format!("counterfactual drift {key}").into());
                             }
-                            let example = Example::new(&view, &mask, first).ok_or("unencodable pair")?;
+                            let example = Example::new(view, &mask, first).ok_or("unencodable pair")?;
                             self.examples.push(example.with_distribution(target(scores, self.repeats)?)?);
                         }
                     }
                 }
             }
-            for (side, choice) in SideId::BOTH.into_iter().zip(joint) {
-                if let Some(c) = choice { battle.submit(side, c).map_err(|e| format!("{e:?}"))?; }
-            }
-        }
-        let result = battle.result().ok_or("unfinished game")?;
-        let outcome = match result.winner { None => Outcome::Draw, Some(SideId::P1) => Outcome::P1, Some(SideId::P2) => Outcome::P2 };
-        if outcome != tape.outcome || result.turns != tape.turns || decisions.next().is_some() { return Err("replay drift".into()); }
-        Ok(())
+            Ok(())
+        })
     }
 }
 

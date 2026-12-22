@@ -509,3 +509,51 @@ The rule changed 45 decisions. Nine improved, eleven worsened and 25
 tied. The equal-seed gain over keeping the leader was −0.00314 with
 standard error 0.00522 over 16 seeds. Do not promote this rule or
 spend another competitive window testing it.
+
+## Matching the first reply to Visits
+
+The earlier experiment used Visits after a Student32 reply. To
+measure the effect of the policy that would consume the labels, use
+Visits22k for shortlisting, the opposing reply and both sides of
+every continuation. Use the [two archived v7 windows](arena.md#matched-v7-development-baseline)
+as development positions only. Reserve all 128 team seeds beginning
+at 360448000 for fitting and all 128 beginning at 363724800 for
+testing. Never use the archived winner to train the judge.
+
+Reconstruct two independent Reuse filters per Visits game from
+preview using the player's registration, observations and choices.
+At the first move request with two nonempty pools, a close top pair
+under a new Visits search and both choices available in every particle,
+compare the leader to the runner-up. Continue replaying the original
+tape to verify the outcome. Record request zero for no eligible root.
+This selects early supported decisions and gives at most one row per
+seat per team seed. The two filters can still draw the same sets.
+
+Draw eight paired trials per filter. Within a trial use the same
+hypothetical parent, battle draw, Visits reply and cloned initial
+policy stream for the two choices. Across filters use independent
+trial streams. Use the player's agent stream with seed XOR (k shifted
+left 60 bits) for filters 1 and 2, shortlist 3, trials 4 and 5.
+Each decision retains the 60 ms sample start cutoff. Each sample
+retains the alternating iteration budget. Reject an unfinished branch
+or a tape mismatch. Use a complete block as the unit of publication.
+
+From the root, build the probe as above. Run a block at each offset
+0, 8, …, 120 from each start with up to four concurrent workers.
+Use an unused output path per block. Concatenate in increasing seed
+order with one header per window. Donor search is stochastic.
+The TSV records the menu indices, both lists of visits and return
+sums in sample order and eight doubled score pairs per filter.
+The leader score comes first. Preserve the raw rows when refitting.
+
+```sh
+"$s" reanalyze "$((first+offset))" 8 >"$out.partial" 2>"$out.log" && mv "$out.partial" "$out"
+```
+
+Measure preference agreement as the product of the signs of the
+two eight-pair margins. Keep ties at zero. For the prediction test
+score the difference from always keeping the visit leader, using
+the mean of all 16 paired outcome differences. Average within each
+team seed and report the standard error over seeds. Publish counts
+for exclusions, ties and switches. Keep the two windows disjoint.
+Require positive held-out evidence before a competitive screen.
