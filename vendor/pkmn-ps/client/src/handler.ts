@@ -182,7 +182,9 @@ export class Handler implements Protocol.Handler {
     const slot = poke.slot;
     if (args[3]) poke.healthParse(args[3]);
     poke.removeVolatile('itemremoved' as ID);
-    poke.terastallized = (/tera:([a-z]+)$/i.exec(args[2]))?.[1] as TypeName || undefined;
+    if (args[0] !== 'replace' || poke.side.active[slot] !== poke) {
+      poke.terastallized = (/tera:([a-z]+)$/i.exec(args[2]))?.[1] as TypeName || undefined;
+    }
     if (args[0] === 'switch') {
       const from = this.battle.get('conditions', kwArgs?.from);
       if (poke.side.active[slot]) {
@@ -735,7 +737,7 @@ export class Handler implements Protocol.Handler {
       poke.searchid = `${poke.searchid}, tera:${type}` as PokemonSearchID;
       if (poke.speciesForme.startsWith('Morpeko')) {
         poke.details = poke.details.replace('Morpeko', poke.speciesForme) as PokemonDetails;
-        poke.searchid = `${poke.ident}|${poke.details}` as PokemonSearchID;
+        poke.searchid = `${poke.originalIdent}|${poke.details}` as PokemonSearchID;
       }
     }
   }

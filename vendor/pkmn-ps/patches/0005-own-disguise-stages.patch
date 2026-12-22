@@ -1,0 +1,25 @@
+diff --git a/client/src/battle.ts b/client/src/battle.ts
+index f4dc48e..ea60b52 100644
+--- a/client/src/battle.ts
++++ b/client/src/battle.ts
+@@ -109,6 +109,7 @@ export class Battle {
+       const side = this.getSide(request.side.id);
+ 
+       const team = side.team.slice();
++      const shown = side.active;
+       side.team = [];
+       side.active = [];
+ 
+@@ -157,6 +158,12 @@ export class Battle {
+         }
+       }
+ 
++      for (const [i, pokemon] of side.active.entries()) {
++        const disguise = shown[i];
++        if (!pokemon || !disguise || shown.includes(pokemon) || side.active.includes(disguise)) continue;
++        pokemon.copyVolatileFrom(disguise, 'illusion');
++      }
++
+       if (request.requestType === 'move') {
+         for (const [slot, active] of request.active.entries()) {
+           if (!active) continue;

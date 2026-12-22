@@ -2150,8 +2150,12 @@ export const Protocol = new class {
     }
 
     if (request.requestType === 'wait') request.noCancel = true;
+    if (request.maxChosenTeamSize) request.maxTeamSize = request.maxChosenTeamSize;
     if (request.side) {
       for (const pokemon of request.side.pokemon) {
+        if (pokemon.terastallized && !pokemon.details.includes(', tera:')) {
+          pokemon.details += `, tera:${pokemon.terastallized}`;
+        }
         this.parseDetails(pokemon.ident.substr(4), pokemon.ident, pokemon.details, pokemon);
         this.parseHealth(pokemon.condition, pokemon);
         pokemon.ability = pokemon.ability || pokemon.baseAbility;

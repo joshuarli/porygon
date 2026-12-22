@@ -255,8 +255,13 @@ export class Side {
       pokemon.copyVolatileFrom(oldpokemon, 'illusion');
       pokemon.statusState = {...oldpokemon.statusState};
       if (oldpokemon.terastallized) {
+        const tera = `, tera:${oldpokemon.terastallized}`;
         pokemon.terastallized = oldpokemon.terastallized;
+        pokemon.details = `${pokemon.details}${tera}` as PokemonDetails;
+        pokemon.searchid = `${pokemon.searchid}${tera}` as PokemonSearchID;
         oldpokemon.terastallized = undefined;
+        oldpokemon.details = oldpokemon.details.replace(tera, '') as PokemonDetails;
+        oldpokemon.searchid = oldpokemon.searchid.replace(tera, '') as PokemonSearchID;
       }
       // we don't know anything about the illusioned pokemon except that it's not fainted
       // technically we also know its status but only at the end of the turn, not here

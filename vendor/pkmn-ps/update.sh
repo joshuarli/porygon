@@ -42,7 +42,7 @@ done <"$here/files.txt"
 
 for patch in "$here"/patches/*.patch; do
     test -e "$patch" || continue
-    git -C "$work/tree" apply "$patch"
+    GIT_CEILING_DIRECTORIES="$work" git -C "$work/tree" apply "$patch"
 done
 
 if test "$mode" = --check; then

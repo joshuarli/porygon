@@ -109,6 +109,7 @@ export class Battle {
       const side = this.getSide(request.side.id);
 
       const team = side.team.slice();
+      const shown = side.active;
       side.team = [];
       side.active = [];
 
@@ -155,6 +156,12 @@ export class Battle {
             pokemon.slot = i;
           }
         }
+      }
+
+      for (const [i, pokemon] of side.active.entries()) {
+        const disguise = shown[i];
+        if (!pokemon || !disguise || shown.includes(pokemon) || side.active.includes(disguise)) continue;
+        pokemon.copyVolatileFrom(disguise, 'illusion');
       }
 
       if (request.requestType === 'move') {
