@@ -123,9 +123,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    proposals at decision time. Keep all existing test draws retired.
    Replicate on fresh archetypes and a second independent opponent
    before any external promotion.
-3. Extend the [preview benchmark](reconstruction.md) to conditional
-   continuations after the first observed turn. Measure true-set survival,
-   predictive loss and search availability separately. Test guided-seeds
+3. The [first-turn benchmark](reconstruction.md#first-observed-turn)
+   retained proposals in 351/512 games without refills. Matched Tera
+   Brier loss rose from 0.610109 to 0.679830. Measure recovery with
+   fresh proposals and separate attrition from calibration. Test guided-seeds
    against guided-reuse on common draws with matched spending. The fresh
    v3 pilots improved coverage but left score differences unresolved.
 4. Qualify v4 against Showdown requests for hidden trapping, locked moves,

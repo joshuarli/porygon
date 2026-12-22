@@ -36,3 +36,41 @@ for guided-seeds. Scores were 182 vs 184 per 256, inconclusive. Extra
 preview diversity alone did not resolve later particle loss.
 
 Run `cargo run --offline --locked --example reconstruct` and `cargo test --offline --locked --example reconstruct`. The test accepts the matching synthetic preview and rejects a different roster, a conflicting own registration and a non-preview request. It does not establish observation isolation across hidden sets or continuation equivalence. No performance, calibration or search-strength result is implied.
+
+## First observed turn
+
+Use 512 fresh Sets seeds 330956800–330957311. Generate the P2 team
+with the opponent mask. Both players use the native heuristic on
+their own observations with separate agent streams. Score P1's
+beliefs only. Draw three independent teams at preview from the
+4096-team prior, using the match seed directly for the proposal RNG.
+Replay each particle through the first turn, including replacements
+and waits, with 48 attempts per transition and accepted seed reuse.
+Require exact player logs and own requests. Do not replenish lost
+particles. At turn two, run the guided-seeds selector on surviving
+particles and check the selected choice against actual legality.
+
+The evaluator aligns registrations by base species because a preview
+can hide a form. A true set still requires the exact form and all
+other canonical fields. Score Tera with the empirical frequencies
+among surviving teams. Exclude empty beliefs from prediction scores
+and count those failures in coverage. The matched preview row uses
+the initial particles only for the same games that have survivors.
+
+| Stage | Games with proposals | True sets represented | Tera Brier |
+| --- | ---: | ---: | ---: |
+| Preview | 512 | 1402/3072 | 0.608435 |
+| Matched preview | 351 | 989/2106 | 0.610109 |
+| Turn two | 351 | 843/2106 | 0.679830 |
+
+Only 351/512 games retained any proposal. The selector returned
+345 legal choices across 503 strategic requests using 99905 simulations.
+On matched games set coverage fell and Tera loss rose. The smaller
+sample of surviving particles can raise loss even if conditioning is
+informative. These scores measure attrition without refills. The
+full-prior preview score above uses a different estimator. Do not
+infer playing strength or matched CPU from this experiment.
+
+```sh
+cargo test --offline --locked --release -p porygon --example arena -- --include-ignored --nocapture
+```

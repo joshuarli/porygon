@@ -165,3 +165,124 @@ fn fork_matches_fresh_pikapro_for_every_root_pair() {
         }
     }
 }
+
+#[derive(Default)]
+struct Posterior {
+    covered: usize,
+    true_sets: usize,
+    tera_loss: f64,
+}
+
+impl Posterior {
+    fn score(&mut self, truth: &Team, teams: &[Team]) {
+        use super::super::strata::canonical;
+        if teams.is_empty() { return; }
+        self.covered += 1;
+        let n = teams.len() as f64;
+        let dex = Format::gen9_ou().dex;
+        let base = |s: &PokemonSet| dex.species(s.species).base_species;
+        for actual in &truth.sets {
+            let draws: Vec<_> = teams.iter().map(|team|
+                team.sets.iter().find(|s| base(s) == base(actual)).expect("preview species")
+            ).collect();
+            self.true_sets += usize::from(draws.iter().any(|s|
+                canonical((*s).clone()) == canonical(actual.clone())));
+            let matches = draws.iter().filter(|s| s.tera_type == actual.tera_type).count();
+            let equal: usize = draws.iter().map(|s|
+                draws.iter().filter(|t| s.tera_type == t.tera_type).count()).sum();
+            self.tera_loss += 1. - 2. * matches as f64 / n + equal as f64 / (n*n);
+        }
+    }
+
+    fn report(&self, phase: &str) {
+        let sets = 6*self.covered;
+        assert!(sets > 0 && self.true_sets <= sets);
+        println!("{phase} covered={} sets={sets} supported={} tera_brier={:.6}",
+            self.covered, self.true_sets, self.tera_loss / sets as f64);
+    }
+}
+
+#[test]
+fn posterior_scores_only_covered_roots_and_uses_all_draws() {
+    let [truth, _] = teams();
+    let mut alternative = truth.clone();
+    let lead = &mut alternative.sets[0];
+    lead.tera_type = if lead.tera_type.is_some() { None } else { Some(pikapro::data::Type::Fire) };
+    let mut stats = Posterior::default();
+    stats.score(&truth, &[]);
+    stats.score(&truth, &[truth.clone(), alternative.clone()]);
+    assert_eq!((stats.covered, stats.true_sets, stats.tera_loss), (1, 6, 0.5));
+    stats.score(&truth, &[alternative]);
+    assert_eq!((stats.covered, stats.true_sets, stats.tera_loss), (2, 11, 2.5));
+}
+
+#[test]
+#[ignore = "offline calibration over 512 fresh registrations"]
+fn condition_through_first_turn() {
+    use super::super::tree::policy;
+    use porygon::contract::rng_for;
+    let source = Teams::gen9ou_sets().unwrap();
+    let prior = Prior::generate(&source).unwrap();
+    let mut preview = Posterior::default();
+    let mut retained = Posterior::default();
+    let mut matched = Posterior::default();
+    let (mut strategic, mut searched, mut simulations) = (0, 0, 0);
+    let me = SideId::P1;
+    for seed in 330_956_800..330_957_312 {
+        let own = source.generate(stream_seed(seed, Stream::Teams)).unwrap();
+        let truth = source.generate(stream_seed(seed ^ porygon::teams::OPPONENT_MASK, Stream::Teams)).unwrap();
+        let battle = Battle::new(Format::gen9_ou(), [own.clone(), truth.clone()],
+            BattleOptions::new(Seed::fast(stream_seed(seed, Stream::Battle)))).unwrap();
+        let renderer = Renderer::new(battle.format(), Perspective::Player(me));
+        let mut actual = Particle { public: PublicTracker::for_format(battle.format()), battle };
+        let mut agents = [Stream::AgentP1, Stream::AgentP2].map(|s| rng_for(seed, s));
+        let mut rng = BattleRng::new(Seed::fast(seed));
+        let observe = |p: &mut Particle| {
+            let lines = renderer.log(p.battle.events());
+            p.observe();
+            Frame { lines, overlay: OwnOverlay::from_request(&p.battle.request_data(me)),
+                played: None, accepted_seed: Some(Default::default()) }
+        };
+        let mut last = observe(&mut actual);
+        let view = PlayerView::new(me, &actual.public, &last.overlay);
+        let mut proposals = Vec::new();
+        let mut initial = Vec::new();
+        for _ in 0..3 {
+            if let Some(team) = prior.draw(&view, &mut rng, None, None)
+                && let Some(p) = Particle::start(&own, team.clone(), &last, &mut rng) {
+                initial.push(team.clone());
+                proposals.push((team, p));
+            }
+        }
+        preview.score(&truth, &initial);
+        let mut counts = Counts::default();
+        for _ in 0..porygon::engine::MAX_REQUESTS {
+            last.played = policy(&actual, me, &mut agents[0], &Heuristic);
+            let reply = policy(&actual, me.foe(), &mut agents[1], &Heuristic);
+            assert!(actual.advance(me, last.played, reply));
+            let next = observe(&mut actual);
+            proposals = proposals.into_iter().filter_map(|(team, p)|
+                p.condition(&last, &next, &mut rng, 48, &mut counts, None).map(|child| (team, child))
+            ).collect();
+            last = next;
+            if actual.battle.turn() >= 2 { break; }
+        }
+        assert_eq!(actual.battle.turn(), 2);
+        let (teams, particles): (Vec<_>, Vec<_>) = proposals.into_iter().unzip();
+        retained.score(&truth, &teams);
+        if !teams.is_empty() { matched.score(&truth, &initial); }
+        let shown = pikapro::legal::shown_actions(&actual.battle, me, &last.overlay.revealed());
+        if shown.joint().len() < 2 { continue; }
+        strategic += 1;
+        let view = PlayerView::new(me, &actual.public, &last.overlay);
+        let base = Heuristic.decide(&view, &shown, &mut rng).unwrap();
+        if let Some(choice) = select(&particles, &view, &shown, base, Method::Seeds, &mut rng, &mut simulations) {
+            assert!(actual.battle.legal_actions(me).is_legal(&choice));
+            searched += 1;
+        }
+    }
+    preview.report("preview");
+    matched.report("matched_preview");
+    retained.report("turn_two");
+    println!("strategic={strategic} searched={searched} simulations={simulations}");
+}
