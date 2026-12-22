@@ -557,3 +557,32 @@ the mean of all 16 paired outcome differences. Average within each
 team seed and report the standard error over seeds. Publish counts
 for exclusions, ties and switches. Keep the two windows disjoint.
 Require positive held-out evidence before a competitive screen.
+
+### Predicting the benefit of the runner-up
+
+Freeze one predictor before generating the second window. Fit on
+360448000–360448127, evaluate once on 363724800–363724927. Use
+the runner-up score minus the leader score, averaging 16 paired
+trials. Keep every eligible seat equally weighted in fitting. Fit
+an intercept and ten standardized features by least squares with
+penalty 20 times the sum of squared slopes. Use population standard
+deviations from training, with scale one for constant features.
+
+Use the log ratio of summed visit shares, the difference of average
+sample values, the difference of the worst sample values, the
+population standard deviation of per-sample differences, the fraction
+of samples won on value with half for ties, and the difference of
+visit-weighted values. Include four differences of action indicators
+for switching, using Tera, positive priority and status. Each contrast
+takes the runner-up first. No filter counts, hidden sets, observations
+after the choice or terminal labels enter the feature vector.
+
+Override only if the predicted benefit exceeds 0.02. Count missing
+roots and retained leaders as zero gain. Average over both seats
+within each of the 128 evaluation seeds. Invert the same 99 equally
+weighted bets as the transfer test for a one-sided 95% lower bound.
+At null mean d the bet fractions are k / (100 × (1 + d)) for k from
+1 to 99. Require a positive lower bound. Report agreement and
+prediction error descriptively. A pass justifies a fresh live screen
+only. The trial responses use hypothetical teams and one intervention
+per eligible game.
