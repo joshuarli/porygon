@@ -186,6 +186,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.
+   A [terminal value model](paired-search.md#external-forecast-results)
+   trained on Visits self-play reduced external Brier loss from
+   0.176208 to 0.156248 versus the recalibrated donor. Freeze the
+   weights. Test whether position forecasts improve live search
+   decisions under the same budget. Check the search-only control.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training
    and test draws at 442368000, 445644800 and 448921600. Compare

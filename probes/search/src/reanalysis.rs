@@ -13,14 +13,23 @@ pub(super) const EMPTY: &str = "0\t0\t0\t0\t-\t-\t-\t-\t-\t-";
 pub(super) struct Dataset {
     pub directory: &'static str,
     pub windows: [u64; 2],
+    pub pairs: u64,
     pub manifest: &'static str,
 }
 
 pub(super) const CONTROL: Dataset = Dataset {
     directory: "v7-22k",
+    pairs: 128,
     windows: [360448000, 363724800],
     manifest: "e6e5b4b282a7d0e2c092b23a2cfed1ff28f149c4a5e449618a30bb431dbc57af",
 };
+pub(super) const V10: Dataset = Dataset {
+    directory: "v10-paced",
+    pairs: 256,
+    windows: [491520000, 494796800],
+    manifest: "4cc235bacb3a588ccc7a9ef9aeec4a2d0c15198872767e83e7b8de88cf331a0e",
+};
+
 pub const COMMAND: &str = "reanalyze";
 pub const HELP: &str = "porygon-search reanalyze FIRST PAIRS
   Replay Visits22k from probes/search/evidence/v7-22k and emit one TSV row per game.
@@ -35,7 +44,7 @@ pub fn range(args: &[String]) -> Option<std::ops::Range<u64>> {
     let start = first.parse::<u64>().ok()?;
     let n = count.parse::<u64>().ok()?;
     let end = start.checked_add(n)?;
-    (n > 0 && CONTROL.windows.iter().any(|&w| start >= w && end <= w + 128)).then_some(start..end)
+    (n > 0 && CONTROL.windows.iter().any(|&w| start >= w && end <= w + CONTROL.pairs)).then_some(start..end)
 }
 
 pub(super) fn games(dataset: &Dataset, selected: std::ops::Range<u64>) -> Result<Vec<(SideId, Shard)>> {
@@ -56,7 +65,7 @@ pub(super) fn games(dataset: &Dataset, selected: std::ops::Range<u64>) -> Result
         Ok(())
     })?;
     let mut output = Vec::new();
-    for seed in dataset.windows.into_iter().flat_map(|w| w..w+128) {
+    for seed in dataset.windows.into_iter().flat_map(|w| w..w+dataset.pairs) {
         let mut row = lines.next().ok_or("short receipt")?.split('\t');
         if row.next() != Some(&seed.to_string()) { return Err("unexpected seed".into()); }
         if !selected.contains(&seed) { continue; }

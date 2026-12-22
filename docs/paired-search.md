@@ -919,3 +919,30 @@ replay and rosters disjoint from training and the prior. CPU matching
 is a separate test of the competitive baseline. This transfer test
 uses ten batches against Foul Play after training on eleven-batch
 self-play. A pass licenses a live research screen only.
+
+### External forecast results
+
+All [1024 trajectories](../probes/search/evidence/value/v10) passed
+replay. Of 27698 eligible Porygon requests, 27069 produced a shared
+projection. The frozen weights reduced Brier loss on these requests
+with equal game and seed weights. Each bound accounts for the two
+predeclared controls. The gain is the control loss minus model loss.
+
+| Predictor | Loss | Gain | Paired SE | Lower bound |
+| --- | ---: | ---: | ---: | ---: |
+| Absolute donor | 0.178965 | 0.022717 | 0.002780 | 0.010385 |
+| Recalibrated donor | 0.176208 | 0.019960 | 0.002618 | 0.007821 |
+| Frozen Visits | 0.156248 | | | |
+
+The [archive check](arena.md#matched-v10-development-baseline)
+verifies disjoint rosters including the prior, smoke, training and
+test draws. The transfer replay binds projections to the Porygon
+seat in each manifest. Observations and legal requests are rebuilt
+before submitting the recorded joint actions. Both lower bounds
+are positive. A prospective action comparison remains necessary.
+
+```sh
+target/release/examples/v4 v10-paced verify probes/search/evidence/v10-paced
+"$s" distill transfer "$TMPDIR/forecast"
+diff -qr "$TMPDIR/forecast" probes/search/evidence/value/v10
+```

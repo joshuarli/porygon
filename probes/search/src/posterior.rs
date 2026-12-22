@@ -13,14 +13,14 @@ pub const HELP: &str = "porygon-search posterior
   Example: porygon-search posterior";
 
 const TRAIN: [Dataset; 2] = [
-    Dataset { directory: "v7-4100", windows: [340787200,344064000],
+    Dataset { directory: "v7-4100", pairs: 128, windows: [340787200,344064000],
         manifest: "839c87cfb0369b40151dac60143f9f4d3fd1dd03080c42b14f8bdf88de3d120d" },
-    Dataset { directory: "v7-3550", windows: [347340800,350617600],
+    Dataset { directory: "v7-3550", pairs: 128, windows: [347340800,350617600],
         manifest: "e5fdaf574f1ca8f5151dac60143f9f4d9f146e006235d9203a5f3ebac58c09a1" },
 ];
-const VALIDATE: Dataset = Dataset { directory: "v7-3750", windows: [353894400,357171200],
+const VALIDATE: Dataset = Dataset { directory: "v7-3750", pairs: 128, windows: [353894400,357171200],
     manifest: "e5fdaf574f1ca8f5151dac60143f9f4d9f146e006235d9203f9181ef729dd2e7" };
-const REPLICATE: Dataset = Dataset { directory: "v5", windows: [294912000,298188800],
+const REPLICATE: Dataset = Dataset { directory: "v5", pairs: 128, windows: [294912000,298188800],
     manifest: "a3f17369ebda403321fcf9770b79a753c63970814dcc6ae42c0bbebc8afbe443" };
 
 const D: usize = 10;

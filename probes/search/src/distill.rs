@@ -25,7 +25,9 @@ porygon-search distill fit TRAIN.tsv TEST.tsv NEW_DIR
 porygon-search distill value TRAIN.tsv TEST.tsv NEW_DIR
   Fit terminal win probabilities to the archived Paced Visits self-play traces from 1ccbe77.
   Compare with donor scores using the same projections and one paired observation per game.
-  Example: porygon-search distill value train.tsv test.tsv probabilities";
+  Example: porygon-search distill value train.tsv test.tsv probabilities
+porygon-search distill transfer NEW_DIR
+  Replay both v10 windows. Score the frozen outcome model on Visits requests, by seed pair.";
 
 fn range(first: u64, count: u64) -> Option<Range<u64>> {
     let end = first.checked_add(count)?;
@@ -129,6 +131,7 @@ pub fn run(args: &[String]) -> Result<()> {
             collect(seeds)
         }
         [cmd, train, test, dir] if cmd == "fit" => fit::run(train.as_ref(), test.as_ref(), dir.as_ref()),
+        [cmd, dir] if cmd == "transfer" => value::transfer(dir.as_ref()),
         [cmd, train, test, dir] if cmd == "value" => value::run(train.as_ref(), test.as_ref(), dir.as_ref()),
         _ => Err(HELP.into()),
     }

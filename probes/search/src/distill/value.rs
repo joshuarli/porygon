@@ -192,6 +192,25 @@ fn loss(game: &Game, slope: f64, weights: &Row) -> [f64;3] {
     errors.map(|x| x / game.positions.len() as f64)
 }
 
+fn report(summary: &mut fs::File, scores: &[[f64;3]], bounds: bool) -> Result<()> {
+    let [raw,calibrated,value]: [f64;3] = std::array::from_fn(|i| {
+        scores.iter().map(|row| row[i]).sum::<f64>() / scores.len() as f64
+    });
+    writeln!(summary, "donor={raw:.8} calibrated={calibrated:.8} value={value:.8}")?;
+    if bounds {
+        let mut pass = true;
+        for (i,label) in ["donor","calibrated"].into_iter().enumerate() {
+            let delta = scores.iter().map(|x| x[i]-x[2]).collect::<Vec<_>>();
+            let (gain,se) = estimate(&delta);
+            let lower = lower_at(&delta, 40.);
+            pass &= lower > 0.;
+            writeln!(summary, "vs {label} gain={gain:.8} se={se:.8} lower={lower:.8}")?;
+        }
+        writeln!(summary, "passed={pass}")?;
+    }
+    Ok(())
+}
+
 fn compare(train: &Path, test: &Path, dir: &Path) -> Result<()> {
     fit::distinct(&Teams::gen9ou_sets()?)?;
     let engine = Projection::new(TEACHER)?;
@@ -206,36 +225,101 @@ fn compare(train: &Path, test: &Path, dir: &Path) -> Result<()> {
     for (games,name,id) in [(&fitting,"train",corpus),(&testing,"test",validation)] {
         let mut out = fs::File::create_new(dir.join(format!("{name}.tsv")))?;
         writeln!(out, "seed\toutcome\tpositions\tunavailable\tdonor\tcalibrated\tvalue")?;
-        let mut totals = [0.;3];
-        let mut differences = [Vec::new(),Vec::new()];
+        let mut scores = Vec::new();
         for game in games {
             let losses = loss(game, slope, &weights);
-            for i in 0..3 { totals[i] += losses[i]; }
-            for i in 0..2 { differences[i].push(losses[i]-losses[2]); }
+            scores.push(losses);
             writeln!(out, "{}\t{}\t{}\t{}\t{}\t{}\t{}", game.seed, game.outcome.as_str(),
                 game.positions.len(),game.unavailable,losses[0],losses[1],losses[2])?;
         }
-        let [raw,calibrated,value] = totals.map(|x| x/games.len() as f64);
         let positions: usize = games.iter().map(|g| g.positions.len()).sum();
         let unavailable: usize = games.iter().map(|g| g.unavailable).sum();
         writeln!(summary, "{name} {id} games={} positions={positions} unavailable={unavailable}", games.len())?;
-        writeln!(summary, "donor={raw:.8} calibrated={calibrated:.8} value={value:.8}")?;
-        if name == "test" {
-            let mut pass = true;
-            for (label,delta) in ["donor","calibrated"].into_iter().zip(differences) {
-                let (gain,se) = estimate(&delta);
-                let lower = lower_at(&delta, 40.);
-                pass &= lower > 0.;
-                writeln!(summary, "vs {label} gain={gain:.8} se={se:.8} lower={lower:.8}")?;
-            }
-            writeln!(summary, "passed={pass}")?;
-        }
+        report(&mut summary, &scores, name == "test")?;
     }
     Ok(())
 }
 
 pub(super) fn run(train: &Path, test: &Path, dir: &Path) -> Result<()> {
     fit::publish(dir, |staging| compare(train, test, staging))
+}
+
+const FROZEN: &str = include_str!("../../evidence/value/value.txt");
+
+fn decode(text: &str) -> Result<(f64, Row)> {
+    let mut lines = text.lines();
+    let mut header = lines.next().ok_or("missing value header")?.split_whitespace();
+    if header.next() != Some("visits-value-1")
+        || header.next() != Some("b3371b5ff93180daa3e69f3dfa374de9701ed9bfa84b7a8dc4a8da6ddbd20b28") {
+        return Err("unknown value model".into());
+    }
+    let slope = header.next().ok_or("missing slope")?.parse::<f64>()?;
+    let mut weights = [0.;WIDTH];
+    for w in &mut weights {
+        *w = lines.next().ok_or("missing value coefficient")?.parse::<f64>()?;
+    }
+    if !slope.is_finite() || weights.iter().any(|w| !w.is_finite())
+        || header.next().is_some() || lines.next().is_some() {
+        return Err("invalid value parameters".into());
+    }
+    Ok((slope,weights))
+}
+
+fn external(dir: &Path) -> Result<()> {
+    use crate::{continuations, reanalysis::{V10,games}};
+    use pikapro::Request;
+    let source = Teams::gen9ou_sets()?;
+    let engine = Projection::new(TEACHER)?;
+    let (slope, weights) = decode(FROZEN)?;
+    let mut out = fs::File::create_new(dir.join("v10.tsv"))?;
+    writeln!(out, "seed\tseat\toutcome\tpositions\tunavailable\tdonor\tcalibrated\tvalue")?;
+    let mut scores = Vec::new();
+    let (mut total,mut omitted) = (0,0);
+    let tapes = games(&V10, 0..u64::MAX)?;
+    for pair in tapes.chunks_exact(2) {
+        let mut score = [0.;3];
+        for (seat,tape) in pair {
+            let seed = tape.match_seed;
+            let teams = continuations::matchup(&source, seed)?;
+            let mut game = Game { seed, outcome: tape.outcome, positions: Vec::new(), unavailable: 0 };
+            continuations::replay(teams, tape, *seat, |request, view, shown, _, played| {
+                interrupt::checkpoint();
+                if played.is_some() && !view.own.updated && !matches!(shown.request(), Request::TeamPreview { .. }) {
+                    if let Some(p) = project(&engine, view, shown, seed, request as usize) {
+                        game.positions.push(p);
+                    } else { game.unavailable += 1; }
+                }
+                Ok(())
+            })?;
+            if game.positions.is_empty() { return Err(format!("unscorable {seed} {seat:?}").into()); }
+            let len = game.positions.len();
+            total += len;
+            omitted += game.unavailable;
+            let losses = loss(&game, slope, &weights);
+            for i in 0..3 { score[i] += 0.5 * losses[i]; }
+            writeln!(out, "{seed}\t{seat:?}\t{}\t{len}\t{}\t{}\t{}\t{}", game.outcome.as_str(),
+                game.unavailable,losses[0],losses[1],losses[2])?;
+        }
+        scores.push(score);
+    }
+    let mut summary = fs::File::create_new(dir.join("comparison.txt"))?;
+    writeln!(summary, "v10 {} pairs={} positions={total} unavailable={omitted}", V10.manifest, scores.len())?;
+    report(&mut summary, &scores, true)
+}
+
+pub(super) fn transfer(dir: &Path) -> Result<()> {
+    fit::publish(dir, external)
+}
+
+#[test]
+fn frozen_calibration_requires_complete_finite_weights_and_known_source() {
+    let (slope, weights) = decode(FROZEN).unwrap();
+    assert!((slope - 0.99841136).abs() < 1e-7);
+    assert!(weights[0] > 0. && weights[0] < slope);
+    for bad in [FROZEN.replace("b3371b5f", "00000000"), FROZEN.replace("0.9984113617717456", "NaN"),
+        format!("{FROZEN}0\n"), FROZEN.lines().take(WIDTH).collect::<Vec<_>>().join("\n")] {
+        assert!(decode(&bad).is_err());
+    }
 }
 
 #[test]

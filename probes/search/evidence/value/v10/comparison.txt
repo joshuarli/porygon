@@ -1,0 +1,5 @@
+v10 4cc235bacb3a588ccc7a9ef9aeec4a2d0c15198872767e83e7b8de88cf331a0e pairs=512 positions=27069 unavailable=629
+donor=0.17896536 calibrated=0.17620828 value=0.15624809
+vs donor gain=0.02271728 se=0.00278048 lower=0.01038456
+vs calibrated gain=0.01996019 se=0.00261762 lower=0.00782063
+passed=true
