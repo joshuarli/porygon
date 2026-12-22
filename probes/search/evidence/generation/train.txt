@@ -1,0 +1,4 @@
+reply-selfplay-1-4d19e8a1d48f6cd8ada7b9387884babfbcc5daf4af3a3a9f9e01831ba56cad30 manifest=0efc1a695bc9bfcdf9f34962ba08e0801fc5552358a9da0efa9c9de6433add97 parent=projection-PacedVisits(10)-d1b34f53c5251871f58852fb80af29521437c0b7bebe82ae38cfe16c37c68dd9-fitted-replies-6-8ab7304b538958610ab852f6c87bf9be60e3719563e67cfc752f5595024c10da
+train digest=e6f5b4ad9cbc0d30f8a6147acf6500c6c5d3d6b5c987a0b3d7b77f80ccd3ebd9 p1_p2_draw=[1982, 2114, 0]
+p1 Meter { ns: 3064114622000, peak: 67669000, calls: 124678, samples: 1095746, iterations: 2743277000, partial: 270, forced: 3364, fallback: 2806 }
+p2 Meter { ns: 3078130416000, peak: 68306000, calls: 124418, samples: 1100557, iterations: 2749157000, partial: 272, forced: 3192, fallback: 2237 }

@@ -1869,6 +1869,47 @@ only the 1024 held-out games for inference. These tests measure
 forecast quality on the parent's distribution. They do not count as
 additional matches against any opponent.
 
+### Self-play archive
+
+The [training games](../probes/search/evidence/generation/train.tsv.gz)
+and [held-out games](../probes/search/evidence/generation/test.tsv.gz)
+passed the eca24b7 verifier after decompression. Use that revision for
+the two verify commands. The [training receipt](../probes/search/evidence/generation/train.txt)
+records 1982 and 2114 wins in seat order, the
+[test receipt](../probes/search/evidence/generation/test.txt) 506
+and 518. Neither split contained a draw. Both players ran the same
+policy. These seat totals are descriptive.
+
+| Split | Decisions | Searched | Fallback | Iterations | Player CPU s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Train](../probes/search/evidence/generation/train-blocks.tsv) | 249096 | 237497 | 5043 | 5492434000 | 6142.245 |
+| [Test](../probes/search/evidence/generation/test-blocks.tsv) | 62879 | 59976 | 1319 | 1380390000 | 1539.047 |
+
+The remaining 8140 decisions were forced. Across repeated projections
+the donor logged 111911 unknown Light Clay items, 14939 Leppa Berry
+and 3687 Scope Lens. On the shared M5 Max, three overlapping jobs used
+one worker for training blocks 0–79, two for 80–119 and two for the
+remaining training blocks and test split. They took 4103.58, 1062.29
+and 1073.67 s elapsed respectively with 7713.69 CPU s combined.
+Maximum process RSS was 31408128 bytes. The longest player decision
+cost 68.306 ms CPU.
+
+### Value refit result
+
+At 569273a the value command in [the procedure above](#predicting-the-next-generation)
+used 235857 positions to estimate the [coefficients](../probes/search/evidence/generation/value/model.txt).
+It scored 59520 positions on fresh games. Projecting the observations
+failed 5046 times during training and 1311 times during evaluation.
+The [paired comparison](../probes/search/evidence/generation/value/comparison.txt)
+gave losses 0.155908 frozen, 0.155700 refit and 0.154469 expanded.
+The expanded model's gain over frozen was 0.001439 with a lower
+bound of −0.005347. None of the three lower bounds cleared zero.
+Keep both variants out of live use. See the individual
+[training](../probes/search/evidence/generation/value/train.tsv.gz)
+and [test](../probes/search/evidence/generation/value/test.tsv.gz)
+losses. One worker used 9.38 CPU s over 9.67 s with 150880256 bytes
+peak RSS.
+
 ## Matched v11 comparison
 
 Use [v11](arena.md#v11-and-taunt-on-the-last-affected-turn) and the

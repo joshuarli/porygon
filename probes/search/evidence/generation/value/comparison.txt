@@ -1,0 +1,9 @@
+train c68004a171f141ce0574f429c744cbc0e7eb0f6aca7322c00f4a81f69a4cd6a0 games=4096 positions=235857 unavailable=5046 donor=0.171965749
+test df8581b8def0a70e70f1af67a141dae1a3016b2dec35d56a726760bc317b5644 games=1024 positions=59520 unavailable=1311 donor=0.172086008
+paired_games=1024 unsupported_contributes_zero=true
+frozen paired_loss=0.155908428
+refit paired_loss=0.155700333
+expanded paired_loss=0.154469007
+refit vs frozen gain=0.000208095 se=0.000647148 lower=-0.006513538 passed=false
+expanded vs frozen gain=0.001439421 se=0.000742427 lower=-0.005347293 passed=false
+expanded vs refit gain=0.001231326 se=0.000334283 lower=-0.005361760 passed=false

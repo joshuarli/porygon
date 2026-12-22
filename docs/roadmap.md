@@ -240,9 +240,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    The [six-batch direct comparison](paired-search.md#direct-search-improvement)
    beat its Paced Visits teacher twice at matched CPU (58.64% and
    60.84%). Retire the smoke through both direct windows beginning
-   at 809369600 through 822476800. [Refit and test both predictors](paired-search.md#predicting-the-next-generation)
-   on the parent's own choices and outcomes at 825753600 and
-   829030400. Reserve [two direct comparisons](paired-search.md#direct-tests-of-the-next-generation)
+   at 809369600 through 822476800. All [5120 parent games](paired-search.md#self-play-archive)
+   replayed. Both [value refits](paired-search.md#value-refit-result)
+   missed their lower bounds. Keep the reply tests on the same
+   training split at 825753600 and held-out split at 829030400. Reserve [two direct comparisons](paired-search.md#direct-tests-of-the-next-generation)
    at 924057600 through 953548800. Test [sampling predicted replies](paired-search.md#sampling-predicted-replies)
    against the original fitted shortlist, holding the weights fixed.
    Retire the four smoke pairs at 907673600. Use 910950400 and if
