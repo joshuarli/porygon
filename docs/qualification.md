@@ -788,3 +788,35 @@ The public tracker classifications are derived from matched events.
 Use the original commands, draws and Showdown trace for a disputed
 case. Keep the format experimental until the unobserved effects,
 clause behavior and interactions have independent evidence.
+
+### Counts and missing events
+
+The [compressed inventory](../probes/search/evidence/oracle/effects.tsv.gz)
+has 3553 rows plus header. The replay at ef8987a agreed on all 245
+receipts. Uncompressed SHA-256 is
+`3f384e45ce250d544ab9a245cc7683889cf63599a28fee492a9749d9643dce93`.
+One process took 703.17 s elapsed, 579.06 CPU s and 135036928 bytes
+peak RSS on the shared M5 Max. These are costs for deriving the
+inventory from the existing recordings.
+
+| Kind | Registered IDs | Observed events |
+|---|---:|---|
+| Species | 451 | 453 on entry including Mimikyu-Busted and Eiscue-Noice. No Tera events. |
+| Ability | 178 | 167 shown. 82 had events other than registration or display. |
+| Item | 35 | 35 shown. 10 had events other than registration, display or removal. |
+| Move | 308 | 297 registered moves announced, plus Struggle. |
+
+All 28724471 announcements balance by move. The public tracker
+reported damage for 23899535, no recorded damage on a hit for
+2467471, immunity for 952041, a miss for 724560, failure for 652591
+and protection for 24915. Another 3358 have no separate final turn
+record, including 1716 Thunder Wave and 351 Sleep Talk. Leave them
+unclassified. The tracker also marked 1089335 critical and 41668
+multiple-hit results.
+
+Belly Drum, Court Change, Endeavor, Healing Wish, Mirror Coat,
+Morning Sun, Rain Dance, Sacred Fire, Sunny Day, Switcheroo and
+Tailwind were registered but never announced. Illusion has only
+a registration row despite 30268 visible replacements. Treat these
+gaps as targets for controlled fixtures. More games from the same
+population cannot establish general mechanics coverage.
