@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porygon Play</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23e8476a' d='M4 12 16 4l12 8-4 14H8z'/%3E%3Cpath fill='%231e88b5' d='m16 4 12 8-12 5z'/%3E%3C/svg%3E">
+<link rel="license" href="/licenses.txt">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <h1 class="brand">Porygon Play</h1>
+  <div class="opponent">
+    <p><strong id="opponent-name"></strong> <span class="thinking" id="thinking" data-on="false">is thinking</span></p>
+    <p class="opponent-about" id="opponent-about"></p>
+  </div>
+  <p class="turn" id="turn"></p>
+  <button class="secondary" type="button" id="new-battle">New battle</button>
+</header>
+<p class="trouble" id="trouble"></p>
+<main class="board">
+  <section class="arena" id="arena">
+    <div class="backdrop" id="backdrop"></div>
+    <div class="overview">
+      <div class="roster" id="foe-team"></div>
+      <div class="conditions" id="foe-conditions"></div>
+      <div class="conditions" id="field-conditions"></div>
+    </div>
+    <div class="actives" data-side="foe" id="foe-active"></div>
+    <div class="actives" data-side="own" id="own-active"></div>
+    <div class="footing">
+      <div class="conditions" id="own-conditions"></div>
+      <p class="caption" id="caption"></p>
+    </div>
+  </section>
+  <section class="command">
+    <div class="command-head">
+      <div class="command-text">
+        <p class="prompt" id="prompt">Setting up the battle.</p>
+        <p class="notice" id="notice"></p>
+      </div>
+      <div class="actions" id="actions"></div>
+    </div>
+    <ol class="plan" id="plan"></ol>
+    <div class="options" id="options" data-kind="moves"></div>
+    <div class="team" id="own-team"></div>
+  </section>
+  <section class="log" id="log"></section>
+</main>
+<dialog class="leave" id="leave">
+  <p class="prompt">Leave this battle?</p>
+  <p>It will not be saved. A new one starts with two fresh teams.</p>
+  <div class="actions">
+    <button class="secondary" type="button" id="leave-cancel">Keep playing</button>
+    <button class="primary" type="button" id="leave-confirm">Start a new battle</button>
+  </div>
+</dialog>
+<div class="details" id="details" hidden></div>
+</body>
+</html>

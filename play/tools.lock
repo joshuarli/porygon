@@ -1,0 +1,7 @@
+# tool host sha256 size member url
+esbuild aarch64-darwin 1980cde09749094452b20d36ff267585ccb3f72749c7bc97291cd9996ccf5a2a 4434422 package/bin/esbuild https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.28.2.tgz
+esbuild x86_64-linux 9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6 4741809 package/bin/esbuild https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.28.2.tgz
+esbuild aarch64-linux a96dbfa41d3ef5dbd1ef22b1c10d5187be9267e86093a870f06402a7ec931596 4283627 package/bin/esbuild https://registry.npmjs.org/@esbuild/linux-arm64/-/linux-arm64-0.28.2.tgz
+tsrs aarch64-darwin 2bfca29c35761a26691deee2fdf8526d1587dd4d4e108447411e3f0aa68c2c57 10508702 package/tsrs https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-0.25.0-ts7.1.0-beta.tgz
+tsrs x86_64-linux 56d877a6a3faf7444fc4540eee24bacd3077dde861d5de224655d8b09e5f8d0f 10581724 package/tsrs https://registry.npmjs.org/@tsrs/linux-x64-musl/-/linux-x64-musl-0.25.0-ts7.1.0-beta.tgz
+tsrs aarch64-linux 3d4e4a4a69414dff32d727d79d208d8be5d1d43031084716e6db814d81403672 9870733 package/tsrs https://registry.npmjs.org/@tsrs/linux-arm64-musl/-/linux-arm64-musl-0.25.0-ts7.1.0-beta.tgz

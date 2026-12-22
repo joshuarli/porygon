@@ -3,3 +3,7 @@
 /target/
 __pycache__/
 *.pyc
+/play/target/
+/play/web/dist/
+/play/web/dist.new/
+/play/web/.built

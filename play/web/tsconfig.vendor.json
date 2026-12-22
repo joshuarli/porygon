@@ -1,0 +1,48 @@
+{
+  "compilerOptions": {
+    "useDefineForClassFields": false,
+    "target": "es2022",
+    "lib": [
+      "es2023",
+      "dom"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": [],
+    "strict": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "noEmitOnError": true,
+    "rootDir": "../../vendor/pkmn-ps",
+    "outDir": "../../.work/play/types",
+    "paths": {
+      "@pkmn/client": [
+        "../../vendor/pkmn-ps/client/src/index.ts"
+      ],
+      "@pkmn/data": [
+        "../../vendor/pkmn-ps/data/index.ts"
+      ],
+      "@pkmn/dex": [
+        "../../vendor/pkmn-ps/dex/index.ts"
+      ],
+      "@pkmn/dex-types": [
+        "../../vendor/pkmn-ps/dex/types/index.d.ts"
+      ],
+      "@pkmn/protocol": [
+        "../../vendor/pkmn-ps/protocol/src/index.ts"
+      ],
+      "@pkmn/types": [
+        "../../vendor/pkmn-ps/types/index.d.ts"
+      ],
+      "@pkmn/view": [
+        "../../vendor/pkmn-ps/view/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "../../vendor/pkmn-ps/**/*.ts"
+  ]
+}

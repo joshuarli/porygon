@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/porygon", "probes/pikapro"]
+exclude = ["play"]
 default-members = ["crates/porygon"]
 
 [workspace.package]

@@ -1,0 +1,31 @@
+:root {
+  color-scheme: light;
+  --ink: #1e2a4a;
+  --ink-soft: #53617f;
+  --surface: #ffffff;
+  --page: #dce9f2;
+  --line: #bccddb;
+  --pink: #d93560;
+  --pink-deep: #b3244b;
+  --cyan: #1e88b5;
+  --good: #2f9e63;
+  --warn: #d99413;
+  --bad: #cf3b3b;
+  --space-half: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --control: 40px;
+  --bar: 8px;
+  --radius: 4px;
+  --chamfer: 10px;
+  --text-small: 12px;
+  --text-body: 14px;
+  --text-lead: 18px;
+  --text-title: 22px;
+  --font: "Avenir Next", "Segoe UI Variable", "Noto Sans", sans-serif;
+  --layer-content: 1;
+  --layer-details: 10;
+}

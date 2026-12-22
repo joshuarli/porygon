@@ -1,0 +1,24 @@
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  contain: size;
+  padding: var(--space-4);
+  overflow-y: auto;
+  border-radius: var(--radius);
+  background: var(--surface);
+
+  h2 {
+    padding-top: var(--space-2);
+    color: var(--cyan);
+    font-size: var(--text-lead);
+  }
+
+  [data-kind="minor"] {
+    color: var(--ink-soft);
+  }
+
+  @media (min-width: 961px) {
+    grid-area: 1 / 2 / span 2;
+  }
+}

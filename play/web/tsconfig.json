@@ -1,0 +1,52 @@
+{
+  "compilerOptions": {
+    "useDefineForClassFields": false,
+    "target": "es2022",
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "paths": {
+      "@pkmn/client": [
+        "../../.work/play/types/client/src/index.d.ts"
+      ],
+      "@pkmn/data": [
+        "../../.work/play/types/data/index.d.ts"
+      ],
+      "@pkmn/dex": [
+        "../../.work/play/types/dex/index.d.ts"
+      ],
+      "@pkmn/dex-types": [
+        "../../vendor/pkmn-ps/dex/types/index.d.ts"
+      ],
+      "@pkmn/protocol": [
+        "../../.work/play/types/protocol/src/index.d.ts"
+      ],
+      "@pkmn/types": [
+        "../../vendor/pkmn-ps/types/index.d.ts"
+      ],
+      "@pkmn/view": [
+        "../../.work/play/types/view/src/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src"
+  ]
+}
