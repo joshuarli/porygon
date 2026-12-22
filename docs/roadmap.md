@@ -183,7 +183,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    world and only 31 of 717 unseen targets. Distinct species
    already filled 97.9% of hidden slots. Test targeted public
    matchup proposals against the old sampler and a diversity
-   control. Measure exact support, allocation and decision quality
+   control. Start with [public switch preferences](random-battle.md#learning-likely-switch-destinations-in-ou)
+   fit on 4096 OU games. Measure exact support, allocation and
+   decision quality
    separately. Freeze the original zero-shot studies throughout.
    Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
    on paired terminal regret and [choose among them on wins](paired-search.md#training-on-entire-matches).

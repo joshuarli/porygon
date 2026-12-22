@@ -982,3 +982,57 @@ The replay took 32.62 s elapsed and 14.89 CPU s with peak RSS
 79085568 bytes on the shared M5 Max. These observations concern
 the earlier player's decisions. They provide no new competitive
 or transfer result.
+
+## Learning likely switch destinations in OU
+
+Condition on a voluntary switch. Which bench species will enter?
+Use the [fitted player's self-play](paired-search.md#self-play-archive)
+to learn a preference among visible alternatives. The Random
+Battle [switch census](#which-switches-the-sampler-can-see) motivates
+the test. No Random Battle response, result or private set supplies
+a training label.
+
+Replay the 4096 training games in seed order. Use both perspectives,
+on turns congruent to one modulo four with a move request and at
+least two displayed actions for the observer. Read the public
+active types and displayed base stats. For the opposing bench
+include all public non-fainted species except the active. Join
+the selected switch using the other channel after the public
+features are fixed. Count missing and ambiguous targets. A single
+destination needs no ranking.
+
+For each candidate, score the strongest and weakest type matchup
+of the observer's active against the candidate, and the strongest
+in the opposite direction. Use base-two exponents for both type
+charts and score an immunity as −3. Add indicators for higher
+base speed, higher speed with a super-effective matchup and
+resisting both types. Add the candidate's base HP, defense on
+the active's higher attacking stat (physical on ties), best
+attacking stat and speed, each divided by 128. Do not infer
+actual moves, abilities or speed order from these features.
+
+Fit one conditional softmax over the displayed options with
+the existing 24-pass optimizer, step 0.04 divided by the square
+root of the pass number and ridge coefficient 0.0005. Serialize
+before opening the 1024 diagnostic games. On each split require
+at least 95% of all switch targets identified, lower mean log
+loss than uniform on choices with alternatives and a positive
+one-sided paired lower bound on the gain in multiclass Brier score.
+Average the per-switch differences within each game, including
+both seats. Count a game without an eligible observation as zero.
+Use the 99-bet bound with threshold 400 after halving differences
+to lie in [−1,1]. Report the result in original Brier units.
+Report predicted and realized option counts in tenths.
+
+```sh
+"$engine" distill generation switches train.tsv test.tsv learned
+```
+
+A pass justifies a proposal experiment. A preference among known
+alternatives is not an estimate of team membership, the probability
+of switching or the benefit of spending search on a switch.
+
+Use the staged release with SHA-256
+`28552b0b754e09721c5d37a1ea34d9e78db9af6a75c68e7909ca9e8891ac00a9`.
+Decompress `probes/search/evidence/generation/{train,test}.tsv.gz`
+for the two input streams.

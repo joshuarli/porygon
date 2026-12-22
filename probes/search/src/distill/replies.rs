@@ -11,6 +11,7 @@ pub(super) mod allocation;
 pub(super) mod marginal;
 pub(super) mod capacity;
 pub(crate) mod pressure;
+pub(crate) mod switches;
 mod report;
 pub(super) use report::{refit,run};
 

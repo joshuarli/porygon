@@ -87,6 +87,9 @@ porygon-search distill generation replies TRAIN.tsv TEST.tsv NEW_DIR
 porygon-search distill generation pressure train|test FILE
   Measure reply forecasts and menu retention against the actual fitted player.
   Example: porygon-search distill generation pressure test test.tsv > coverage.tsv
+porygon-search distill generation switches TRAIN.tsv TEST.tsv NEW_DIR
+  Fit public matchup preferences conditional on switching in fitted OU self-play.
+  Example: porygon-search distill generation switches train.tsv test.tsv targets
 porygon-search distill generation capacity TRAIN.tsv TEST.tsv NEW_DIR
   Learn which opponent replies to keep at the original per-world search width on eca24b7 games.
   Example: porygon-search distill generation capacity train.tsv test.tsv ranks

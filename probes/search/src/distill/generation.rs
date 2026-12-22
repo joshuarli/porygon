@@ -109,6 +109,8 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         [cmd,name,k] if cmd=="play" => collect(name,k.parse()?),
         [cmd,name,file] if cmd=="verify" => verify(name,Path::new(file)),
         [cmd,name,file] if cmd=="pressure" => replies::pressure::run(name,Path::new(file)),
+        [cmd,train,test,dir] if cmd=="switches" =>
+            fit::publish(Path::new(dir), |staged| replies::switches::run(Path::new(train),Path::new(test),staged)),
         [cmd,train,test,dir] if cmd=="value" =>
             fit::publish(Path::new(dir), |staged| super::value::refit(Path::new(train),Path::new(test),staged)),
         [cmd,train,test,dir] if cmd=="capacity" =>
