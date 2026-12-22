@@ -4,6 +4,8 @@ use std::path::Path;
 
 const POLICIES: [&str;6] = ["focus-replies","narrow-replies","wide-replies",
     "uncertain-replies","budget-replies","regret-replies"];
+const MARGINAL: &str = "marginal-replies";
+const DEPTH: &str = "depth-replies";
 const THRESHOLD: f64 = 3200.;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -14,20 +16,42 @@ pub(super) struct Player {
 
 impl Player {
     fn parse(policy: &str, batches: &str) -> Result<Self> {
-        let policy=POLICIES.into_iter().find(|&p|p==policy).ok_or("unknown allocation policy")?;
-        let n=batches.parse()?;
-        if !(FOLLOW-1..=FOLLOW+1).contains(&n) { return Err("unexpected allocation budget".into()); }
-        Ok(Self {policy,batches:n})
+        let policy=POLICIES.into_iter().chain([MARGINAL,DEPTH])
+            .find(|&p|p==policy).ok_or("unknown allocation policy")?;
+        let batches=batches.parse()?;
+        let range=if policy==DEPTH { 7..=15 } else { FOLLOW-1..=FOLLOW+1 };
+        if !range.contains(&batches) { return Err("unexpected allocation budget".into()); }
+        Ok(Self {policy,batches})
     }
+
+    fn initial(self) -> Self {
+        Self {batches:if self.policy==DEPTH { 11 } else { FOLLOW },..self}
+    }
+
+    pub(super) fn direct(self) -> bool { matches!(self.policy,MARGINAL | DEPTH) }
+
+    pub(super) fn windows(self) -> &'static [(&'static str,u64,usize)] {
+        match self.policy {
+            MARGINAL => &super::schedule::MARGINAL,
+            DEPTH => &super::schedule::DEPTH,
+            _ => &super::schedule::ALLOCATION,
+        }
+    }
+
+    fn threshold(self) -> f64 { if self.direct() { 6400. } else { THRESHOLD } }
 
     fn matches(self) -> Result<Match> { Match::new(Panel::Allocation(self)) }
 
     fn calibrate(self, window: &Window) -> Option<Self> {
         if !window.reliable() { return None; }
         if window.matched() { return Some(self); }
-        if self.batches!=FOLLOW { return None; }
+        if self!=self.initial() { return None; }
         let [fit,base]=window.costs;
-        let batches=if fit.cpu_ns>base.cpu_ns { FOLLOW-1 } else { FOLLOW+1 };
+        let steps=if self.policy==DEPTH {
+            let distance=fit.cpu_ns.abs_diff(base.cpu_ns);
+            ((48*distance+fit.cpu_ns)/(2*fit.cpu_ns)).min(4) as u32
+        } else { 1 };
+        let batches=if fit.cpu_ns>base.cpu_ns { self.batches-steps } else { self.batches+steps };
         Some(Self {batches,..self})
     }
 }
@@ -40,11 +64,11 @@ pub(super) struct Window {
     pub(super) adjudicated: Vec<f64>,
 }
 
-fn result(label: &str, scores: &[f64]) -> (f64,f64) {
+fn result(label: &str, scores: &[f64], threshold: f64) -> (f64,f64) {
     let n=scores.len() as f64;
     let points=scores.iter().sum::<f64>()+n;
     let score=points/(2.*n);
-    let lower=(1.+lower_at(scores,THRESHOLD))/2.;
+    let lower=(1.+lower_at(scores,threshold))/2.;
     let mut hist=[0;5];
     for x in scores { hist[((1.+x)*2.) as usize]+=1; }
     println!("{label} points={points} score={score:.8} lower={lower:.8} hist={hist:?}");
@@ -93,9 +117,9 @@ impl Window {
         Ok((window,digest))
     }
 
-    fn compare(&self) -> (f64,bool) {
-        let (a,x)=result("terminal",&self.played);
-        let (b,y)=result("adjudicated",&self.adjudicated);
+    fn compare(&self, threshold: f64) -> (f64,bool) {
+        let (a,x)=result("terminal",&self.played,threshold);
+        let (b,y)=result("adjudicated",&self.adjudicated,threshold);
         (a.min(b), self.valid() && x>0.5 && y>0.5)
     }
 }
@@ -106,17 +130,33 @@ fn better(incumbent: &mut Option<(Player,f64)>, player: Player, score: f64, elig
     }
 }
 
+fn eligible(original: Player, path: &Path) -> Result<Option<Player>> {
+    Window::read(original,"smoke",path)?;
+    let costs=Window::read(original,"calibration",path)?;
+    let Some(player)=original.calibrate(&costs) else { return Ok(None); };
+    if player!=original && !Window::read(player,"confirmation",path)?.valid() { return Ok(None); }
+    Ok(Some(player))
+}
+
+fn qualify(player: Player, root: &Path) -> Result<()> {
+    let mut passed=true;
+    for name in ["a","b"] {
+        let window=Window::read(player,name,&root.join(player.policy))?;
+        let (_,ok)=window.compare(player.threshold());
+        println!("window={name} passed={ok}");
+        passed &= ok;
+    }
+    if passed { Ok(()) } else { Err("allocation qualification failed".into()) }
+}
+
 fn select(root: &Path) -> Result<Option<Player>> {
     let mut best=None;
     for policy in POLICIES {
         let path=root.join(policy);
         let original=Player {policy,batches:FOLLOW};
-        Window::read(original,"smoke",&path)?;
-        let costs=Window::read(original,"calibration",&path)?;
-        let Some(player)=original.calibrate(&costs) else { continue; };
-        if player!=original && !Window::read(player,"confirmation",&path)?.valid() { continue; }
+        let Some(player)=eligible(original,&path)? else { continue; };
         let training=Window::read(player,"selection",&path)?;
-        let (score,_)=training.compare();
+        let (score,_)=training.compare(player.threshold());
         better(&mut best,player,score,training.valid());
     }
     if let Some((winner,score))=best {
@@ -132,8 +172,8 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     match args {
         [cmd,policy,batches,stage,block] if cmd=="play" => {
             let player=Player::parse(policy,batches)?;
-            if matches!(stage.as_str(),"calibration"|"smoke") && player.batches!=FOLLOW {
-                return Err("initial spending must use six fixed batches".into());
+            if matches!(stage.as_str(),"calibration"|"smoke") && player!=player.initial() {
+                return Err("expected initial spending for this policy".into());
             }
             player.matches()?.collect(stage,block.parse()?)
         }
@@ -143,7 +183,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             if stage=="calibration" {
                 println!("next={:?}",player.calibrate(&window));
             } else if !matches!(stage.as_str(),"smoke"|"confirmation") {
-                window.compare();
+                window.compare(player.threshold());
             }
             if stage=="smoke" || window.valid() { Ok(()) } else { Err("allocation costs failed".into()) }
         }
@@ -151,14 +191,17 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             let root=Path::new(dir);
             let Some(player)=select(root)? else { return Err("no eligible child".into()); };
             if cmd=="select" { return Ok(()); }
-            let mut passed=true;
-            for name in ["a","b"] {
-                let window=Window::read(player,name,&root.join(player.policy))?;
-                let (_,ok)=window.compare();
-                println!("window={name} passed={ok}");
-                passed &= ok;
-            }
-            if passed { Ok(()) } else { Err("allocation qualification failed".into()) }
+            qualify(player,root)
+        }
+        [cmd,policy,dir] if cmd=="direct" => {
+            let root=Path::new(dir);
+            let original=match policy.as_str() {
+                MARGINAL => Player {policy:MARGINAL,batches:FOLLOW},
+                DEPTH => Player {policy:DEPTH,batches:11},
+                _ => return Err("expected marginal-replies or depth-replies".into()),
+            };
+            let player=eligible(original,&root.join(original.policy))?.ok_or("direct calibration failed")?;
+            qualify(player,root)
         }
         _ => Err(HELP.into()),
     }
@@ -204,15 +247,53 @@ mod tests {
     }
 
     #[test]
+    fn direct_panels_cannot_compete_for_the_six_way_selection_or_reuse_its_seeds() {
+        let marginal=Player::parse("marginal-replies","6").unwrap();
+        let depth=Player::parse("depth-replies","11").unwrap();
+        assert_eq!(marginal.initial(),marginal);
+        assert_eq!(depth.initial(),depth);
+        for (p,first) in [(marginal,1078067200),(depth,1094451200)] {
+            let panel=Panel::Allocation(p);
+            assert_eq!(panel.window("selection"),None);
+            assert_eq!(panel.block_range("a",127),Some(first+4064..first+4096));
+            assert_eq!(panel.block_range("a",128),None);
+            assert_eq!(panel.window("b"),Some((first+3276800,4096)));
+            assert_eq!(p.threshold(),6400.);
+        }
+        assert_eq!(player(0).threshold(),3200.);
+        assert!(Player::parse("depth-replies","6").is_err());
+        assert!(Player::parse("depth-replies","16").is_err());
+        assert!(Player::parse("marginal-replies","4").is_err());
+        assert!(Player::parse("marginal-replies","11").is_err());
+    }
+
+    #[test]
+    fn depth_uses_one_bounded_cost_correction_with_half_steps_rounded_out() {
+        let p=Player::parse("depth-replies","11").unwrap();
+        let mut window=Window::default();
+        window.costs.fill(Costs {cpu_ns:4800,decisions:500,..Costs::default()});
+        for (base,n) in [(2000,7),(4300,8),(4301,9),(4500,9),(4600,11),(5000,11),
+                         (5100,13),(5299,13),(5300,14),(7000,15)] {
+            window.costs[1].cpu_ns=base;
+            let next=p.calibrate(&window).unwrap();
+            assert_eq!(next.batches,n);
+            assert_eq!(next.initial(),p);
+            if next!=p { assert!(next.calibrate(&window).is_none()); }
+        }
+        window.costs[1].late=1;
+        assert!(p.calibrate(&window).is_none());
+    }
+
+    #[test]
     fn strength_alone_cannot_override_a_failed_adjudicated_score_or_reliability() {
         let mut window=Window::default();
         window.costs.fill(Costs {cpu_ns:100,decisions:999,..Costs::default()});
         window.played=vec![1.;2048];
         window.adjudicated=vec![0.;2048];
-        assert_eq!(window.compare(),(0.5,false));
+        assert_eq!(window.compare(THRESHOLD),(0.5,false));
         window.adjudicated=vec![1.;2048];
-        assert_eq!(window.compare(),(1.,true));
+        assert_eq!(window.compare(THRESHOLD),(1.,true));
         window.costs[1].late=1;
-        assert_eq!(window.compare(),(1.,false));
+        assert_eq!(window.compare(THRESHOLD),(1.,false));
     }
 }

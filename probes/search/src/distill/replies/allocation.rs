@@ -103,14 +103,9 @@ impl Judge {
         if lines.next()?!=header { return None; }
         let mut models=Vec::new();
         for plan in OPTIONS {
-            let mut fields=lines.next()?.split(' ');
-            if fields.next()?!=format!("{plan:?}") { return None; }
-            let mut next=||fields.next()?.parse::<f64>().ok().filter(|v|v.is_finite());
-            let intercept=next()?;
-            let mut slopes=[0.;WIDTH];
-            for v in &mut slopes { *v=next()?; }
-            if fields.next().is_some() { return None; }
-            models.push(Model {intercept,slopes});
+            let (label,values)=lines.next()?.split_once(' ')?;
+            if label!=format!("{plan:?}") { return None; }
+            models.push(super::read_linear(values)?);
         }
         if lines.next().is_some() { return None; }
         Some(Self(models.try_into().ok()?))

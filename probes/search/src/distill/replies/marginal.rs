@@ -46,6 +46,19 @@ pub(in crate::distill) struct Proposal {
 pub(in crate::distill) struct Judge(pub(in crate::distill) [Model<WIDTH>;2]);
 
 impl Judge {
+    pub(super) fn decode(text: &str, header: &str) -> Option<Self> {
+        let mut lines=text.lines();
+        if lines.next()?!=header { return None; }
+        let mut weights=Vec::new();
+        for edit in EDITS {
+            let (action,values)=lines.next()?.split_once(' ')?;
+            if action!=format!("{edit:?}") { return None; }
+            weights.push(super::read_linear(values)?);
+        }
+        if lines.next().is_some() { return None; }
+        Some(Self(weights.try_into().ok()?))
+    }
+
     pub(in crate::distill) fn choose(&self, offers: &[Option<Proposal>;2]) -> Option<usize> {
         let mut best = 0.;
         let mut choice = None;

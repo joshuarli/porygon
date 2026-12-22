@@ -66,6 +66,10 @@ porygon-search distill series allocate verify POLICY BATCHES STAGE DIRECTORY
 porygon-search distill series allocate select|qualify ROOT
   Select on training wins and check both holdouts for that player only. Use one subdirectory per policy.
   Example: porygon-search distill series allocate select panels
+porygon-search distill series allocate direct marginal-replies|depth-replies ROOT
+  Verify calibration, any required confirmation, and both reserved trials independently.
+  Use allocate play with 6 or 11 batches respectively for smoke and calibration. Skip selection.
+  Example: porygon-search distill series allocate direct depth-replies panels
 porygon-search distill series sampled|refit|masked|choices play smoke|calibration|confirmation|a|b BLOCK
   Play the chosen reply policy against the fitted filter with guarded work on both sides.
   Example: porygon-search distill series refit play smoke 0 > smoke-00.tsv

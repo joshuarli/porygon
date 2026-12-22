@@ -55,5 +55,9 @@ mkdir -p "$probe/evidence/generation/replies"
 cp probes/search/evidence/generation/replies/model.txt "$probe/evidence/generation/replies/"
 mkdir "$probe/evidence/generation/choices"
 cp probes/search/evidence/generation/choices/model.txt "$probe/evidence/generation/choices/"
+for name in marginal depth; do
+    mkdir -p "$probe/evidence/direct/$name"
+    cp "probes/search/evidence/direct/$name/model.txt" "$probe/evidence/direct/$name/"
+done
 patch -s -F 0 -d "$probe" -p1 < probes/search/leaf/dependency.patch
 printf '%s\n' "$probe/Cargo.toml"

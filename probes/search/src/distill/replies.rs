@@ -21,6 +21,15 @@ const WIDTH: usize = 13;
 const FULL: usize = 8;
 type Row = [f64;WIDTH];
 
+pub(super) fn read_linear<const N:usize>(values: &str) -> Option<crate::intervention::Model<N>> {
+    let mut fields=values.split(' ');
+    let mut number=||fields.next()?.parse::<f64>().ok().filter(|v|v.is_finite());
+    let intercept=number()?;
+    let mut slopes=[0.;N];
+    for w in &mut slopes { *w=number()?; }
+    fields.next().is_none().then_some(crate::intervention::Model {intercept,slopes})
+}
+
 #[derive(Clone,Debug,PartialEq,Eq,PartialOrd,Ord)]
 enum Reply {
     Move(String,bool),

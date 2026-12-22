@@ -62,7 +62,7 @@ impl Panel {
             Self::Masked => &MASKED[..],
             Self::Choices => &CHOICES[..],
             Self::Tuning(corner) => return corner.window(name),
-            Self::Allocation(_) => &schedule::ALLOCATION[..],
+            Self::Allocation(player) => player.windows(),
         };
         windows.iter().find(|item| item.0==name).map(|item| (item.1,item.2))
     }
@@ -119,7 +119,8 @@ impl Match {
                 if matches!(self.panel,Panel::Allocation(_) | Panel::Tuning(_)) {
                     let weight = self.filter.replies.as_ref().ok_or("missing candidate filter")?.follow_weight;
                     let weights = SideId::BOTH.map(|side| if me==side { weight } else { 3. });
-                    fit::Purpose::Contest {batches,weights}
+                    let retry=if matches!(self.panel,Panel::Allocation(p) if p.direct()) { [FOLLOW;2] } else { batches };
+                    fit::Purpose::Contest {batches,retry,weights}
                 } else { fit::Purpose::Duel(batches) }
             }
         };

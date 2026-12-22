@@ -1,7 +1,8 @@
 use super::{Action, BattleRng, DRAWS, Duration, FULL, Forecast, LegalActions, MctsResult,
             PlayerView, Projection, Row, Slate, State, WIDTH, WORK, distribution, masked, projected};
 use crate::{Fnv1a, Policy, hex, map, pace};
-use crate::{SEARCH_BUDGET,distill::choices};
+use crate::{SEARCH_BUDGET,distill::{self,branches::depth,choices,series::FOLLOW}};
+use super::marginal;
 use super::allocation::{Judge,Plan,Profile};
 use std::time::Instant;
 
@@ -14,6 +15,9 @@ pub(crate) const HELP: &str = "Use raw-replies:N or fitted-replies:N to restrict
   Use guarded-choice-replies:N to narrow player options with the frozen self-play model.
   Use guarded-focus-replies:N, guarded-narrow-replies:N, guarded-wide-replies:N,
   guarded-uncertain-replies:N, guarded-budget-replies:N or guarded-regret-replies:N for allocation.
+  Use guarded-marginal-replies:N to restore or drop one opponent reply across samples.
+  Use guarded-depth-replies:N to stop after five pilots on low predicted value of further search.
+  Both use the original fitted six-batch policy on private retries.
   The guard polls every 100 visits. Votes include completed iterations only.
   Example: PORYGON_SEARCH=fitted-replies:5 porygon-search projection simple 5 250 609484800 1 trial";
 const MODEL: &str = include_str!("../../../evidence/replies/model.txt");
@@ -22,6 +26,10 @@ const CHILDREN: &str = include_str!("../../../evidence/generation/replies/model.
 const CHILD_HEADER: &str = "reply-forecast-1 8f38cfb0813f302a80b9bd5a4aef44318c4ff24507e4b165597980bd99f92bc0";
 const REGRET: &str = include_str!("../../../evidence/regret/model.txt");
 const REGRET_HEADER: &str = "paired-allocation-1 d47da266c319d889f62642fba06f468fb311ced47b6e4b44efdb7c59b71a7a3a";
+const MARGINAL: &str = include_str!("../../../evidence/direct/marginal/model.txt");
+const MARGINAL_HEADER: &str = "marginal-reply-1 0bf65bdf5c5a189ea3ac532f0c7dc444592b4cd1b2b27bc0959dfdee73c298d9";
+const DEPTH: &str = include_str!("../../../evidence/direct/depth/model.txt");
+const DEPTH_HEADER: &str = "depth-1 9318f0a74ec6ed689ac492ffb51d7dfd12a18ebf34669352965ea9744c19c323";
 pub(super) const KEEP: f64 = 0.85;
 
 enum Allocation { Fixed(Plan), Learned(Box<Judge>) }
@@ -32,6 +40,8 @@ enum ForecastRule {
     Sampled(Row),
     Choices(Row,choices::Model),
     Allocate(Row,Allocation),
+    Marginal(Row,Box<marginal::Judge>),
+    Depth(Row,Box<depth::Policy>),
     Masked { full: Row, public: Row },
 }
 
@@ -66,6 +76,10 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
     let mut source = MODEL;
     let rule = match mode {
         "raw-replies" => ForecastRule::Raw,
+        "marginal-replies" => ForecastRule::Marginal(frozen().ok_or("invalid reply coefficients")?,
+            Box::new(marginal::Judge::decode(MARGINAL,MARGINAL_HEADER).ok_or("invalid marginal model")?)),
+        "depth-replies" => ForecastRule::Depth(frozen().ok_or("invalid reply coefficients")?,
+            Box::new(depth::Policy::decode(DEPTH,DEPTH_HEADER).ok_or("invalid depth model")?)),
         "focus-replies" | "narrow-replies" | "wide-replies" | "uncertain-replies" |
         "budget-replies" | "regret-replies" => {
             let rule=match mode {
@@ -102,7 +116,16 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
         id.write(include_bytes!("allocation.rs"));
         if matches!(allocation,Allocation::Learned(_)) { id.write(REGRET.as_bytes()); }
     }
-    if matches!(rule,ForecastRule::Choices(..)) {
+    if matches!(rule,ForecastRule::Marginal(..)) {
+        id.write(include_bytes!("allocation.rs"));
+        id.write(include_bytes!("marginal.rs"));
+        id.write(MARGINAL.as_bytes());
+    }
+    if matches!(rule,ForecastRule::Depth(..)) {
+        id.write(include_bytes!("../branches/depth.rs"));
+        id.write(DEPTH.as_bytes());
+    }
+    if matches!(rule,ForecastRule::Choices(..) | ForecastRule::Depth(..)) {
         id.write(include_bytes!("../choices.rs"));
         id.write(choices::MODEL.as_bytes());
     }
@@ -256,7 +279,10 @@ fn narrow(result: &MctsResult, legal: &LegalActions, keep: &[crate::Choice]) -> 
 }
 
 impl Filter {
-    fn limit(&self, i: usize) -> (Duration,u32) {
+    fn limit(&self, i: usize, retry: bool) -> (Duration,u32) {
+        if retry && matches!(self.rule,ForecastRule::Depth(..) | ForecastRule::Marginal(..)) {
+            return Policy::PacedVisits(FOLLOW).limit(i);
+        }
         let (time,work) = self.follow.limit(i);
         if work==0 && matches!(self.rule,ForecastRule::Masked { .. }) {
             (Duration::from_micros(3400),0)
@@ -289,6 +315,20 @@ impl Filter {
             let mut shortlist = None;
             let weights = match &self.rule {
                 ForecastRule::Fitted(w) | ForecastRule::Sampled(w) | ForecastRule::Allocate(w,_) => Some(w),
+                ForecastRule::Marginal(w,_) => Some(w),
+                ForecastRule::Depth(w,model) => {
+                    if !v.own.updated {
+                        let menu=distill::menu(legal);
+                        let counts=worlds.iter().map(|(_,r)|distill::counts(r,legal,&menu)).collect::<Option<Vec<_>>>()?;
+                        let stop=model.stop(legal.slot(0),&counts)?;
+                        eprintln!("depth_stop {stop}");
+                        if stop {
+                            eprintln!("samples {calls}");
+                            return Some(scores);
+                        }
+                    }
+                    Some(w)
+                }
                 ForecastRule::Choices(w,model) => {
                     if !v.own.updated { shortlist = Some(model.shortlist(legal,&worlds)?); }
                     Some(w)
@@ -319,12 +359,22 @@ impl Filter {
                 eprintln!("allocation {plan:?}");
                 Some(profile.settings(plan))
             } else { None };
+            let edits=if let ForecastRule::Marginal(_,judge)=&self.rule && !v.own.updated {
+                let options=marginal::Options::new(&worlds,&forecast,&probabilities)?;
+                let index=judge.choose(&options.alternatives);
+                eprintln!("marginal {}",match index { Some(0)=>"restore",Some(1)=>"drop",_=>"keep" });
+                Some((options,index))
+            } else { None };
             let offset = matches!(self.rule,ForecastRule::Sampled(_)).then(|| rng.next_u32());
             for (i,(mut state,result)) in worlds.into_iter().enumerate() {
                 if expired() { break; }
-                let theirs=match restriction {
-                    Some((coverage,protect)) => forecast.restrict(&probabilities,&state,&result,coverage,protect)?,
-                    None => forecast.condition(&probabilities,&state,&result,offset.map(|n|stratum(n,i)))?,
+                let theirs=if let Some((options,index))=&edits {
+                    let proposal=index.and_then(|j|options.alternatives[j].as_ref());
+                    options.apply(i,proposal)?
+                } else if let Some((coverage,protect))=restriction {
+                    forecast.restrict(&probabilities,&state,&result,coverage,protect)?
+                } else {
+                    forecast.condition(&probabilities,&state,&result,offset.map(|n|stratum(n,i)))?
                 };
                 eprintln!("reply_options {} {}",result.s2.len(),theirs.len());
                 let ours = if let Some(keep) = &shortlist {
@@ -332,7 +382,7 @@ impl Filter {
                     eprintln!("own_options {} {}",result.s1.len(),actions.len());
                     actions
                 } else { result.s1.iter().map(|node| node.move_choice).collect() };
-                let (time,work) = self.limit(i);
+                let (time,work) = self.limit(i,v.own.updated);
                 let update = engine.search(&mut state,ours,theirs,time,work,start);
                 if !engine.counted(update.iteration_count,work,start) { break; }
                 observe(&update);
@@ -445,8 +495,8 @@ fn only_the_expanded_fit_can_use_concealed_searches() {
     assert_ne!(refit.name,masked.name);
     assert_ne!(refit.name,guarded("guarded-fitted-replies:6").unwrap().name);
     for i in 0..DRAWS {
-        let plain = refit.replies.as_ref().unwrap().limit(i);
-        let short = masked.replies.as_ref().unwrap().limit(i);
+        let plain = refit.replies.as_ref().unwrap().limit(i,false);
+        let short = masked.replies.as_ref().unwrap().limit(i,false);
         assert_eq!(plain,Policy::PacedVisits(6).limit(i));
         if i==0 || i==2 { assert_eq!(short,(Duration::from_micros(3400),0)); }
         else { assert_eq!(short,(Duration::ZERO,1000)); }
@@ -509,5 +559,27 @@ fn the_tilt_changes_class_odds_before_local_restriction() {
         let mut same=base;
         assert!(adjust(&mut same,[0.,0.,bad,0.]).is_none());
         assert_eq!(same,base);
+    }
+}
+
+#[test]
+fn both_value_policies_reject_misidentified_models_and_revert_to_parent_on_retries() {
+    assert!(marginal::Judge::decode(MARGINAL,HEADER).is_none());
+    assert!(marginal::Judge::decode(&MARGINAL.replace("Drop","Restore"),MARGINAL_HEADER).is_none());
+    assert!(marginal::Judge::decode(&MARGINAL.replace("Restore ","Restore NaN "),MARGINAL_HEADER).is_none());
+    assert!(marginal::Judge::decode(&format!("{MARGINAL}bad"),MARGINAL_HEADER).is_none());
+    assert!(depth::Policy::decode(DEPTH,MARGINAL_HEADER).is_none());
+    assert!(depth::Policy::decode(&format!("{DEPTH}bad"),DEPTH_HEADER).is_none());
+    let base=guarded("guarded-fitted-replies:6").unwrap();
+    let mut names=std::collections::HashSet::from([base.name]);
+    for (method,n) in [("marginal",5),("depth",11)] {
+        let engine=guarded(&format!("guarded-{method}-replies:{n}")).unwrap();
+        assert!(engine.guarded);
+        assert!(names.insert(engine.name));
+        let filter=engine.replies.unwrap();
+        for i in 0..DRAWS {
+            assert_eq!(filter.limit(i,false),Policy::PacedVisits(n).limit(i));
+            assert_eq!(filter.limit(i,true),Policy::PacedVisits(FOLLOW).limit(i));
+        }
     }
 }

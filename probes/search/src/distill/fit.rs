@@ -19,7 +19,7 @@ pub(super) enum Purpose<'a> {
     #[cfg(porygon_leaf)]
     Duel([u32;2]),
     #[cfg(porygon_leaf)]
-    Contest { batches: [u32;2], weights: [f64;2] },
+    Contest { batches: [u32;2], retry: [u32;2], weights: [f64;2] },
     #[cfg(porygon_leaf)]
     Generation(Option<&'a Projection>),
     #[cfg(porygon_leaf)]
@@ -192,8 +192,10 @@ impl Replay<'_> {
         let votes = match self.purpose {
             Purpose::Series(actor) if actor==side => Votes::Filter(legal.request()==Request::Move),
             Purpose::Duel(follow) => Votes::Guarded(legal.request()==Request::Move,follow[side.index()],3.),
-            Purpose::Contest {batches,weights} =>
-                Votes::Guarded(legal.request()==Request::Move,batches[side.index()],weights[side.index()]),
+            Purpose::Contest {batches,retry,weights} => {
+                let plan=if v.own.updated { retry } else { batches };
+                Votes::Guarded(legal.request()==Request::Move,plan[side.index()],weights[side.index()])
+            }
             Purpose::Continuation(_) => Votes::Guarded(legal.request()==Request::Move,super::series::FOLLOW,3.),
             #[cfg(porygon_leaf)]
             Purpose::Generation(_) | Purpose::Choices | Purpose::Roots(_) | Purpose::Depth(_) => Votes::Filter(legal.request()==Request::Move),

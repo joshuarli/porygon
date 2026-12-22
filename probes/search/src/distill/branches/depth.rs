@@ -4,6 +4,30 @@ use super::super::choices;
 use crate::{SlotAction,intervention::{Model,dot,estimate,ridge}};
 use std::io::{BufRead,BufReader,BufWriter,Write};
 
+pub(in crate::distill) struct Policy {
+    choices: choices::Model,
+    value: Model<WIDTH>,
+    cutoff: f64,
+}
+
+impl Policy {
+    pub(in crate::distill) fn decode(text: &str, header: &str) -> Option<Self> {
+        let mut lines=text.lines();
+        if lines.next()?!=header { return None; }
+        let (threshold,weights)=lines.next()?.split_once(' ')?;
+        let cutoff=threshold.parse::<f64>().ok().filter(|v|v.is_finite())?;
+        if lines.next().is_some() { return None; }
+        let choices=choices::Model::decode(choices::MODEL)?;
+        let value=super::replies::read_linear(weights)?;
+        Some(Self {choices,value,cutoff})
+    }
+
+    pub(in crate::distill) fn stop(&self, menu: &[SlotAction], counts: &[Vec<u32>]) -> Option<bool> {
+        let Pilot {x,..}=pilot(menu,counts,&self.choices)?;
+        Some(x[7]>0. && priority(&self.value,&x)<self.cutoff)
+    }
+}
+
 pub(super) struct Candidate {
     root: Root,
     changed: bool,
@@ -233,6 +257,22 @@ pub(in crate::distill) fn run(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ties_and_exactly_the_cutoff_always_continue() {
+        let menu=[SlotAction::Switch(0),SlotAction::Switch(1)];
+        let row=|cut:&str|format!("test\n{cut} 0{}\n"," 0".repeat(WIDTH));
+        let input=vec![vec![800,200];5];
+        let model=Policy::decode(&row("1"),"test").unwrap();
+        assert_eq!(model.stop(&menu,&input),Some(true));
+        assert_eq!(model.stop(&menu,&vec![vec![500,500];5]),Some(false));
+        assert_eq!(model.stop(&menu,&input[..4]),None);
+        let exact=Policy::decode(&row("0"),"test").unwrap();
+        assert_eq!(exact.stop(&menu,&input),Some(false));
+        for bad in [row("NaN"),row("inf"),row("0 1"),row("1").replacen(" 0"," NaN",1)] {
+            assert!(Policy::decode(&bad,"test").is_none());
+        }
+    }
 
     #[test]
     fn stop_only_on_a_unique_pilot_and_price_the_chance_of_a_change() {

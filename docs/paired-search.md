@@ -3526,3 +3526,27 @@ in aggregate with peak process RSS 35536896 bytes. They recorded
 1015230000 intervention iterations, 7668837400 continuation
 iterations and 7652 fallbacks. Verification and fitting used
 1483.30 CPU s over 2549.50 s with peak RSS 48332800 bytes.
+
+### Playing the two direct tests
+
+The staged engine now embeds the two verified [marginal](../probes/search/evidence/direct/marginal/model.txt)
+and [depth](../probes/search/evidence/direct/depth/model.txt) models.
+The release binary used here has SHA-256
+`92fb6d159443219a4f10839abffd41beb3f828f051ca17224e4ee47ae03474bc`.
+Use the [registered schedules](#direct-tests-of-marginal-replies-and-search-depth).
+An example for the first four marginal pairs follows.
+
+```sh
+mkdir -p panels/marginal-replies
+"$engine" distill series allocate play marginal-replies 6 smoke 0 > panels/marginal-replies/smoke-00.tsv
+"$engine" distill series allocate verify marginal-replies 6 smoke panels/marginal-replies
+```
+
+Repeat for `depth-replies` with 11 batches. Use the same names
+for `calibration`, any required `confirmation`, then `a` and
+`b`. Save blocks in numeric order with at least two digits.
+After replaying the cost checks use `distill series allocate
+direct marginal-replies panels` or `distill series allocate
+direct depth-replies panels` to verify the entire experiment
+including both scoring windows. These policies are excluded
+from the earlier six-way selection.
