@@ -1,0 +1,30 @@
+verified 671744000 sets pikapro-simple-setup-tera
+verified 671776768 sets pikapro-simple-setup-tera
+verified 671809536 sets pikapro-simple-setup-tera
+verified 671842304 sets pikapro-simple-setup-tera
+verified 671875072 sets pikapro-simple-setup-tera
+verified 671907840 sets pikapro-simple-setup-tera
+verified 671940608 sets search-duel-v1
+verified 671973376 sets search-duel-v1
+verified 672006144 sets search-duel-v1
+verified 672038912 sets search-duel-v1
+verified 672071680 sets search-duel-v1
+Error: "repeated roster at 672111688"
+      177.91 real       394.18 user         0.49 sys
+           210976768  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               17523  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               67994  involuntary context switches
+       5540946402875  instructions retired
+       1565425772121  cycles elapsed
+           202260984  peak memory footprint

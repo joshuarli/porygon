@@ -1,8 +1,8 @@
 use super::{FINAL, epoch64, hex, lead::Lead, openings::{self, Draw}, report, simple::Simple};
-use pikapro::SideId;
+use pikapro::{SideId, data::SpeciesId};
 use porygon::{Manifest, Runner, Search, Shard, Teams, agent::Agent, contract::Fnv1a,
     exchange::Exchange, play_verified, student::Student};
-use std::{fs::File, io::{BufWriter, Write}, path::Path};
+use std::{collections::{BTreeMap, HashSet}, fs::File, io::{BufWriter, Write}, path::Path};
 
 type Result<T> = std::result::Result<T, String>;
 const POOLS: [&str; 3] = ["sets", "uniform", "hybrid"];
@@ -13,7 +13,7 @@ const WORKERS: usize = 4;
 
 fn first(panel: usize, pool: usize, peer: usize, block: usize) -> u64 {
     let index = ((panel * POOLS.len() + pool) * 2 + peer) * BLOCKS + block;
-    671744000 + 32768 * index as u64
+    688128000 + 32768 * index as u64
 }
 
 #[derive(Debug, PartialEq)]
@@ -66,6 +66,57 @@ fn collect(draws: &[Draw], actors: [&dyn Agent;4], rival: &dyn Agent) -> Result<
     })
 }
 
+type Rosters = HashSet<Vec<SpeciesId>>;
+
+fn reserve(seen: &mut Rosters, draw: &Draw) -> bool {
+    let [a,b] = draw.teams.each_ref().map(super::roster);
+    if a == b || seen.contains(&a) || seen.contains(&b) { return false; }
+    seen.insert(a);
+    seen.insert(b);
+    true
+}
+
+fn schedule(sets: &Teams, uniform: &Teams, mut seen: Rosters)
+    -> Result<(BTreeMap<u64, Vec<u64>>,usize)> {
+    let mut overlaps = Vec::new();
+    for block in 0..12 {
+        let first = 671744000 + 32768 * block;
+        for seed in first..first+PAIRS as u64 {
+            for (seat,team) in super::pair(sets,seed)?.iter().enumerate() {
+                if !seen.insert(super::roster(team)) { overlaps.push((seed,seat)); }
+            }
+        }
+    }
+    if overlaps != [(672111688,1)] { return Err(format!("unexpected prior overlaps {overlaps:?}")); }
+    let prior = seen.len();
+    let mut plan = BTreeMap::new();
+    for panel in 0..2 {
+        for (i,pool) in POOLS.into_iter().enumerate() {
+            for peer in 0..2 {
+                for block in 0..BLOCKS {
+                    let start = first(panel,i,peer,block);
+                    let mut seeds = Vec::with_capacity(PAIRS);
+                    for seed in start..start+16384 {
+                        let Some(d) = openings::generate(sets,uniform,seed,pool)? else { continue; };
+                        if reserve(&mut seen,&d) {
+                            seeds.push(seed);
+                            if seeds.len() == PAIRS { break; }
+                        } else {
+                            eprintln!("overlap {pool} {seed}");
+                        }
+                    }
+                    if seeds.len() != PAIRS || plan.insert(start,seeds).is_some() {
+                        return Err(format!("invalid replication block {start}"));
+                    }
+                }
+            }
+        }
+    }
+    if seen.len() != prior + 2 * PAIRS * plan.len() { return Err("roster count mismatch".into()); }
+    eprintln!("reserved {} blocks prior={prior} distinct={}",plan.len(),seen.len());
+    Ok((plan,seen.len()))
+}
+
 fn experiment(dir: &Path) -> std::result::Result<bool, Box<dyn std::error::Error>> {
     let lead = Lead::decode(openings::LEAD)?;
     let epoch = epoch64()?;
@@ -92,6 +143,7 @@ fn experiment(dir: &Path) -> std::result::Result<bool, Box<dyn std::error::Error
     for i in 0..29 {
         draw(668467200+32768*i,POOLS[i as usize/(2*BLOCKS)],PAIRS)?;
     }
+    let (plan, distinct) = schedule(&sets,&uniform,seen)?;
     let mut rows = BufWriter::new(File::create_new(dir.join("pairs.tsv"))?);
     writeln!(rows,"seed\tlead48\tepoch64\tstudent32\texchange48")?;
     let mut blocks = File::create_new(dir.join("blocks.tsv"))?;
@@ -106,7 +158,10 @@ fn experiment(dir: &Path) -> std::result::Result<bool, Box<dyn std::error::Error
                 let mut scores = [const { Vec::new() };4];
                 for b in 0..BLOCKS {
                     let start = first(panel,i,j,b);
-                    let games = draw(start,pool,PAIRS)?;
+                    let games = plan[&start].iter().map(|&seed| {
+                        openings::generate(&sets,&uniform,seed,pool)?
+                            .ok_or_else(|| format!("reserved draw changed at {seed}"))
+                    }).collect::<Result<Vec<_>>>()?;
                     let pairs = collect(&games,actors,peer)?;
                     if pairs.len() != PAIRS { return Err("missing pairs".into()); }
                     let mut hash = Fnv1a::new();
@@ -127,13 +182,13 @@ fn experiment(dir: &Path) -> std::result::Result<bool, Box<dyn std::error::Error
                 }
                 for (k,control) in CONTROLS.into_iter().enumerate() {
                     let label = format!("{panel}/{pool}/{name}/{control}");
-                    passed[k] += usize::from(report(&label,&scores[0],&scores[k+1],|_| true,0.,1440.));
+                    passed[k] += usize::from(report(&label,&scores[0],&scores[k+1],|_| true,0.,2160.));
                 }
             }
         }
     }
     rows.flush()?;
-    println!("distinct={} passed={passed:?} controls={CONTROLS:?}", seen.len());
+    println!("distinct={distinct} passed={passed:?} controls={CONTROLS:?}");
     Ok(passed == [12;3])
 }
 
@@ -153,8 +208,8 @@ fn disjoint_schedules_include_invalid_composition_attempts() {
     }
     assert_eq!(starts.len(),72);
     assert!(starts.windows(2).all(|x| x[0]+16384 <= x[1]));
-    assert!(starts[0]>670793728+16383);
-    assert_eq!(starts[71],674070528);
+    assert!(starts[0]>674070528+16383);
+    assert_eq!(starts[71],690454528);
 }
 
 #[test]
@@ -192,4 +247,25 @@ fn replay_keeps_the_requested_tera_when_imprison_forces_struggle() {
         game.decisions[i].choice = invalid.into();
         assert!(runner.run(draw.teams.clone(),draw.seed,Some(&game.decisions)).is_err());
     }
+}
+
+#[test]
+fn reject_the_entire_pair_when_either_roster_was_seen() {
+    let sets = Teams::gen9ou_sets().unwrap();
+    let uniform = Teams::gen9ou_uniform().unwrap();
+    let prior = openings::generate(&sets,&uniform,219549476,"sets").unwrap().unwrap();
+    let mut repeat = openings::generate(&sets,&uniform,672111688,"sets").unwrap().unwrap();
+    assert_eq!(super::roster(&prior.teams[1]),super::roster(&repeat.teams[1]));
+    let mut seen = Rosters::new();
+    assert!(reserve(&mut seen,&prior));
+    let expected = seen.clone();
+    assert!(!reserve(&mut seen,&repeat));
+    repeat.teams.swap(0,1);
+    assert!(!reserve(&mut seen,&repeat));
+    repeat.teams[0] = repeat.teams[1].clone();
+    assert!(!reserve(&mut seen,&repeat));
+    assert_eq!(seen,expected);
+    let fresh = openings::generate(&sets,&uniform,688128000,"sets").unwrap().unwrap();
+    assert!(reserve(&mut seen,&fresh));
+    assert_eq!(seen.len(),4);
 }

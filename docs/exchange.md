@@ -509,3 +509,25 @@ unused seeds from that schedule as well. No outcome from that attempt
 enters a new bound. Use threshold 1440 for the 36 contrasts, allowing
 for two attempts. The three control-specific replication requirements
 and the clean sweep still use the same simultaneous family.
+
+### Roster overlap and replacement panels
+
+The [second attempt](../probes/search/evidence/replication/overlap.txt)
+at 8d8f1c5 stopped before block 12 after 1,081,344 verified games.
+The Sets P2 roster at 672111688 repeats the original Lead48 P2
+species at 219549476. A regression test reproduces the collision.
+Archive the [one complete cell](../probes/search/evidence/replication/overlap-bounds.txt)
+and retire the schedule. Its binary SHA-256 was
+`ca6c8d7296ad81fc6a3a3998aa156bba2c29c2fab1da384dcbf884e1eecce1e3`.
+
+Run the same two panels starting at 688128000 through 690454528
+with stride 32768. Before any play reconstruct all prior exclusions
+including all 12 Sets blocks of the second attempt. Require exactly
+the known overlap there. Within each new 16,384-seed window reserve
+the first 12,288 composition-valid pairs with two distinct, previously
+unused species rosters. Reject the whole pair if either repeats, log
+those seeds, and fail before play if any block cannot fill. Only
+the selected pairs reserve rosters. Keep both seats and all four
+agents on every selected draw. Require threshold 2160 for the same
+36 contrasts, covering all three attempts. Do not pool outcomes
+from different attempts.

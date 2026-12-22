@@ -144,7 +144,7 @@ fn fit(grids: &[Grid]) -> [lead::Row; 3] {
     })
 }
 
-fn generate(sets: &Teams, uniform: &Teams, seed: u64, pool: &str) -> Result<Option<Draw>> {
+pub(super) fn generate(sets: &Teams, uniform: &Teams, seed: u64, pool: &str) -> Result<Option<Draw>> {
     let (teams, source) = match pool {
         "sets" => (pair(sets, seed)?, "pikapro-teams:sets"),
         "uniform" => (pair(uniform, seed)?, "pikapro-teams:uniform"),
