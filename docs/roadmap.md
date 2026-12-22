@@ -175,7 +175,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    [V11](arena.md#v11-and-taunt-on-the-last-affected-turn) fixes
    the last-turn Taunt projection on a pivot replacement. Retire
    all retries of 806093700 and the four [v11 smoke pairs](paired-search.md#matched-v11-comparison)
-   at 891289600. Spend from 894566400 and if needed 897843200.
+   at 891289600. [V11 calibration](paired-search.md#v11-spending-result)
+   passed all six spending checks. Retire 894566400 and 897843200.
    Require both disjoint v11 windows at 901120000 and 904396800.
    [V10](arena.md#v10-and-successive-ice-face-changes) addresses the
    intermediate Eiscue form assertion on the failed v9 allocation

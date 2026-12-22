@@ -1928,6 +1928,21 @@ this spends at most 0.0175. Other score limits are descriptive.
 Retire every used window and preserve failures. These rules test
 one opponent, budget and team generator.
 
+### V11 spending result
+
+The [1536 calibration games](../probes/search/evidence/v11/calibration.tar.gz)
+passed extraction, native replay and all six
+[spending checks](../probes/search/evidence/v11/calibration.txt).
+On the [block ledger](../probes/search/evidence/v11/calibration.tsv)
+the unrestricted policy used 371.263 CPU s to v11's 359.375, raw
+366.224 to 364.372 and fitted 383.151 to 387.321. The largest
+native gap was fitted over raw at 4.62%. One worker used 2264.04
+CPU s over 2328.18 s with peak RSS 87162880 bytes.
+There were [29 stops](../probes/search/evidence/v11/calibration-latency.tsv)
+across 43975 decisions. All yielded positive work. Keep the 569273a
+release and budgets, retire 897843200 unused and run the two fresh
+score windows with up to five workers.
+
 ## Sampling predicted replies
 
 Test a change to the follow-up searches with the same frozen
