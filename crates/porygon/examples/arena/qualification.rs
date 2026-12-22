@@ -247,7 +247,7 @@ pub(super) fn reserve_allocation(output: &Path) -> Result<()> {
 
 const DEADLINE_SMOKE: u64 = 1064960000;
 
-pub(super) fn reserve_direct(output: &Path) -> Result<()> {
+fn direct() -> Result<(Reservation,String)> {
     let (mut r,_) = allocation()?;
     let mut text = String::from("policy\twindow\tfirst\tpairs\tdistinct\n");
     let smoke = [("smoke",DEADLINE_SMOKE,4)];
@@ -259,7 +259,22 @@ pub(super) fn reserve_direct(output: &Path) -> Result<()> {
             text.push_str(&format!("{policy}\t{stage}\t{first}\t{n}\t{}\n",r.seen.len()));
         }
     }
-    write(output,&text)
+    Ok((r,text))
+}
+
+pub(super) fn reserve_direct(output: &Path) -> Result<()> {
+    write(output,&direct()?.1)
+}
+
+const CLOCKS: (u64,usize) = (1101004800,256);
+
+pub(super) fn reserve_clocks(output: &Path) -> Result<()> {
+    let (mut r,_) = direct()?;
+    let (first,n) = CLOCKS;
+    if !r.reserve(first,"sets",n,true)?.into_iter().eq(first..first+n as u64) {
+        return Err("deadline window draw drift".into());
+    }
+    write(output,&format!("first\tpairs\tdistinct\n{first}\t{n}\t{}\n",r.seen.len()))
 }
 
 #[test]
@@ -505,7 +520,8 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     for (_,first,blocks) in PLATINUM.into_iter().chain(ENDURANCE) { insert(first,32*blocks); }
     let allocation = 4+2*256+1024+2*2048;
     let direct = 2*(4+2*256+2*4096);
-    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+12+20480+24576+allocation+direct);
+    insert(CLOCKS.0,CLOCKS.1);
+    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+12+20480+24576+allocation+direct+CLOCKS.1);
     assert!(used.iter().all(|seed| !used.contains(&(seed ^ super::OPPONENT_MASK))));
 }
 

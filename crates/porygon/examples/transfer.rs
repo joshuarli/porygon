@@ -55,8 +55,13 @@ fn read_archived(dir: &Path, first: u64, size: usize, policy: &str, expected: &s
 }
 
 fn visit_archived(dir: &Path, first: u64, size: usize, policy: &str, expected: &str,
-                  mut observe: impl FnMut(&Shard, SideId) -> Result<(),String>) -> Result<Vec<f64>,String> {
+                  observe: impl FnMut(&Shard, SideId) -> Result<(),String>) -> Result<Vec<f64>,String> {
     let text = std::fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| format!("{dir:?}: {e}"))?;
+    visit_receipt(dir,&text,first,size,policy,expected,observe)
+}
+
+fn visit_receipt(dir: &Path, text: &str, first: u64, size: usize, policy: &str, expected: &str,
+                 mut observe: impl FnMut(&Shard, SideId) -> Result<(),String>) -> Result<Vec<f64>,String> {
     let mut lines = text.lines();
     let fields: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
     let ["experimental-pairs-1", id, name, opponent] = fields.as_slice() else {
@@ -836,9 +841,10 @@ transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
 transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children|reserve-choices NEW_FILE
-transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation|reserve-direct NEW_FILE
+transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation|reserve-direct|reserve-clocks NEW_FILE
 transfer platinum|endurance DIRECTORY
 transfer deadlines DIRECTORY
+transfer deadline-window ID FIRST PAIRS costs|35|50|55|60|70 DIRECTORY
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
 transfer guard-cal|guard-confirm|guard DIRECTORY
 transfer v11-cal|v11-confirm|v11 DIRECTORY
@@ -893,9 +899,15 @@ Example: transfer reserve-allocation allocation.tsv
 Reserve-direct excludes the six-policy experiment and the adjudicated v11 smoke before
 reserving both marginal-reply and adaptive-depth direct comparisons.
 Example: transfer reserve-direct direct.tsv
+Reserve-clocks excludes both direct comparisons before the v11 deadline rehearsal.
+Example: transfer reserve-clocks clocks.tsv
 Example: transfer reserve-endurance windows.tsv
 Deadlines audits a complete adjudicated v11 block without qualifying a player.
 Example: transfer deadlines trial
+Deadline-window checks an exact sequence of 32-pair blocks in 0000, 0001 and so on.
+Use the preregistered identity and count. Costs omits scores. Percent targets require
+both paired lower bounds, CPU matching and each player's reliability.
+Example: transfer deadline-window ID 1064960000 4 costs window
 Example: transfer endurance trials
 Example: transfer reserve-platinum windows.tsv
 Example: transfer platinum trials
@@ -913,7 +925,16 @@ Example: transfer controls controls
 Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
         return Ok(());
     }
-    if let [mode, model] = std::env::args_os().skip(1).collect::<Vec<_>>().as_slice() {
+    let args=std::env::args_os().skip(1).collect::<Vec<_>>();
+    if args.first().is_some_and(|s|s=="deadline-window") {
+        let [_,id,first,pairs,gate,root]=args.as_slice() else {
+            return Err("expected deadline-window ID FIRST PAIRS costs|35|50|55|60|70 DIRECTORY".into());
+        };
+        let first=first.to_str().and_then(|v|v.parse().ok()).ok_or("invalid first seed")?;
+        let pairs=pairs.to_str().and_then(|v|v.parse().ok()).ok_or("invalid pair count")?;
+        return timed::window(id.to_str().ok_or("invalid id")?,first,pairs,gate.to_str().ok_or("invalid gate")?,Path::new(root));
+    }
+    if let [mode, model] = args.as_slice() {
         let trial = match mode.to_str() {
             Some("deadlines") => return timed::audit(Path::new(model)),
             Some("controls") => return projection_controls(Path::new(model)),
@@ -943,6 +964,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("endurance") => return qualification::endurance(Path::new(model)),
             Some("reserve-allocation") => return qualification::reserve_allocation(Path::new(model)),
             Some("reserve-direct") => return qualification::reserve_direct(Path::new(model)),
+            Some("reserve-clocks") => return qualification::reserve_clocks(Path::new(model)),
             Some("v11-cal") => return qualification::v11(Path::new(model),qualification::Phase::Calibration),
             Some("v11-confirm") => return qualification::v11(Path::new(model),qualification::Phase::Confirmation),
             Some("v11") => return qualification::v11(Path::new(model),qualification::Phase::Trial),

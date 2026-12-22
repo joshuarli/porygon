@@ -1397,6 +1397,37 @@ points. Adjudicated points became 2, 3 and 2.5 respectively. The
 P2-only case also failed aggregate CPU matching. No altered game
 enters the evidence.
 
+### Verifying a full deadline window
+
+Freeze the pair manifest ID, starting seed, pair count and target
+before play. Store consecutive blocks of 32 pairs as `0000`, `0001`
+and so on. Only the last block may be short. In each window, run
+
+```sh
+transfer deadline-window "$id" "$first" "$pairs" "$target" "$dir"
+```
+
+Set the target to `costs` to suppress scores and check both players'
+reliability and aggregate CPU matching. A milestone of 35, 50, 55,
+60 or 70 also requires both paired lower bounds to exceed that
+percentage. Use threshold 6400 for each bound. Two windows with
+two scores each spend at most 0.000625 on the four lower bounds.
+Upper bounds are descriptive. Run the same check separately for
+each window. A preregistration must also specify independent replay
+requirements and any other promotion conditions.
+
+Reserve an eight-block rehearsal using `transfer reserve-clocks
+clocks.tsv`. Exclude all previously reserved rosters through the
+[two direct comparisons](paired-search.md#direct-tests-of-marginal-replies-and-search-depth).
+Use the same staged c236a10 player and v11 adapter as the four-pair
+diagnostic, five batches, 5 ms and `adjudicate`. The manifest is
+`cf578d1fc14cfd6d9939eee141b21499c9ffa7eb0d1548150587d065c439fcd3`.
+Start at 1101004800 and collect 256 pairs. Require the `costs`
+check on the extracted archive and replay all games with the
+native verifier and pinned Showdown. Use these draws only for
+checking the tournament procedure. Exclude them from training,
+selection and competitive claims.
+
 ## Checking v11 move order against recorded items
 
 Replayed all 8192 games played by the fitted challenger in the
