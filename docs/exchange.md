@@ -241,3 +241,38 @@ and Uniform duel had positive simultaneous lower bounds (+0.78 and
 scores by +0.16, −0.13 and −0.11 on Simple and +0.06, +0.18 and +0.02
 on duel. No reserve-order contrast cleared the threshold. This supports
 a lead-selection effect on duel. It does not prove equivalence.
+
+## Fast and unknown leads
+
+Freeze the next diagnostic before collecting results. For each
+registration pair, play all 36 lead combinations under one common
+battle seed, with independent player streams, both players using
+Exchange48 after preview and the other five sorted by own Speed.
+The fast response uses the fastest own Speed stat, breaking ties by
+registration order. The unknown response averages uniformly over all
+six leads, including the fastest. The policy sees only its own stats
+and the public preview. It never observes the other lead before
+selecting its own. These two responses are controlled probes of
+opening choice. Neither is an independent opponent family.
+
+Use 8192 training pairs at 452198400 alternating Sets and Uniform.
+Learn three linear heads on centered within-team features from Lead48,
+with the same 160 gradient steps and 0.001 regularization. Targets are
+the score against fast, the mean score against unknown and their
+equal mixture. Both seats contribute training rows. No hybrid training.
+Use 8192 valid test pairs per population starting at 455475200 with
+stride 32768, in Sets, Uniform and hybrid order. Check prior and
+historical lead exclusions, generator validity and unique rosters.
+Reject incomplete matrices or any replay failure.
+
+Average both players' scores as the evaluated policy within each
+draw, using complementary scores for opposite seats and half credit
+for draws. A complete matrix is **one** sample. For each population
+compare Lead48 to speed and the mixed head to Lead48 against both
+responses. Also compare the fast head to the uniform-response head
+against fast and the reverse against unknown. Test whether Lead48's
+gain over speed is greater against fast than against unknown by
+halving the paired difference of gains before bounding it. Use a
+threshold of 420 across all 21 one-sided bounds, reporting the
+interaction on the original scale. This diagnostic cannot promote
+a model or establish performance against Foul Play.
