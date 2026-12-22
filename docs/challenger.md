@@ -519,3 +519,106 @@ transfer endurance trials
 
 Use the [same per-game clock reduction](#confirming-the-55-target)
 for every completed block. Preserve all timers, actions and identities.
+
+## Transferring the narrower reply policy
+
+Does the [winner selected on self-play](paired-search.md#choosing-on-match-scores)
+keep its advantage against a different player? Freeze the c236a10
+search executable with SHA-256
+`7be7bdd7b27f027387412c3643cd5ffda10eb88cfceb76fa69384a25a5f4e30e`.
+Use `guarded-narrow-replies` and `guarded-fitted-replies` with
+the same batch count. The [manifest table](../probes/search/evidence/successor/ids.tsv)
+binds each to the same v11 opponent, prior, driver, 5 ms samples
+and [symmetric deadlines](arena.md#symmetric-decision-deadlines).
+Retain the earlier 250 ms and 500 ms experiments under their original
+rules.
+
+Permit the four-pair smoke to check both roles and the paired
+verifier. **Open calibration and tests only if Narrow passes both
+direct holdouts against its teacher.** No alternative policy may
+use this schedule. Reconstruct prior roster exclusions through
+the paired policy update. Reject any collision without replacement.
+Reserve the following consecutive Sets draws for both players.
+
+| Stage | First | Pairs per player |
+| --- | ---: | ---: |
+| smoke | 1127219200 | 4 |
+| calibration | 1130496000 | 512 |
+| confirmation | 1133772800 | 512 |
+| a | 1137049600 | 8192 |
+| b | 1146880000 | 8192 |
+
+Both [initial reservations](../probes/search/evidence/successor/rejected.txt)
+for b failed before play. Draws 1140328184 and 1143611287
+repeated a displayed roster. Beginning at 1140326400 scan up to
+16 consecutive ranges of 8192 draws with a stride of 3276800
+between starts. Stop at the first intact range. Retire each
+failed range as a whole, excluding both rosters on every draw,
+including those after the collision. The checker requires exact
+agreement on the first repeat in every retired range and the
+registered start of b. No game, clock or outcome from the
+rejected ranges enters the comparison.
+
+Run one [window coordinator](laboratory.md#running-adjudicated-tournaments)
+per player on the shared M5 Max. Start the two together with equal
+worker counts, up to four each. Use one worker per player for smoke.
+Run one stage at a time. Record all first attempts, interrupted
+blocks, clock outliers, search work and resource use. The checker
+binds the same roster draws, seats, opponent and budget on both
+sides of the comparison. It checks the native replay of every game
+and every charge. Verify the extracted trials independently with
+pinned Showdown before claiming transfer.
+
+Calibrate at six batches. For each player require total CPU within
+5% of its v11 opponent. Also require Narrow within 5% of its
+teacher. Pool the two seat assignments for each player and its
+opponent in that window. Require at most one late request per
+thousand for each of the four totals. Smoke checks replay only. If either
+reliability or native matching fails in calibration, stop. If only the
+v11 cost checks fail, permit one common correction. Divide
+the sum of the two v11 CPU totals by the sum of the two native
+totals, subtract one and multiply by 20. Round to nearest with
+ties away from zero and limit the magnitude to one or two batches
+in that direction. Stop if the totals are equal. Add the correction
+to six and require every cost and reliability gate on confirmation.
+Retire unused confirmation draws. Suppress scores in all three
+preliminary stages.
+
+For each test require the same three cost checks and all four
+reliability checks. For **each** of terminal and adjudicated
+outcomes require a lower bound above 55% for Narrow against v11,
+above 50% for its teacher against v11 and above zero for Narrow
+minus its teacher. Average seats within each draw before differencing.
+Use the paired 99-bet bound at threshold 6400, spending at most
+0.001875 on these twelve lower bounds. The gates must pass in each
+test separately.
+
+Run the two window commands in separate processes. On smoke a
+cost failure from a window is diagnostic. Require all its blocks
+and a successful `successor smoke`.
+
+```sh
+transfer reserve-successor windows.tsv
+export PORYGON_SEARCH_BIN="$engine"
+window "$checker" projection:guarded-narrow-replies:6 "v11:$PRIOR" 5 1127219200 4 1 costs panels/smoke/narrow
+window "$checker" projection:guarded-fitted-replies:6 "v11:$PRIOR" 5 1127219200 4 1 costs panels/smoke/fitted
+"$checker" successor smoke panels
+```
+
+Use the identical transfer executable for `checker` throughout.
+Run `successor calibration panels` and, only after a required
+correction, `successor confirmation panels`. A requested correction
+is printed as `confirm_batches` with a failing calibration exit.
+Use `55` for Narrow's test windows and `50` for the teacher.
+`successor trial panels` rechecks preliminary eligibility before
+opening a and b.
+
+The [reservation](../probes/search/evidence/successor/windows.tsv)
+reached 5237357 distinct rosters, including the nonrepeating
+rosters in retired ranges. The repeat at 1140328184 was in
+seat one and the repeat at 1143611287 was in seat two. The first
+intact range began at 1146880000. The release transfer executable
+with SHA-256
+`b41efaf0b7cd3c0ca97acbac0002efd06e46c073e48af96e1b334cb43f6f467a`
+ran the successful check in 533.54 s with 287.97 CPU s and peak
+RSS 725041152 bytes.

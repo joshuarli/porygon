@@ -283,7 +283,7 @@ pub(super) fn reserve_clocks(output: &Path) -> Result<()> {
     write(output,&format!("first\tpairs\tdistinct\n{first}\t{n}\t{}\n",r.seen.len()))
 }
 
-pub(super) fn reserve_tuning(output: &Path) -> Result<()> {
+fn tuning() -> Result<(Reservation,String)> {
     let mut r = clocks()?;
     let mut text = String::from("phase\twindow\tfirst\tpairs\tdistinct\n");
     for (phase,windows) in [("fit",&series::TUNING[..]),("test",&series::UPDATE[..])] {
@@ -294,7 +294,82 @@ pub(super) fn reserve_tuning(output: &Path) -> Result<()> {
             text.push_str(&format!("{phase}\t{name}\t{first}\t{pairs}\t{}\n",r.seen.len()));
         }
     }
+    Ok((r,text))
+}
+
+pub(super) fn reserve_tuning(output: &Path) -> Result<()> {
+    write(output,&tuning()?.1)
+}
+
+const B_START:u64=1140326400;
+const WINDOW_STEP:u64=3276800;
+const RETIRED:[u64;2]=[1140328184,1143611287];
+
+pub(super) const SUCCESSOR: [(&str,u64,usize);5] = [
+    ("smoke",1127219200,4),
+    ("calibration",1130496000,512),
+    ("confirmation",1133772800,512),
+    ("a",1137049600,8192),
+    ("b",B_START+WINDOW_STEP*RETIRED.len() as u64,8192),
+];
+
+fn intact_window(r:&mut Reservation, count:usize, text:&mut String) -> Result<(u64,Vec<u64>)> {
+    let mut retired=Vec::new();
+    for i in 0..16 {
+        let start=B_START+WINDOW_STEP*i;
+        let mut collision=None;
+        for seed in start..start+count as u64 {
+            for (seat,t) in super::pair(&r.sets,seed)?.iter().enumerate() {
+                let roster=shown(super::roster(t));
+                if !r.seen.insert(roster.clone()) {
+                    collision.get_or_insert(seed);
+                    eprintln!("retired draw={seed} seat={} repeated={roster:?}",seat+1);
+                }
+            }
+        }
+        let label=if collision.is_some() { "retired" } else { "b" };
+        text.push_str(&format!("{label}\t{start}\t{count}\t{}\n",r.seen.len()));
+        if let Some(seed)=collision { retired.push(seed); }
+        else { return Ok((start,retired)); }
+    }
+    Err("no intact successor window".into())
+}
+
+pub(super) fn reserve_successor(output: &Path) -> Result<()> {
+    let (mut r,_) = tuning()?;
+    let mut text=String::from("window\tfirst\tpairs\tdistinct\n");
+    for (stage,first,pairs) in SUCCESSOR {
+        if stage=="b" {
+            let (start,retired)=intact_window(&mut r,pairs,&mut text)?;
+            if start!=first || retired!=RETIRED {
+                return Err(format!("unregistered successor schedule: b={start} first collisions={retired:?}"));
+            }
+        } else {
+            if !r.reserve(first,"sets",pairs,true)?.into_iter().eq(first..first+pairs as u64) {
+                return Err(format!("successor {stage} draw drift"));
+            }
+            text.push_str(&format!("{stage}\t{first}\t{pairs}\t{}\n",r.seen.len()));
+        }
+    }
     write(output,&text)
+}
+
+#[test]
+fn discard_whole_windows_and_exclude_even_rosters_after_a_collision() {
+    let mut r=Reservation {sets:Teams::gen9ou_sets().unwrap(),uniform:Teams::gen9ou_uniform().unwrap(),
+        seen:HashSet::new()};
+    for (index,seat) in [(0,0),(1,1)] {
+        let pair=super::pair(&r.sets,B_START+WINDOW_STEP*index).unwrap();
+        r.seen.insert(shown(super::roster(&pair[seat])));
+    }
+    let mut rows=String::new();
+    let actual=intact_window(&mut r,2,&mut rows).unwrap();
+    assert_eq!(actual,(B_START+2*WINDOW_STEP,vec![B_START,B_START+WINDOW_STEP]));
+    assert_eq!(rows.lines().map(|s|s.split('\t').next().unwrap()).collect::<Vec<_>>(),["retired","retired","b"]);
+    assert_eq!(r.seen.len(),12);
+    for i in 0..3 {
+        assert!(r.reserve(B_START+WINDOW_STEP*i+1,"sets",1,true).is_err());
+    }
 }
 
 #[test]
@@ -531,7 +606,7 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     };
     for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED).chain(series::CHOICES)
         .chain(series::ALLOCATION).chain(series::MARGINAL).chain(series::DEPTH)
-        .chain(series::TUNING).chain(series::UPDATE) {
+        .chain(series::TUNING).chain(series::UPDATE).chain(SUCCESSOR) {
         insert(first,n);
     }
     for first in [855244800,891289600,DEADLINE_SMOKE] { insert(first,4); }
@@ -542,9 +617,10 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     let allocation = 4+2*256+1024+2*2048;
     let direct = 2*(4+2*256+2*4096);
     insert(CLOCKS.0,CLOCKS.1);
+    for i in 0..RETIRED.len() { insert(B_START+WINDOW_STEP*i as u64,8192); }
     let tuning = 32+4096+4+2*256+2*4096;
     let original = 3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+12+20480+24576;
-    assert_eq!(used.len(),original+allocation+direct+CLOCKS.1+tuning);
+    assert_eq!(used.len(),original+allocation+direct+CLOCKS.1+tuning+4+2*512+2*8192+8192*RETIRED.len());
     assert!(used.iter().all(|seed| !used.contains(&(seed ^ super::OPPONENT_MASK))));
 }
 

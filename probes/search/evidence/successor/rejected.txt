@@ -1,0 +1,15 @@
+reserved 72 blocks prior=2444784 distinct=4214256
+prior=4336487 distinct=4882327 schedule=3a0a9e677a667970c330aa9c32e71bab9411fb57ce10bc3baaf19932fc1af8eb
+previous=4946895 windows=a318b67dd821a588721cb42343d83d448e388885c1592a40477c22756ade58d4
+prior=4955087 distinct=5007359 schedule=9a3150fa72b34cca4397de43525bdf799da37422178112f10e6d989836519d25
+Error: "collision at 1140328184"
+      469.92 real       291.30 user         2.58 sys
+           723861504  maximum resident set size
+reserved 72 blocks prior=2444784 distinct=4214256
+prior=4336487 distinct=4882327 schedule=3a0a9e677a667970c330aa9c32e71bab9411fb57ce10bc3baaf19932fc1af8eb
+previous=4946895 windows=a318b67dd821a588721cb42343d83d448e388885c1592a40477c22756ade58d4
+prior=4955087 distinct=5007359 schedule=9a3150fa72b34cca4397de43525bdf799da37422178112f10e6d989836519d25
+retired draw=1140328184 seat=1 repeated=[SpeciesId(197), SpeciesId(933), SpeciesId(1028), SpeciesId(1140), SpeciesId(1169), SpeciesId(1238)]
+Error: "collision at 1143611287"
+      486.11 real       288.22 user         2.57 sys
+           720404480  maximum resident set size

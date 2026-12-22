@@ -49,6 +49,8 @@ struct Window<'a> {
     terminal: [usize;5],
     adjusted: [usize;5],
     affected: Vec<String>,
+    opponent: Option<String>,
+    scores: [Vec<f64>;2],
 }
 
 fn points(hist: &[usize;5]) -> f64 {
@@ -73,7 +75,8 @@ fn half_points(outcome: Outcome, me: SideId) -> Result<usize> {
 impl<'a> Window<'a> {
     fn new(id:&'a str, show_scores:bool) -> Result<Self> {
         Ok(Self {source:Teams::gen9ou_sets()?,id,show_scores,digest:Fnv1a::new(),
-            costs:[Costs::default();2],terminal:[0;5],adjusted:[0;5],affected:Vec::new()})
+            costs:[Costs::default();2],terminal:[0;5],adjusted:[0;5],affected:Vec::new(),
+            opponent:None,scores:[Vec::new(),Vec::new()]})
     }
 
     fn clocks(&self) -> bool {
@@ -105,6 +108,9 @@ impl<'a> Window<'a> {
         let header=receipt.lines().next().ok_or("missing header")?;
         let (policy,opponent)=identity(header)?;
         if header.split('\t').nth(1)!=Some(self.id) { return Err("window identity drift".into()); }
+        if self.opponent.get_or_insert_with(||opponent.to_owned())!=opponent {
+            return Err("opponent changed within a window".into());
+        }
         self.digest.write(receipt.as_bytes());
         let file=fs::File::open(dir.join("decisions.tsv")).map_err(|e|e.to_string())?;
         let mut rows=BufReader::new(file).lines().map(|r|r.map_err(|e|e.to_string()));
@@ -133,12 +139,14 @@ impl<'a> Window<'a> {
             pair+=half_points(adjusted,me)?;
             if me==SideId::P2 {
                 self.adjusted[pair]+=1;
+                self.scores[1].push(pair as f64/4.);
                 pair=0;
             }
             Ok(())
         })?;
         if rows.next().is_some() { return Err("extra decision time".into()); }
-        for score in scores { self.terminal[(score*4.) as usize]+=1; }
+        for &score in &scores { self.terminal[(score*4.) as usize]+=1; }
+        self.scores[0].extend(scores);
         Ok(())
     }
 }
@@ -158,8 +166,7 @@ pub(super) fn audit(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn window(id:&str, first:u64, pairs:usize, gate:&str, dir:&Path) -> Result<()> {
-    let target=plan::target(gate)?;
+fn read<'a>(id:&'a str, first:u64, pairs:usize, show:bool, dir:&Path) -> Result<Window<'a>> {
     porygon::shard::parse_hex32(id)?;
     if pairs==0 || first.checked_add(pairs as u64).is_none() { return Err("invalid window range".into()); }
     let blocks=pairs.div_ceil(SIZE);
@@ -169,7 +176,7 @@ pub(super) fn window(id:&str, first:u64, pairs:usize, gate:&str, dir:&Path) -> R
         let i=name.parse::<usize>().map_err(|_|"unexpected window entry")?;
         if i>=blocks || name!=format!("{i:04}") { return Err("unexpected block".into()); }
     }
-    let mut window=Window::new(id,target.is_some())?;
+    let mut window=Window::new(id,show)?;
     for i in 0..blocks {
         let path=dir.join(format!("{i:04}"));
         let text=fs::read_to_string(path.join("pairs.tsv")).map_err(|e|format!("block {i}: {e}"))?;
@@ -183,9 +190,145 @@ pub(super) fn window(id:&str, first:u64, pairs:usize, gate:&str, dir:&Path) -> R
     for line in &window.affected { println!("{line}"); }
     println!("id={id} first={first} pairs={pairs} blocks={blocks} digest={}",porygon::shard::hex(&window.digest.digest()));
     window.report();
+    Ok(window)
+}
+
+pub(super) fn window(id:&str, first:u64, pairs:usize, gate:&str, dir:&Path) -> Result<()> {
+    let target=plan::target(gate)?;
+    let window=read(id,first,pairs,target.is_some(),dir)?;
     let passed=target.is_none_or(|floor|window.score(floor));
     if !window.clocks() || !passed { return Err("deadline window failed".into()); }
     Ok(())
+}
+
+fn compare(child:&Window<'_>, parent:&Window<'_>, stage:&str) -> Result<Option<u32>> {
+    if child.id==parent.id || child.opponent.is_none() || child.opponent!=parent.opponent {
+        return Err("expected distinct players against the same v11 adapter".into());
+    }
+    let n=child.scores[0].len();
+    if n==0 || child.scores.iter().chain(&parent.scores).any(|v|v.len()!=n) {
+        return Err("incomplete paired scores".into());
+    }
+    let matched=child.costs[0].matched(&parent.costs[0]);
+    let reliable=child.costs.iter().chain(&parent.costs).all(Costs::reliable);
+    let mut passed=matched && child.clocks() && parent.clocks();
+    println!("native_matched={matched} reliable={reliable} clocks={passed}");
+    if stage=="smoke" { return Ok(None); }
+    if stage=="calibration" && !passed && matched && reliable {
+        let ours=child.costs[0].cpu_ns+parent.costs[0].cpu_ns;
+        let foe=child.costs[1].cpu_ns+parent.costs[1].cpu_ns;
+        if ours==foe { return Err("no common budget correction".into()); }
+        let magnitude=((40*ours.abs_diff(foe)+ours)/(2*ours)).clamp(1,2) as u32;
+        let next=if ours>foe { 6-magnitude } else { 6+magnitude };
+        println!("confirm_batches={next}");
+        return Ok(Some(next));
+    }
+    if matches!(stage,"a" | "b") {
+        println!("child");
+        passed &= child.score(0.55);
+        println!("parent");
+        passed &= parent.score(0.5);
+        for (i,name) in ["terminal_gain","adjudicated_gain"].into_iter().enumerate() {
+            passed &= super::report(name,&child.scores[i],&parent.scores[i],|_|true,0.,THRESHOLD);
+        }
+    }
+    if !passed { return Err("successor comparison failed".into()); }
+    Ok(None)
+}
+
+fn identities(batches:u32) -> Result<[&'static str;2]> {
+    let table=include_str!("../../../../probes/search/evidence/successor/ids.tsv");
+    let line=table.lines().skip(1).find(|s|s.split_once('\t').is_some_and(|(n,_)|n==batches.to_string()))
+        .ok_or("unregistered successor budget")?;
+    let (_,ids)=line.split_once('\t').ok_or("missing player IDs")?;
+    let (child,parent)=ids.split_once('\t').ok_or("missing control ID")?;
+    Ok([child,parent])
+}
+
+fn stage(root:&Path,name:&str,batches:u32) -> Result<[Window<'static>;2]> {
+    let &(_,first,pairs)=super::qualification::SUCCESSOR.iter().find(|&&(stage,_,_)|stage==name)
+        .ok_or("unknown successor window")?;
+    println!("window={name} batches={batches}");
+    let [child,parent]=identities(batches)?;
+    let show=matches!(name,"a"|"b");
+    let base=root.join(name);
+    Ok([read(child,first,pairs,show,&base.join("narrow/blocks"))?,
+        read(parent,first,pairs,show,&base.join("fitted/blocks"))?])
+}
+
+pub(super) fn successor(mode:&str, root:&Path) -> Result<()> {
+    if !matches!(mode,"smoke"|"calibration"|"confirmation"|"trial") {
+        return Err("expected smoke, calibration, confirmation or trial".into());
+    }
+    let check=|name,batches| {
+        let [a,b]=stage(root,name,batches)?;
+        compare(&a,&b,name)
+    };
+    check("smoke",6)?;
+    if mode=="smoke" { return Ok(()); }
+    let correction=check("calibration",6)?;
+    if mode=="calibration" {
+        return if correction.is_none() { Ok(()) } else { Err("confirmation required".into()) };
+    }
+    if let Some(batches)=correction {
+        check("confirmation",batches)?;
+    } else if mode=="confirmation" || root.join("confirmation").try_exists().map_err(|e|e.to_string())? {
+        return Err("confirmation was not authorized by the initial clocks".into());
+    }
+    if mode=="confirmation" { return Ok(()); }
+    let batches=correction.unwrap_or(6);
+    let [a,b]=stage(root,"a",batches)?;
+    let [c,d]=stage(root,"b",batches)?;
+    let first=compare(&a,&b,"a");
+    let second=compare(&c,&d,"b");
+    first.and(second).map(|_|())
+}
+
+#[test]
+fn frozen_player_identifiers_cover_only_permitted_common_budgets() {
+    let mut seen=std::collections::HashSet::new();
+    for n in 4..=8 {
+        for id in identities(n).unwrap() {
+            porygon::shard::parse_hex32(id).unwrap();
+            assert!(seen.insert(id));
+        }
+    }
+    for n in [0,3,9,30] { assert!(identities(n).is_err()); }
+}
+
+#[test]
+fn paired_successor_requires_both_gains_common_opponent_and_native_matching() {
+    let make=|id:&'static str,n:usize| {
+        let mut w=Window::new(id,true).unwrap();
+        w.opponent=Some("common".into());
+        w.costs=[Costs {decisions:1000,cpu_ns:100,late:1,..Costs::default()};2];
+        w.terminal[n]=512;
+        w.adjusted[n]=512;
+        w.scores=[vec![n as f64/4.;512],vec![n as f64/4.;512]];
+        w
+    };
+    let parent=make("parent",3);
+    let mut child=make("child",4);
+    assert!(compare(&child,&parent,"a").is_ok());
+    assert!(compare(&child,&child,"smoke").is_err());
+    child.scores[1].fill(0.75);
+    child.adjusted=parent.adjusted;
+    assert!(compare(&child,&parent,"b").is_err());
+    assert_eq!(compare(&child,&parent,"calibration").unwrap(),None);
+    for (foe,next) in [(115,8),(110,7),(85,4),(90,5)] {
+        child.costs[1].cpu_ns=foe;
+        assert_eq!(compare(&child,&parent,"calibration").unwrap(),Some(next));
+        assert!(compare(&child,&parent,"confirmation").is_err());
+    }
+    child.costs[0].cpu_ns=106;
+    child.costs[1].cpu_ns=106;
+    assert!(child.clocks());
+    assert!(compare(&child,&parent,"confirmation").is_err());
+    child.opponent=Some("different".into());
+    assert!(compare(&child,&parent,"smoke").is_err());
+    child.opponent=parent.opponent.clone();
+    child.scores[0].pop();
+    assert!(compare(&child,&parent,"smoke").is_err());
 }
 
 #[test]

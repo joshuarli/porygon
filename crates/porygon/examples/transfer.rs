@@ -841,8 +841,9 @@ transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
 transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children|reserve-choices NEW_FILE
-transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation|reserve-direct|reserve-clocks|reserve-tuning NEW_FILE
+transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation|reserve-direct|reserve-clocks|reserve-tuning|reserve-successor NEW_FILE
 transfer platinum|endurance DIRECTORY
+transfer successor smoke|calibration|confirmation|trial ROOT
 transfer deadlines DIRECTORY
 transfer deadline-window ID FIRST PAIRS costs|35|50|55|60|70 DIRECTORY
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
@@ -903,6 +904,12 @@ Reserve-clocks excludes both direct comparisons before the v11 deadline rehearsa
 Example: transfer reserve-clocks clocks.tsv
 Reserve-tuning checks matched policy perturbations and their direct comparison after the rehearsal.
 Example: transfer reserve-tuning tuning.tsv
+Reserve-successor excludes all the training and test rosters through the reply update.
+Example: transfer reserve-successor successor.tsv
+Successor replays registered v11 blocks under ROOT/STAGE/PLAYER/blocks for narrow and fitted.
+Smoke checks replay. Calibration and confirmation require matched CPU and reliable clocks.
+Trials require the challenger above 55%, parent above 50% and both paired gains positive.
+Example: transfer successor trial comparison
 Example: transfer reserve-endurance windows.tsv
 Deadlines audits a complete adjudicated v11 block without qualifying a player.
 Example: transfer deadlines trial
@@ -928,6 +935,12 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
         return Ok(());
     }
     let args=std::env::args_os().skip(1).collect::<Vec<_>>();
+    if args.first().is_some_and(|s|s=="successor") {
+        let [_,stage,root]=args.as_slice() else {
+            return Err("expected successor STAGE ROOT".into());
+        };
+        return timed::successor(stage.to_str().ok_or("invalid stage")?,Path::new(root));
+    }
     if args.first().is_some_and(|s|s=="deadline-window") {
         let [_,id,first,pairs,gate,root]=args.as_slice() else {
             return Err("expected deadline-window ID FIRST PAIRS costs|35|50|55|60|70 DIRECTORY".into());
@@ -968,6 +981,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("reserve-direct") => return qualification::reserve_direct(Path::new(model)),
             Some("reserve-clocks") => return qualification::reserve_clocks(Path::new(model)),
             Some("reserve-tuning") => return qualification::reserve_tuning(Path::new(model)),
+            Some("reserve-successor") => return qualification::reserve_successor(Path::new(model)),
             Some("v11-cal") => return qualification::v11(Path::new(model),qualification::Phase::Calibration),
             Some("v11-confirm") => return qualification::v11(Path::new(model),qualification::Phase::Confirmation),
             Some("v11") => return qualification::v11(Path::new(model),qualification::Phase::Trial),

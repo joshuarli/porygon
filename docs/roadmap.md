@@ -186,6 +186,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    starting at 1055129600. Narrow scored 53.61% on training.
    Require both lower bounds above 50% in each independent window
    at 1058406400 and 1061683200. No fallback to another contender.
+   Only a pass opens the [paired v11 transfer test](challenger.md#transferring-the-narrower-reply-policy).
+   Reserve the five stages from 1127219200 through 1146880000.
+   Retire all 8192 draws at each of 1140326400 and 1143603200
+   after roster collisions before play.
    [Estimate what each reply is worth](paired-search.md#what-one-opponent-reply-is-worth)
    by playing every distinct move the three searches choose. Compare
    [early and full decisions](paired-search.md#the-value-of-a-second-pass)
