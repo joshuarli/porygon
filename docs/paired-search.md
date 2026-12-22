@@ -606,3 +606,37 @@ above, transformed back to the original scale. It exits 1 after the
 report if the test lower bound is nonpositive. The agreement statistic
 averages over eligible seats within contributing seeds. The primary
 benefit statistic averages over all seeds and seats.
+
+### All-Visits results
+
+**Keep Visits.** The [raw paired trials, resource ledgers and fitted coefficients](../probes/search/evidence/paired/on-policy)
+cover every scheduled game. The two windows yielded 424 eligible
+roots and 6784 pairs of completed hypothetical battles. Both scoring
+builds reproduced the estimates byte for byte from the recorded rows.
+
+| Window | Roots / 256 | Contributing seeds | Opposite / tie / same | Signed agreement ± SE | Worse / tied / better overrides |
+| --- | ---: | ---: | --- | --- | --- |
+| Fit | 206 | 122 | 38 / 105 / 63 | 0.11475 ± 0.04827 | 12 / 7 / 20 |
+| Holdout | 218 | 122 | 35 / 119 / 64 | 0.15164 ± 0.04466 | 15 / 9 / 31 |
+
+Agreement is positive on average, with at least one tied filter on
+119 of the 218 test roots. Ridge reduced training RMSE from 0.177686
+to 0.171747 versus predicting zero. Held-out RMSE rose from 0.176218
+to 0.177132. Across **all 128 test seeds** the predicted overrides
+gained 0.011719 (SE 0.006014) in simulated terminal score with
+one-sided 95% lower bound **−0.025201**. The predeclared rule fails.
+The positive point estimate cannot establish stronger live play or
+a compounding improvement. No second generation was trained on it.
+
+| Window | Decisions | Searched | Fallback | Iterations | Partial | Decision CPU s | Process CPU s | Peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fit | 291193 | 277440 | 4194 | 6120034000 | 286 | 6304.324 | 6338.79 | 37568512 |
+| Holdout | 321657 | 303104 | 6859 | 6620201000 | 9457 | 9185.192 | 9230.16 | 34144256 |
+
+The same cutoff more often limited work in the second window on
+the busy M5 Max, including eight shortlisted roots compared with
+zero during fitting. Keep these trials in the estimates. The counts
+cover shortlisting, replies and continuation decisions. Forced
+choices can return without a search or fallback. The unobserved
+hypothetical sets, stochastic searches, partial work and restriction
+to close supported pairs all limit interpretation.

@@ -1,0 +1,7 @@
+intercept=0.01460133697496219 slopes=[0.38584503467948306, -1.2176429422670054, -0.8170967160154241, 0.9801664418127375, -0.06088207989729167, -0.6750041209917447, 0.05137161561642549, 0.057759986976901996, 0.12302277239371934, -0.021930129340541452]
+train roots=206 missing=50 seeds=122 opposite_tied_same=[38, 105, 63] signed=0.114754 se=0.048269
+train rmse_zero=0.177686 rmse_ridge=0.171747 switched_worse_equal_better=[12, 7, 20]
+train all_seeds=128 gain=0.008545 se=0.004489 lower=-0.027409
+holdout roots=218 missing=38 seeds=122 opposite_tied_same=[35, 119, 64] signed=0.151639 se=0.044661
+holdout rmse_zero=0.176218 rmse_ridge=0.177132 switched_worse_equal_better=[15, 9, 31]
+holdout all_seeds=128 gain=0.011719 se=0.006014 lower=-0.025201

@@ -115,6 +115,14 @@ lost ground. [Fresh beliefs](paired-search.md#fresh-beliefs-on-reversals)
 gave four jointly decisive comparisons, all on one seed. Three agreed
 and one reversed. That sample cannot establish label reliability.
 
+The [matched continuation test](paired-search.md#all-visits-results)
+used Visits22k for the first reply and both continuations. Two
+independent filters agreed on 64 test roots, reversed on 35 and
+tied in at least one on 119. The frozen override gained 1.17 points
+on simulated outcomes with a one-sided lower bound of −2.52 points.
+Keep Visits and retire both reused v7 windows for learning evaluation.
+No successor earned a live screen.
+
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
 It cleared five of six against Student32. The full test passed 14 of
@@ -157,8 +165,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Measure Visits label agreement across independent team seeds and
-   reserve fresh seeds for evaluating any new generation. Calibrate spending separately
+   Learn from the incumbent's full search distribution and evaluate
+   on fresh decisions. Keep the all-Visits intervention labels for
+   development. Reserve fresh seeds for every generation. Calibrate spending separately
    from the screen. Require two fresh matched-CPU windows before
    promotion. Only a replicated improvement can teach a second generation.
    Test alternate observation-conditioned priors on shared positions
