@@ -6,11 +6,16 @@ use pikapro_view::TurnAction;
 use std::collections::HashMap;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(crate) mod support;
 pub const COMMAND: &str = "posterior";
 pub const HELP: &str = "porygon-search posterior
   Fit a set distribution on the first two archived v7 trials and score the third and v5.
   Prints feature weights and paired prediction errors. Ctrl-C discards the report (130).
-  Example: porygon-search posterior";
+  Example: porygon-search posterior
+porygon-search support
+  Compare registered and displayed prior keys on frozen v9 and v10 games.
+  Emits paired coverage, set error and expected sample error. No training.
+  Example: porygon-search support > support.tsv";
 
 const TRAIN: [Dataset; 2] = [
     Dataset { directory: "v7-4100", pairs: 128, windows: [340787200,344064000],

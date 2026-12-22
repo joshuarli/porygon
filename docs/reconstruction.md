@@ -254,3 +254,63 @@ to .73377 on v5. Expected inclusion rose from .73173 to .76084 and
 from .73066 to .75485. The two equal-weight controls had expected
 inclusion .74805 and .74386. This tests inference on synthetic Sets
 and does not measure strategic improvement.
+
+## Prior coverage and equal-spaced sampling
+
+Run `porygon-search support` on the archived v9 and v10 paced
+games. Compare compatible sets on accepted move requests with more
+than one shown action and a live opposing active. Use the earlier
+definition of class identity. The registered set is used only to
+score membership and forecasts. V9 has 256 paired draws and v10
+has 512. Neither supplied the fitted calibration coefficients.
+
+The base prior draws 4096 Sets teams starting at 72000. Visible
+groups the same sets by `pikapro_protocol::details_species`, as the
+opponent's team preview does. This keeps Greninja-Bond with Greninja
+and Rockruff-Dusk with Rockruff while preserving different abilities
+and sets. Wide extends this sample to 65536 teams with the same
+start. Six counts requests with at least one compatible entry per
+opponent slot, including fainted members. Truth counts requests
+where the true active class is present. Other projection checks can
+still fail.
+
+| Archive | Requests | Base six | Visible six | Wide six | Base truth | Visible truth | Wide truth |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v9 | 11183 | 10805 | 10847 | 10917 | 10966 | 10993 | 11116 |
+| v10 | 23141 | 22672 | 22745 | 22798 | 22851 | 22888 | 23037 |
+
+Compare forecasts on the 11089 and 23003 requests with nonempty
+active pools under every key. Average within seed across the two
+seats and then over seeds. Fit applies the frozen v7 coefficients
+to Wide. Systematic uses that same distribution and five equally
+spaced points with one uniform random rotation modulo one. For a
+class with probability p, the count has mean 5p and variance
+f(1−f) for f the fractional part of 5p. Add the sum of those
+variances divided by 25 to the exact Brier loss. Its probability
+of inclusion is min(1, 5p). The formulas assume all five samples
+complete and continuous uniform randomness.
+
+| Method | v9 exact | v9 five | v9 inclusion | v10 exact | v10 five | v10 inclusion |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base | .63503 | .75419 | .72624 | .63736 | .75714 | .73055 |
+| Visible | .63412 | .75327 | .72746 | .63691 | .75668 | .73124 |
+| Wide | .61544 | .73812 | .74348 | .61928 | .74255 | .74575 |
+| Fit | .60081 | .72161 | .75574 | .60259 | .72364 | .75985 |
+| Systematic | .60081 | .63910 | .86651 | .60259 | .64044 | .87184 |
+
+The displayed key recovered the truth on 64 active requests. Wide
+improved exact Brier loss over Visible by .01868 ± .00341 on v9
+and .01763 ± .00239 on v10. Systematic lowered expected five-draw
+error over Fit by .08250 ± .00096 and .08320 ± .00069. The ± values
+are paired standard errors across seeds. Active marginal gains
+leave the quality of complete teams and actual decisions open.
+
+[Per-pair results](../probes/search/evidence/priors/support.tsv.gz)
+from the shared M5 Max used 2.76 s user, .02 s system and 56803328
+bytes maximum RSS. Reproduce from the repository root with the
+pinned [probe build](paired-search.md#reproduction).
+
+```sh
+target/search/release/porygon-search support > "$TMPDIR/support.tsv"
+gzip -dc probes/search/evidence/priors/support.tsv.gz | cmp - "$TMPDIR/support.tsv"
+```

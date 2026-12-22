@@ -609,12 +609,14 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         };
         return intervention::run(train.as_ref(), holdout.as_ref());
     }
-    if std::env::args().nth(1).as_deref() == Some(posterior::COMMAND) {
+    if matches!(std::env::args().nth(1).as_deref(), Some(posterior::COMMAND | "support")) {
         if std::env::args_os().len() != 2 {
             eprintln!("{}", posterior::HELP);
             std::process::exit(2);
         }
-        return posterior::run();
+        return if std::env::args().nth(1).as_deref() == Some("support") {
+            posterior::support::run()
+        } else { posterior::run() };
     }
     if std::env::args().nth(1).as_deref() == Some(reanalysis::COMMAND) {
         let Some(selected) = reanalysis::range(&std::env::args().skip(2).collect::<Vec<_>>()) else {
