@@ -145,6 +145,7 @@ dependencies = [
  "pikapro-protocol",
  "pikapro-rl",
  "pikapro-server",
+ "pikapro-teams",
  "pikapro-view",
  "porygon",
  "serde",

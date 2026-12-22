@@ -14,10 +14,12 @@ use std::sync::mpsc::SyncSender;
 use std::sync::mpsc::TrySendError;
 use std::thread;
 use std::thread::JoinHandle;
+use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
 use pikapro::SideId;
+use pikapro_rl::policy::Policy;
 use porygon::contract::Outcome;
 
 use crate::agents::AgentKind;
@@ -58,11 +60,14 @@ const MAX_RETIRED: usize = 4;
 pub struct TableConfig {
     pub format: String,
     pub agent: AgentKind,
+    /// The longest the opponent thinks about one choice, if it searches.
+    pub budget: Duration,
     pub records: PathBuf,
 }
 
 pub struct Table {
     config: TableConfig,
+    policy: Arc<dyn Policy>,
     format: FormatInfo,
     feed: Arc<Feed>,
     battles: Mutex<Battles>,
@@ -117,9 +122,10 @@ impl Table {
             .ok_or_else(|| format!("the engine does not play {}", config.format))?;
         let battle = fresh_battle_id().map_err(|error| error.to_string())?;
         let feed = Arc::new(Feed::new(battle.clone()));
-        let current = start_battle(&config, &format, &feed, battle, first_seed)?;
+        let policy = config.agent.policy(&config.format, config.budget)?;
+        let current = start_battle(&config, &policy, &format, &feed, battle, first_seed)?;
         let battles = Battles { current: Some(current), retired: Vec::new() };
-        Ok(Self { config, format, feed, battles: Mutex::new(battles) })
+        Ok(Self { config, policy, format, feed, battles: Mutex::new(battles) })
     }
 
     pub fn feed(&self) -> &Feed {
@@ -153,7 +159,8 @@ impl Table {
         let failed = |message: String| ApiError::new(ApiErrorCode::Unavailable, message);
         let seed = MatchSeed::fresh().map_err(|error| failed(error.to_string()))?;
         let battle = fresh_battle_id().map_err(|error| failed(error.to_string()))?;
-        let next = start_battle(&self.config, &self.format, &self.feed, battle.clone(), seed).map_err(failed)?;
+        let next = start_battle(&self.config, &self.policy, &self.format, &self.feed, battle.clone(), seed)
+            .map_err(failed)?;
         battles.retired.retain(|battle| !battle.has_stopped());
         if battles.retired.len() == MAX_RETIRED {
             battles.retired.remove(0);
@@ -177,12 +184,13 @@ impl Table {
 
 fn start_battle(
     config: &TableConfig,
+    policy: &Arc<dyn Policy>,
     format: &FormatInfo,
     feed: &Arc<Feed>,
     battle: String,
     seed: MatchSeed,
 ) -> Result<Battle, String> {
-    let opponent = config.agent.info();
+    let opponent = config.agent.info(config.budget);
     let setup = Setup {
         format: format.id.clone(),
         names: [HUMAN_NAME.into(), opponent.name.clone()],
@@ -190,7 +198,7 @@ fn start_battle(
         teams: None,
     };
     let (session, first) = Session::start(&setup)?;
-    let agent = SeatedAgent::try_new(&setup.format, &setup.names[1], config.agent.create(setup.seeds.agent))?;
+    let agent = SeatedAgent::try_new(&setup.format, &setup.names[1], Arc::clone(policy), setup.seeds.agent)?;
     let (commands, inbox) = mpsc::sync_channel(QUEUE);
     let (to_agent, agent_lines) = mpsc::sync_channel(QUEUE);
     let agent_commands = commands.clone();

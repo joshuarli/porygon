@@ -1,0 +1,165 @@
+//! A search over both active Pokémon's actions together.
+//!
+//! Every joint action is tried in the same imagined battles: the foe's hidden sets are drawn from
+//! the format's own generator, its actions from a simple model of play, and a few turns are played
+//! on. Actions that do badly are dropped early so the rest get more battles.
+
+use std::cmp::Ordering;
+use std::fmt;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::Instant;
+
+use pikapro::BattleRng;
+use pikapro::Choice;
+use pikapro::LegalActions;
+use pikapro::Request;
+use pikapro::Seed;
+use pikapro::SlotAction;
+use pikapro::Target;
+use pikapro::data::Dex;
+use pikapro::data::gen9::moves as mv;
+use pikapro_rl::policy::Policy;
+use pikapro_teams::random_battle::RandomBattle;
+use pikapro_view::OwnMoves;
+use pikapro_view::PlayerView;
+
+mod damage;
+mod playout;
+mod turn;
+mod world;
+
+use damage::Place;
+use turn::Action;
+use turn::Joint;
+use world::FOE;
+use world::MINE;
+use world::Prior;
+use world::World;
+
+/// Turns played on after the one being decided.
+const TURNS_AHEAD: usize = 2;
+/// How many joint actions are kept, and in how many more battles each is tried.
+const ROUNDS: [(usize, u32); 4] = [(usize::MAX, 24), (48, 72), (16, 200), (6, 500)];
+
+pub struct Planner {
+    prior: Prior,
+    fallback: Arc<dyn Policy>,
+    budget: Duration,
+}
+
+impl fmt::Debug for Planner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Planner").field("budget", &self.budget).finish_non_exhaustive()
+    }
+}
+
+struct Candidate {
+    choice: Choice,
+    joint: Joint,
+    total: f32,
+}
+
+impl Planner {
+    /// `fallback` answers what is not a move or a switch. Past `budget` a decision settles for
+    /// the battles imagined so far.
+    pub fn new(dex: &Dex, format: RandomBattle, fallback: Arc<dyn Policy>, budget: Duration) -> Self {
+        Self { prior: Prior::new(dex, format), fallback, budget }
+    }
+
+    /// The value of `joint` in one imagined battle.
+    fn imagine(mut world: World, dex: &Dex, joint: Joint, reply: Option<Joint>, rng: &mut BattleRng) -> f32 {
+        if let Some(reply) = reply {
+            turn::play(&mut world, dex, [joint, reply], rng);
+        } else {
+            for (slot, action) in joint.into_iter().enumerate() {
+                if let Action::Switch(index) = action {
+                    turn::switch_in(&mut world, dex, Place { side: MINE, slot }, index);
+                }
+            }
+            turn::replace_fainted(&mut world, dex, rng);
+        }
+        for _ in 0..TURNS_AHEAD {
+            if world.squads.iter().any(world::Squad::beaten) {
+                break;
+            }
+            let joints = [playout::choose(&world, dex, MINE, rng), playout::choose(&world, dex, FOE, rng)];
+            turn::play(&mut world, dex, joints, rng);
+        }
+        playout::value(&world)
+    }
+}
+
+/// `action` in the planner's terms, for the Pokémon in `slot` of the choosing side.
+fn translate(view: &PlayerView<'_>, slot: usize, action: SlotAction) -> Action {
+    match action {
+        SlotAction::Pass => Action::Pass,
+        SlotAction::Switch(index) => Action::Switch(index),
+        SlotAction::Move { index, target, gimmick } => {
+            let Some(active) = &view.own.active[slot] else { return Action::Pass };
+            let id = match &active.moves {
+                OwnMoves::Struggle => mv::STRUGGLE,
+                OwnMoves::Recharge => return Action::Pass,
+                OwnMoves::Locked(id) => *id,
+                OwnMoves::Moves(moves) => match moves.get(usize::from(index)) {
+                    Some(own) => own.id,
+                    None => return Action::Pass,
+                },
+            };
+            let target = target.map(|target| match target {
+                Target::Foe(slot) => Place { side: FOE, slot: usize::from(slot) },
+                Target::Ally(slot) => Place { side: MINE, slot: usize::from(slot) },
+            });
+            Action::Move { id, target, tera: gimmick.is_some() }
+        }
+    }
+}
+
+impl Policy for Planner {
+    fn choose(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Choice {
+        let moving = match legal.request() {
+            Request::Move => true,
+            Request::ForceSwitch { .. } => false,
+            _ => return self.fallback.choose(view, legal, rng),
+        };
+        let mut candidates: Vec<Candidate> = legal
+            .joint()
+            .into_iter()
+            .filter_map(|choice| {
+                let Choice::Actions(actions) = choice else { return None };
+                let joint = [translate(view, 0, actions[0]), translate(view, 1, actions[1])];
+                Some(Candidate { choice, joint, total: 0.0 })
+            })
+            .collect();
+        if candidates.is_empty() {
+            return self.fallback.choose(view, legal, rng);
+        }
+        let dex = view.public.config.dex;
+        let start = Instant::now();
+        let base = u64::from(rng.random(u32::MAX)) << 32;
+        let mut scenario = 0;
+        'search: for (keep, battles) in ROUNDS {
+            candidates.sort_by(|a, b| b.total.partial_cmp(&a.total).unwrap_or(Ordering::Equal));
+            candidates.truncate(keep);
+            if candidates.len() == 1 {
+                break;
+            }
+            for _ in 0..battles {
+                let mut dice = BattleRng::new(Seed::fast(base + scenario));
+                scenario += 1;
+                let world = World::imagine(view, &self.prior, &mut dice);
+                let reply = moving.then(|| playout::choose(&world, dex, FOE, &mut dice));
+                for candidate in &mut candidates {
+                    candidate.total += Self::imagine(world, dex, candidate.joint, reply, &mut dice.clone());
+                }
+                if start.elapsed() >= self.budget {
+                    break 'search;
+                }
+            }
+        }
+        candidates
+            .into_iter()
+            .max_by(|a, b| a.total.partial_cmp(&b.total).unwrap_or(Ordering::Equal))
+            .map_or_else(|| self.fallback.choose(view, legal, rng), |best| best.choice)
+    }
+}

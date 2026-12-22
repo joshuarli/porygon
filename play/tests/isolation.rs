@@ -1,7 +1,9 @@
 //! What the player's channel may reveal about the other side.
 
+use std::sync::Arc;
+
 use pikapro::SideId;
-use porygon_play::agents::AgentKind;
+use pikapro_rl::policy::RandomPolicy;
 use porygon_play::agents::SeatedAgent;
 use porygon_play::seeds::MatchSeed;
 use porygon_play::session::Session;
@@ -68,7 +70,7 @@ fn unseen_reserves_and_exact_foe_hp_stay_hidden_in_random_battles() {
         };
         let (mut session, first) = Session::start(&setup).expect("a battle");
         let mut agents = [0, 1].map(|side| {
-            SeatedAgent::try_new(&setup.format, &setup.names[side], AgentKind::Random.create(side as u64))
+            SeatedAgent::try_new(&setup.format, &setup.names[side], Arc::new(RandomPolicy), side as u64)
                 .expect("a seat")
         });
         let mut channels = [Vec::new(), Vec::new()];

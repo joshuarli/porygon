@@ -3,11 +3,13 @@
 use std::ffi::OsString;
 use std::fmt::Write;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use crate::agents::AgentKind;
 use crate::seeds::MatchSeed;
 
 pub const DEFAULT_FORMAT: &str = "gen9randomdoublesbattle";
+const DEFAULT_BUDGET_MS: u32 = 1000;
 /// The formats whose teams the engine generates.
 pub const FORMATS: [&str; 2] = [DEFAULT_FORMAT, "gen9randombattle"];
 pub const VERSION: &str =
@@ -16,6 +18,7 @@ pub const VERSION: &str =
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Flag {
     Agent,
+    BudgetMs,
     Format,
     Seed,
     Port,
@@ -32,8 +35,14 @@ struct Spec {
     help: &'static str,
 }
 
-const SPECS: [Spec; 8] = [
+const SPECS: [Spec; 9] = [
     Spec { flag: Flag::Agent, name: "agent", value: Some("ID"), help: "opponent to play against" },
+    Spec {
+        flag: Flag::BudgetMs,
+        name: "budget-ms",
+        value: Some("N"),
+        help: "longest the search opponent thinks about one choice, in milliseconds",
+    },
     Spec { flag: Flag::Format, name: "format", value: Some("ID"), help: "battle format" },
     Spec {
         flag: Flag::Seed,
@@ -56,6 +65,7 @@ const SPECS: [Spec; 8] = [
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlayOptions {
     pub agent: AgentKind,
+    pub budget: Duration,
     pub format: String,
     pub seed: Option<MatchSeed>,
     pub port: u16,
@@ -80,6 +90,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
     let mut arguments = arguments.into_iter();
     let mut options = PlayOptions {
         agent: AgentKind::default(),
+        budget: Duration::from_millis(DEFAULT_BUDGET_MS.into()),
         format: DEFAULT_FORMAT.into(),
         seed: None,
         port: 0,
@@ -125,6 +136,11 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
                 let agent = value.to_str().and_then(AgentKind::from_id);
                 options.agent = agent.ok_or_else(|| invalid(&agents().join(", ")))?;
             }
+            Flag::BudgetMs => {
+                let budget = value.to_str().and_then(|value| value.parse::<u32>().ok()).filter(|budget| *budget > 0);
+                let budget = budget.ok_or_else(|| invalid("a number from 1 to 2^32-1"))?;
+                options.budget = Duration::from_millis(budget.into());
+            }
             Flag::Format => {
                 let format = FORMATS.into_iter().find(|format| value == *format);
                 options.format = format.ok_or_else(|| invalid(&FORMATS.join(", ")))?.into();
@@ -143,6 +159,9 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
     }
     let mut operands = operands.into_iter();
     let Some(command) = operands.next() else {
+        if seen.contains(&Flag::BudgetMs) && !options.agent.takes_budget() {
+            return Err(format!("the {} opponent takes no --budget-ms", options.agent.id()));
+        }
         return Ok(Invocation::Play(options));
     };
     if command != "replay" {
@@ -176,6 +195,7 @@ pub fn help() -> String {
         let choices = match spec.flag {
             Flag::Agent => format!(": {} [default: {}]", agents().join(", "), AgentKind::default().id()),
             Flag::Format => format!(": {} [default: {DEFAULT_FORMAT}]", FORMATS.join(", ")),
+            Flag::BudgetMs => format!(" [default: {DEFAULT_BUDGET_MS}]"),
             _ => String::new(),
         };
         writeln!(text, "  {name:<15}  {}{choices}", spec.help).expect("writing to a string cannot fail");
@@ -183,6 +203,7 @@ pub fn help() -> String {
     text.push_str(
         "\nExamples:\n  \
            porygon-play --agent max-power\n  \
+           porygon-play --budget-ms 200\n  \
            porygon-play --seed 42 --no-open\n  \
            porygon-play replay battle.json\n\n\
          Ctrl-C stops the service and abandons an unfinished battle; the process then dies by that\n\
@@ -211,7 +232,7 @@ mod tests {
             .skip_while(|line| *line != "Examples:")
             .filter_map(|line| line.strip_prefix("  porygon-play "))
             .collect();
-        assert_eq!(examples.len(), 3);
+        assert_eq!(examples.len(), 4);
         for example in examples {
             assert!(!matches!(parse_line(example), Err(_) | Ok(Invocation::Help)), "{example}");
         }
@@ -224,6 +245,7 @@ mod tests {
         };
         assert_eq!(parse_line("--seed=18446744073709551615 --port=8080"), Ok(Invocation::Play(spaced.clone())));
         assert_eq!(spaced.seed, Some(MatchSeed(u64::MAX)));
+        assert_eq!((spaced.agent, spaced.budget), (AgentKind::Search, Duration::from_secs(1)));
         assert_eq!((spaced.format.as_str(), spaced.open_browser), ("gen9randomdoublesbattle", true));
     }
 
@@ -231,7 +253,7 @@ mod tests {
     fn bad_arguments_are_refused() {
         for line in [
             "--bogus", "--seed", "--seed -1", "--seed 1 --seed 2", "--port 70000", "--agent champion",
-            "--format gen9ou", "--no-open=yes", "extra", "replay", "replay a b", "--seed 1 replay a",
+            "--format gen9ou", "--no-open=yes", "--budget-ms 0", "--agent random --budget-ms 5", "extra", "replay", "replay a b", "--seed 1 replay a",
         ] {
             assert!(parse_line(line).is_err(), "{line}");
         }

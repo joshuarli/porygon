@@ -16,7 +16,7 @@ use support::play_to_the_end;
 
 #[test]
 fn battles_play_to_a_verified_record_and_rematch_without_a_restart() {
-    let service = Service::start("battles", AgentKind::Heuristic, 11);
+    let service = Service::start("battles", AgentKind::Search, 11);
     let mut battles = HashSet::new();
     let mut teams = HashSet::new();
     for round in 0..4 {

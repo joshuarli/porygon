@@ -47,7 +47,12 @@ impl Service {
     pub fn start(name: &str, agent: AgentKind, seed: u64) -> Self {
         let records = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&records);
-        let config = TableConfig { format: FORMAT.into(), agent, records: records.clone() };
+        let config = TableConfig {
+            format: FORMAT.into(),
+            agent,
+            budget: Duration::from_millis(20),
+            records: records.clone(),
+        };
         let table = Arc::new(Table::open(config, MatchSeed(seed)).expect("a table"));
         let server = Server::start(0, ASSETS, Arc::clone(&table)).expect("a server");
         Self { address: server.address(), records, table, server: Some(server) }

@@ -5,6 +5,7 @@ pub mod cli;
 pub mod contract;
 pub mod feed;
 pub mod http;
+pub mod planner;
 pub mod record;
 pub mod seeds;
 pub mod session;

@@ -1,37 +1,37 @@
 //! The opponents a battle can be played against. Each sees only its own Showdown channel.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use pikapro::BattleRng;
-use pikapro::Choice;
+use pikapro::Format;
 use pikapro::Seed;
 use pikapro_rl::baselines::MaxBasePowerPolicy;
 use pikapro_rl::baselines::SimpleHeuristicsPolicy;
 use pikapro_rl::policy::Policy;
 use pikapro_rl::policy::RandomPolicy;
 use pikapro_rl::session::ChannelSession;
+use pikapro_teams::random_battle::RandomBattle;
 
 use crate::contract::OpponentInfo;
-
-/// Chooses for the side whose channel `seat` follows.
-pub trait Agent: Send {
-    fn choose(&mut self, seat: &mut ChannelSession) -> Result<Choice, String>;
-}
+use crate::planner::Planner;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentKind {
     #[default]
+    Search,
     Heuristic,
     MaxPower,
     Random,
 }
 
 impl AgentKind {
-    pub const ALL: [Self; 3] = [Self::Heuristic, Self::MaxPower, Self::Random];
+    pub const ALL: [Self; 4] = [Self::Search, Self::Heuristic, Self::MaxPower, Self::Random];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Heuristic => "heuristic",
+            Self::Search => "search",
             Self::MaxPower => "max-power",
             Self::Random => "random",
         }
@@ -41,12 +41,22 @@ impl AgentKind {
         Self::ALL.into_iter().find(|kind| kind.id() == id)
     }
 
-    pub fn info(self) -> OpponentInfo {
+    /// Whether a time budget changes how this opponent plays.
+    pub fn takes_budget(self) -> bool {
+        self == Self::Search
+    }
+
+    pub fn info(self, budget: Duration) -> OpponentInfo {
         let (name, description) = match self {
             Self::Heuristic => (
                 "Porygon Heuristic",
                 "Scores each active Pokémon's moves and switches by type matchup and estimated damage. \
                  It does not search or plan the two actions together.",
+            ),
+            Self::Search => (
+                "Porygon Search",
+                "Plays both active Pokémon's actions together. It guesses your hidden sets, imagines a few \
+                 turns of play for each pair of actions, and picks the pair that does best.",
             ),
             Self::MaxPower => (
                 "Porygon Max Power",
@@ -58,44 +68,43 @@ impl AgentKind {
             id: self.id().into(),
             name: name.into(),
             description: description.into(),
-            budget_ms: None,
+            budget_ms: self.takes_budget().then(|| u32::try_from(budget.as_millis()).unwrap_or(u32::MAX)),
         }
     }
 
-    pub fn create(self, seed: u64) -> Box<dyn Agent> {
-        let policy: Arc<dyn Policy> = match self {
-            Self::Heuristic => {
-                Arc::new(SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type())
+    /// The opponent's way of playing `format`, taking at most about `budget` for one choice.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message if the opponent does not play `format`.
+    pub fn policy(self, format: &str, budget: Duration) -> Result<Arc<dyn Policy>, String> {
+        let heuristic = || SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
+        Ok(match self {
+            Self::Heuristic => Arc::new(heuristic()),
+            Self::Search => {
+                let teams = RandomBattle::for_format(format)
+                    .ok_or_else(|| format!("the search opponent does not play {format}"))?;
+                let dex = Format::by_id(format).ok_or_else(|| format!("unknown format {format}"))?.dex;
+                Arc::new(Planner::new(dex, teams, Arc::new(heuristic()), budget))
             }
             Self::MaxPower => Arc::new(MaxBasePowerPolicy),
             Self::Random => Arc::new(RandomPolicy),
-        };
-        Box::new(PolicyAgent { policy, rng: BattleRng::new(Seed::fast(seed)) })
-    }
-}
-
-struct PolicyAgent {
-    policy: Arc<dyn Policy>,
-    rng: BattleRng,
-}
-
-impl Agent for PolicyAgent {
-    fn choose(&mut self, seat: &mut ChannelSession) -> Result<Choice, String> {
-        let legal = seat.legal();
-        Ok(self.policy.choose(&seat.view(), &legal, &mut self.rng))
+        })
     }
 }
 
 /// An agent in its seat: it reads one side's channel and answers with Showdown choices.
 pub struct SeatedAgent {
     seat: ChannelSession,
-    agent: Box<dyn Agent>,
+    policy: Arc<dyn Policy>,
+    rng: BattleRng,
 }
 
 impl SeatedAgent {
-    pub fn try_new(format: &str, name: &str, agent: Box<dyn Agent>) -> Result<Self, String> {
+    pub fn try_new(format: &str, name: &str, policy: Arc<dyn Policy>, seed: u64) -> Result<Self, String> {
         let options = pikapro_rl::session::SessionOptions::default().with_username(Some(name.to_owned()));
-        Ok(Self { seat: ChannelSession::new(format, options)?, agent })
+        let rng = BattleRng::new(Seed::fast(seed));
+        Ok(Self { seat: ChannelSession::new(format, options)?, policy, rng })
     }
 
     /// Reads `lines` and returns the choice they ask for, if any.
@@ -107,7 +116,8 @@ impl SeatedAgent {
         if !self.seat.needs_action() {
             return Ok(None);
         }
-        let choice = self.agent.choose(&mut self.seat)?;
+        let legal = self.seat.legal();
+        let choice = self.policy.choose(&self.seat.view(), &legal, &mut self.rng);
         self.seat.choice_text(&choice).map(Some)
     }
 

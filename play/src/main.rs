@@ -66,7 +66,7 @@ fn play(options: PlayOptions) -> Result<(), String> {
         None => MatchSeed::fresh().map_err(|error| error.to_string())?,
     };
     let records = options.records.map_or_else(default_records, Ok)?;
-    let config = TableConfig { format: options.format, agent: options.agent, records };
+    let config = TableConfig { format: options.format, agent: options.agent, budget: options.budget, records };
     let table = Arc::new(Table::open(config, seed)?);
     let server = Server::start(options.port, ASSETS, Arc::clone(&table))
         .map_err(|error| format!("cannot listen on port {}: {error}", options.port))?;
