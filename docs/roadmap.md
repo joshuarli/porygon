@@ -71,6 +71,12 @@ found 17 agreements and 16 reversals among 123 close roots. At least
 one policy tied on the other 90. Split halves of Visits also disagreed
 on 10 of 23 jointly decisive roots. Label reliability remains open.
 
+On the next 32 games, [eight-trial Visits repeats](paired-search.md#repeatability-on-eight-shared-trials)
+agreed on 39 roots, reversed on eight and tied in at least one run
+on 91. Signed agreement exceeded Student32 by 0.1694 with standard
+error 0.0723 across 13 contributing team seeds. These are development
+data. Keep seeds 324403216–324403231 retired from qualification.
+
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
 It cleared five of six against Student32. The full test passed 14 of
@@ -103,11 +109,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    implementation separately. Investigate the remaining eleven cases,
    starting with per-hit damage attribution for Beat Up and Icicle Spear.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Before fitting another judge, measure Visits label stability on
-   fresh roots with two independent searches on the same eight
-   particle and battle draws. Compare that agreement with Student32
-   versus Visits at equal trial counts. Keep ties and group uncertainty
-   by team seed. Use Visits continuations for value targets. Compare
+   Use Visits continuations for value targets. Keep ties and group
+   uncertainty by team seed. Compare
    against distilling the same engine's root visit distribution on the
    same observations. Screen each frozen challenger against Visits at
    matched CPU on disjoint draws. Only a replicated improvement can

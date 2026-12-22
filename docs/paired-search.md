@@ -263,3 +263,68 @@ most roots have three particles. This pilot cannot distinguish a
 systematic policy mismatch from sampling noise or establish a strength
 change. Retain Visits and test repeatability at the full eight trials
 before training another judge.
+
+## Repeatability on eight shared trials
+
+Use the next development block, v7-1-visits, seeds
+324403216–324403231. Follow the same two-seed partitioning and replay
+checks as above. Use one shortlist and one set of eight sampled
+particles, root replies and initial battle draws per decision. Run
+Student32 once and Visits twice from cloned trial streams. The second
+Visits call uses fresh donor search randomness. Neither call has
+access to the other result. This measures repeatability conditional
+on the sampled draws. It cannot measure sensitivity to replacing the
+particles, the chance streams or the shortlist.
+
+```sh
+"$s" stability "$r/matches/v7-1-visits" > "$r/stability.tsv" 2> "$r/stability.log"
+```
+
+The [repeat ledger](../probes/search/evidence/paired/stability.tsv)
+adds visits_repeat to the transfer columns. For each comparison score
+agreement +1, opposite preferences −1 and any tie zero. Subtract the
+mean of the two Student32 versus Visits scores from the Visits repeat
+score. Average within each contributing seed across both seats, then
+give each contributing seed equal weight. Report the sample standard
+error across seed means. The analysis is exploratory. In particular,
+policies that tie frequently have fewer chances to score either way.
+
+```sh
+jaq -Rs '
+def sign: if .>0 then 1 elif .<0 then -1 else 0 end;
+def vote: explode | [range(0;16;2) as $i | .[$i]- .[$i+1]] | add | sign;
+def avg: add/length;
+def tally: [length, (map(select(.>0))|length), (map(select(.<0))|length),
+            (map(select(.==0))|length)];
+split("\n")[1:] | map(select(length>0) | split("\t") |
+  {seed:.[1], s:(.[7]|vote), a:(.[8]|vote), b:(.[9]|vote)}) |
+(group_by(.seed) | map(map(.a*.b - .s*(.a+.b)/2)|avg)) as $d |
+($d|length) as $n | ($d|avg) as $m |
+($d|map((.-$m)*(.-$m))|add/($n*($n-1))|sqrt) as $se |
+{roots:length, repeats:(map(.a*.b)|tally), student_a:(map(.s*.a)|tally),
+ student_b:(map(.s*.b)|tally), seeds:$n, difference:$m, se:$se}
+' "$e/stability.tsv"
+```
+
+All 32 games replayed. Of 715 multi-option requests, 353 had particles
+and 138 had close pairs. All 6624 terminal branches finished. On busy
+macOS arm64 the two Visits arms together used 3554.57 process CPU
+seconds across 186406 continuation decisions, excluding root ranking
+and reconstruction. Search ran on 179439 and fallback on 733. These
+are work diagnostics only.
+
+| Comparison | Agree | Reverse | At least one tie |
+| --- | ---: | ---: | ---: |
+| Visits A vs B | 39 | 8 | 91 |
+| Student32 vs A | 23 | 11 | 104 |
+| Student32 vs B | 23 | 8 | 107 |
+
+The seed-weighted signed agreement difference was +0.1694 with
+standard error 0.0723 across 13 contributing seeds. Seed 324403220
+alone contributed 43 roots. Three seeds had no close pairs. Repeating
+Visits on common draws produced more consistent directions than
+substituting Student32 in this pilot. Two thirds of roots still had
+a tie in at least one Visits run. Shared luck and particle choices
+can inflate agreement. This supports testing Visits labels directly.
+It does not establish policy improvement or generalization to fresh
+belief draws. Keep the whole block out of qualification.

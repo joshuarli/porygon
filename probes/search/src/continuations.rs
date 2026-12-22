@@ -59,8 +59,23 @@ fn target(scores: &str, n: usize) -> Result<Vec<f64>> {
     Ok(vec![first, 1.-first])
 }
 
+#[derive(Clone, Copy)]
+enum Comparison {
+    Transfer,
+    Stability,
+}
+
+impl Comparison {
+    fn columns(self) -> &'static [&'static str] {
+        match self {
+            Self::Transfer => &["visits"],
+            Self::Stability => &["visits", "visits_repeat"],
+        }
+    }
+}
+
 struct Study {
-    comparison: Option<String>,
+    comparison: Option<(Comparison, String)>,
     visits: Projection,
     prior: Prior,
     agent: Student,
@@ -116,12 +131,16 @@ impl Study {
                                 self.close += 1;
                                 let index = |s| shown.slot(0).iter().position(|x| x == s).unwrap();
                                 let student = trials(particles, me, &mask, chance.clone(), &self.agent, &self.agent);
-                                if let Some(ledger) = &mut self.comparison {
+                                if let Some((comparison, ledger)) = &mut self.comparison {
                                     let student = student.ok_or("incomplete Student32 trials")?;
-                                    let visits = trials(particles, me, &mask, chance, &self.agent, &self.visits)
-                                        .ok_or("incomplete Visits trials")?;
-                                    writeln!(ledger, "{key}\t{seed}\t{me:?}\t{}\t{}\t{}\t{}\t{student}\t{visits}",
+                                    write!(ledger, "{key}\t{seed}\t{me:?}\t{}\t{}\t{}\t{}\t{student}",
                                         view.turn(), particles.len(), index(&mask.slot(0)[0]), index(&mask.slot(0)[1]))?;
+                                    for _ in comparison.columns() {
+                                        let visits = trials(particles, me, &mask, chance.clone(), &self.agent, &self.visits)
+                                            .ok_or("incomplete Visits trials")?;
+                                        write!(ledger, "\t{visits}")?;
+                                    }
+                                    ledger.push('\n');
                                 } else if let Some(scores) = student {
                                     println!("{key} {} {} {scores}", index(&mask.slot(0)[0]), index(&mask.slot(0)[1]));
                                 }
@@ -152,9 +171,13 @@ impl Study {
 }
 
 pub fn run(args: Vec<String>) -> Result<()> {
-    let transfer = args.first().is_some_and(|cmd| cmd == "transfer");
+    let comparison = match args.first().map(String::as_str) {
+        Some("stability") => Some(Comparison::Stability),
+        Some("transfer") => Some(Comparison::Transfer),
+        _ => None,
+    };
     let (repeats, text, dirs) = match args.as_slice() {
-        [cmd, dirs @ ..] if cmd == "collect" || transfer => (0, String::new(), dirs),
+        [cmd, dirs @ ..] if cmd == "collect" || comparison.is_some() => (0, String::new(), dirs),
         [cmd, mode, path, dirs @ ..] if cmd == "fit-pairs" => (
             match mode.as_str() { "one" => 1, "eight" => 8, _ => return Err("expected one or eight".into()) },
             fs::read_to_string(path)?, dirs),
@@ -169,7 +192,10 @@ pub fn run(args: Vec<String>) -> Result<()> {
     let source = Teams::gen9ou_sets()?;
     let mut study = Study { visits: Projection::new(Policy::Visits)?, prior: Prior::generate(&source)?,
         agent: Student::decode(include_str!("../../../crates/porygon/tests/fixtures/student32.txt"))?,
-        comparison: transfer.then(|| String::from("root\tseed\tside\tturn\tparticles\tleader\trunner_up\tstudent32\tvisits\n")),
+        comparison: comparison.map(|mode| {
+            let columns = mode.columns().join("\t");
+            (mode, format!("root\tseed\tside\tturn\tparticles\tleader\trunner_up\tstudent32\t{columns}\n"))
+        }),
         repeats, rows, examples: Vec::new(), opportunities: 0, supported: 0, close: 0 };
     let mut digest = Fnv1a::new();
     digest.write(include_bytes!("continuations.rs"));
@@ -188,7 +214,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
         let header: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
         let ["experimental-pairs-1", hash, policy, foe] = header.as_slice() else { return Err("bad header".into()); };
         let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-        let opponent = if transfer { "fp-v7-" } else { "fp-v4-" };
+        let opponent = if comparison.is_some() { "fp-v7-" } else { "fp-v4-" };
         if !policy.starts_with("projection-Visits-") || !foe.starts_with(opponent)
             || *hash != hex(&manifest(format!("{policy}/{foe}")).hash())
             || lines.next() != Some("seed\tA_as_p1\tA_as_p2") || lines.clone().next().is_none()
@@ -212,7 +238,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     eprintln!("games={} opportunities={} supported={} close={} fit={}", seen.len(), study.opportunities,
         study.supported, study.close, study.examples.len());
     if !study.rows.is_empty() { return Err("unmatched rows".into()); }
-    if let Some(ledger) = study.comparison { print!("{ledger}"); }
+    if let Some((_, ledger)) = study.comparison { print!("{ledger}"); }
     if repeats > 0 { print!("{}", Student::fit(&mut study.examples, true, digest.digest())?); }
     Ok(())
 }

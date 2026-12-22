@@ -426,11 +426,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, advice or paired:MODEL.
 porygon-search collect DIR... > rows
 porygon-search transfer V7_DIR... > comparison.tsv
+porygon-search stability V7_DIR... > repeats.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
-    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "transfer" | "fit-pairs")) {
+    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "transfer" | "stability" | "fit-pairs")) {
         return continuations::run(std::env::args().skip(1).collect());
     }
     if std::env::args().skip(1).take(2).any(|s| s == "projection") {
