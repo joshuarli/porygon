@@ -276,11 +276,15 @@ impl Forecast {
         Ok(if learned { Self::Learned(weights) } else { Self::Calibrated(slope) })
     }
 
-    pub(crate) fn probability(&self, state: &State) -> f64 {
-        sigmoid(match self {
+    pub(crate) fn logit(&self, state: &State) -> f64 {
+        match self {
             Self::Calibrated(slope) => slope * (f64::from(evaluate(state))/100.),
             Self::Learned(weights) => dot(weights, &features(state)),
-        })
+        }
+    }
+
+    pub(crate) fn probability(&self, state: &State) -> f64 {
+        sigmoid(self.logit(state))
     }
 }
 

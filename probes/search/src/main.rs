@@ -5,6 +5,8 @@ mod allocation;
 mod continuations;
 mod distill;
 mod forecast;
+#[cfg(porygon_leaf)]
+mod leaf;
 mod reanalysis;
 mod intervention;
 mod interrupt;
@@ -255,6 +257,8 @@ struct Projection {
     policy: Policy,
     allocation: Option<allocation::Allocation>,
     forecast: Option<distill::value::Forecast>,
+    #[cfg(porygon_leaf)]
+    leaf: Option<leaf::Evaluator>,
     judge: Option<porygon::student::Student>,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
     posterior: Option<(posterior::Pool, posterior::Model)>,
@@ -290,12 +294,19 @@ impl Projection {
         id.write(include_bytes!("main.rs"));
         id.write(include_bytes!("../Cargo.lock"));
         id.write(include_bytes!("../Cargo.toml"));
+        #[cfg(porygon_leaf)]
+        {
+            id.write(include_bytes!("../leaf/dependency.patch"));
+            id.write(include_bytes!("../../../poke-engine/src/mcts.rs"));
+        }
         id.write(fallback.name().as_bytes());
         let posterior = if let Policy::Inference(model) = policy {
             id.write(include_bytes!("posterior.rs"));
             Some((posterior::Pool::new(&prior), model))
         } else { None };
         Ok(Self { policy, prior, posterior, fallback, judge: None, allocation: None, forecast: None,
+            #[cfg(porygon_leaf)]
+            leaf: None,
             name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
@@ -425,7 +436,7 @@ impl Projection {
             let slot = if plan.is_some() && index >= 5 { index-2 } else { index };
             let (time, work) = self.policy.limit(slot);
             let root = record.as_ref().map(|_| state.clone());
-            let result = perform_mcts(&mut state, ours, theirs, time, work);
+            let result = self.search(&mut state, ours, theirs, time, work);
             if let (Some(root), Some(rows)) = (root, record.as_deref_mut()) {
                 rows.push(forecast::Sample::new(root, &result));
             }
@@ -451,6 +462,15 @@ impl Projection {
         }
         eprintln!("samples {samples}");
         Some(scores)
+    }
+
+    fn search(&self, state: &mut State, ours: Vec<Action>, theirs: Vec<Action>,
+              time: Duration, work: u32) -> poke_engine::mcts::MctsResult {
+        #[cfg(porygon_leaf)]
+        if let Some(model) = &self.leaf {
+            return model.search(state, ours, theirs, time, work);
+        }
+        perform_mcts(state, ours, theirs, time, work)
     }
 
     fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
@@ -564,6 +584,8 @@ porygon-search fit-search value|policy TARGETS V7_DIR... > model
 porygon-search score-search MODEL TRANSFER V7_DIR... > decisions.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP, intervention::HELP, posterior::HELP, distill::HELP);
+        #[cfg(porygon_leaf)]
+        println!("{}", leaf::HELP);
         return Ok(());
     }
     if std::env::args().nth(1).as_deref() == Some("distill") {
@@ -619,6 +641,10 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             }
             Ok(mode) if matches!(mode.split(':').next(), Some("forecast-visits" | "static-visits")) => {
                 return arena::run(Some(Box::new(forecast::engine(mode)?)), None);
+            }
+            #[cfg(porygon_leaf)]
+            Ok(mode) if leaf::accepts(mode) => {
+                return arena::run(Some(Box::new(leaf::engine(mode)?)), None);
             }
             Ok("uniform-sets") => Policy::Inference(posterior::Model::Uniform),
             Ok("calibrated-sets") => Policy::Inference(posterior::Model::Calibrated),

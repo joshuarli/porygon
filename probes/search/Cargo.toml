@@ -23,3 +23,6 @@ pikapro-rl = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e
 
 [dev-dependencies]
 pikapro-conformance = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(porygon_leaf)"] }

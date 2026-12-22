@@ -1,0 +1,51 @@
+--- a/src/mcts.rs
++++ b/src/mcts.rs
+@@ -190,0 +191,4 @@
++        self.rollout_with(state, root_eval, &evaluate)
++    }
++
++    fn rollout_with(&mut self, state: &mut State, root_eval: &f32, evaluate: &impl Fn(&State) -> f32) -> f32 {
+@@ -255,0 +260 @@
++    evaluate: &impl Fn(&State) -> f32,
+@@ -259 +264 @@
+-    let rollout_result = unsafe { (*new_node).rollout(state, root_eval) };
++    let rollout_result = unsafe { (*new_node).rollout_with(state, root_eval, evaluate) };
+@@ -273,0 +279,2 @@
++    evaluate: &impl Fn(&State) -> f32,
++    rng: &mut impl Rng,
+@@ -275 +281,0 @@
+-    let mut rng = rng();
+@@ -279 +285 @@
+-            mcts_iteration(root_node, state, root_eval, children, &mut rng);
++            mcts_iteration(root_node, state, root_eval, children, rng, evaluate);
+@@ -299,0 +306,12 @@
++    state: &mut State,
++    side_one_options: Vec<MoveChoice>,
++    side_two_options: Vec<MoveChoice>,
++    max_time: Duration,
++    max_iterations: u32,
++) -> MctsResult {
++    perform_mcts_with_eval(state, side_one_options, side_two_options, max_time, max_iterations, &evaluate, None)
++}
++
++/// Use the same scalar evaluator at the root and nonterminal leaves.
++/// A test seed replaces only the sampling RNG for this search.
++pub fn perform_mcts_with_eval(
+@@ -304,0 +323,2 @@
++    evaluate: &impl Fn(&State) -> f32,
++    seed: Option<u64>,
+@@ -319,7 +339,7 @@
+-    run_mcts_loop(
+-        &mut root_node,
+-        state,
+-        &root_eval,
+-        &mut children,
+-        search_limit,
+-    );
++    if let Some(seed) = seed {
++        run_mcts_loop(&mut root_node, state, &root_eval, &mut children, search_limit,
++                      evaluate, &mut StdRng::seed_from_u64(seed));
++    } else {
++        run_mcts_loop(&mut root_node, state, &root_eval, &mut children, search_limit,
++                      evaluate, &mut rng());
++    }

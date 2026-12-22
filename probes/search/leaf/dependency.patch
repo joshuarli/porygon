@@ -1,0 +1,9 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -17 +17 @@
+-poke-engine = { git = "https://github.com/pmariglia/poke-engine", rev = "bcf13823abc162a608e187b26bbf683f759f385e", features = ["terastallization"] }
++poke-engine = { path = "../../poke-engine", features = ["terastallization"] }
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -289 +288,0 @@
+-source = "git+https://github.com/pmariglia/poke-engine?rev=bcf13823abc162a608e187b26bbf683f759f385e#bcf13823abc162a608e187b26bbf683f759f385e"

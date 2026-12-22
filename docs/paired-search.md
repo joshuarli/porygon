@@ -1103,3 +1103,64 @@ then `target/release/examples/transfer forecast DIRECTORY`. Expect 22992
 distinct rosters and exit 1 with `matched=true improved=false`.
 The search executable had SHA-256
 `d8e357aedb74ab3579f5cbb8b31a6fce1a4b36f5c811ecc5c4e69a18c09b084c`.
+
+## Evaluation inside the tree
+
+The pinned donor calls its evaluation directly at the root and
+nonterminal leaves. The [terminal forecast](#external-forecast-results)
+distinguishes Visits outcomes better on held-out positions. The
+[one-turn test](#forecast-screen-results) did not convert that
+advantage to a supported win gain. Test whether the choice of
+evaluator changes search when every simulation uses it.
+
+The optional [patch](../probes/search/leaf/engine.patch) applies only
+to the MIT [poke-engine](../probes/search/LICENSE.poke-engine)
+source at bcf13823abc162a608e187b26bbf683f759f385e. Its added entry
+point accepts an evaluator and an optional test seed. Selection,
+expansion, terminal scores, visit updates, backup, batch boundaries
+and the stopping rule are upstream. The ordinary entry point still
+uses the original evaluator. Only tests set the search RNG seed.
+Live games retain stochastic tree sampling and replay the selected
+actions. The build verifies the license and exact patched source
+blob, and includes that source and the revision in the probe identity.
+It uses a new local directory with a separate locked dependency path.
+The original checkout, default build, Foul Play and its native roll
+helper are unchanged by staging.
+
+From the root with the locked sources already cached, build in a
+fresh location. The staging command uses Git, Cargo, jaq and patch.
+
+```sh
+export TMPDIR="$PWD/.work/tmp"
+manifest=$(probes/search/leaf/stage.sh leaf-run) || exit 1
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg porygon_leaf"
+cargo test --offline --locked --release --manifest-path "$manifest" --target-dir target/search-leaf --bin porygon-search --test reanalysis -- --include-ignored
+cargo build --offline --locked --release --manifest-path "$manifest" --target-dir target/search-leaf --bin porygon-search
+target/search-leaf/release/porygon-search --help
+```
+
+Use the same five-sample schedule as Paced Visits. The donor
+returns `sigmoid(0.0125 × (leaf − root))` at nonterminal leaves.
+Pass 80 times the model's logit so that the donor maps the
+difference of logits to a score. This preserves its centering
+at the root. The resulting search score differs from the model's
+absolute probability of winning.
+
+* `paced-visits:10` uses upstream evaluation.
+* `scaled-leaf:10` uses the fitted donor slope alone.
+* `value-leaf:N` uses the frozen Visits model.
+* `blended-leaf:N` averages the unscaled donor evaluation and the
+  transformed Visits model before the subtraction.
+
+A preliminary build with the earlier identity scheme completed
+64 smoke games on eight pairs at 543948800. Use the new identities
+for calibration. Reserve 96 pairs each against v10 at 547225600 and
+Simple at 550502400. Use six workers and twelve blocks of eight
+pairs per opponent. Alternate opponents by block. Rotate the order
+`base10`, `scale10`, `full6`, `blend6`, `full7`, `blend7` left by
+block index plus opponent index starting at zero. Retain the
+4096-team prior and 5 ms / 250 ms limits. Select the common learned
+batch count minimizing the worst absolute fractional deviation in
+native spending from Visits for each opponent and from rival CPU
+for v10. Ignore outcomes. If necessary recalibrate before a screen.
+Keep pilot, calibration and evaluation seeds disjoint.
