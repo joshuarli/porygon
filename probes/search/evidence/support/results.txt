@@ -1,0 +1,18 @@
+distinct rosters including prior, calibration and distillation=116080
+v10 675020800 base native_ns=1333839311000 rival_cpu_us=1391775785 matched=true
+v10 675020800 wide native_ns=1373645684000 rival_cpu_us=1412351747 matched=true
+v10 675020800 cycle native_ns=1355458264000 rival_cpu_us=1398190032 matched=true
+v10 678297600 base native_ns=1361355654000 rival_cpu_us=1408687725 matched=true
+v10 678297600 wide native_ns=1380944572000 rival_cpu_us=1417264855 matched=true
+v10 678297600 cycle native_ns=1364665404000 rival_cpu_us=1392524885 matched=true
+v10/base n=2048 points=1908 vs 1916 delta=-0.00195 lower=-0.03296 Hoeffding=[-0.06197,0.05807] [47, 0, 440, 0, 1090, 0, 416, 0, 55]
+v10/wide n=2048 points=1908 vs 1899 delta=0.00220 lower=-0.02969 Hoeffding=[-0.05782,0.06222] [58, 0, 427, 0, 1069, 0, 436, 0, 58]
+simple 681574400 base native_ns=964679032000 rival_wall_us=63014 matched=true
+simple 681574400 wide native_ns=970632226000 rival_wall_us=63047 matched=true
+simple 681574400 cycle native_ns=971080615000 rival_wall_us=63043 matched=true
+simple 684851200 base native_ns=960460692000 rival_wall_us=62645 matched=true
+simple 684851200 wide native_ns=973446389000 rival_wall_us=63569 matched=true
+simple 684851200 cycle native_ns=961500069000 rival_wall_us=63235 matched=true
+simple/base n=2048 points=3461 vs 3454 delta=0.00171 lower=-0.01615 Hoeffding=[-0.05831,0.06173] [6, 0, 198, 0, 1633, 0, 205, 0, 6]
+simple/wide n=2048 points=3461 vs 3445 delta=0.00391 lower=-0.01435 Hoeffding=[-0.05611,0.06393] [6, 0, 204, 0, 1611, 0, 222, 0, 5]
+Error: "support screen failed: matched=true improved=false"

@@ -369,3 +369,26 @@ Cycle against Base and Wide on each opponent following the
 at threshold 80 for four contrasts. Reject incomplete runs or any
 missed gate. Use `transfer support DIRECTORY` after extracting and
 replaying each block. Reserve any promotion decision for replication.
+
+### Prior screen results
+
+**The better coverage did not establish a score gain.** At 20cb295
+all 24576 [archived games](../probes/search/evidence/support/paired.tar.gz)
+replayed and the [checker](../probes/search/evidence/support/results.txt)
+confirmed spending in all twelve windows and arms. No simultaneous
+lower bound cleared zero. Retain the original prior. A reduction
+in fallback counts on different live paths cannot establish a
+decision improvement on identical positions.
+
+| Rival | Base points | Wide points | Cycle points | Cycle vs Base pp / lower | Cycle vs Wide pp / lower |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v10 | 1916 | 1899 | 1908 | −0.195 / −3.296 | +0.220 / −2.969 |
+| Simple | 3454 | 3445 | 3461 | +0.171 / −1.615 | +0.391 / −1.435 |
+
+Each arm played 4096 games per rival. The paired unit is the
+two-seat draw. Against v10, fallback calls numbered 2359, 1772 and
+1466 in table order. Against Simple they numbered 1631, 1039 and
+1118. The [ledger](../probes/search/evidence/support/paired.tsv)
+includes process CPU, search iterations and warning counts by
+block. The shared M5 Max took 3935.17 s elapsed, 23041.16 CPU s
+and 91799552 bytes peak process RSS.

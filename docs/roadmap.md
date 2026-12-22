@@ -254,6 +254,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Retire the two calibration and four test schedules. Keep the guided
    controls frozen. Require calibration gains and evidence of useful
    search coverage on shared positions before another refill trial.
+   The [expanded prior](reconstruction.md#prior-screen-results)
+   lowered fallbacks but failed all four score comparisons despite
+   matching CPU in every window. Retire smoke at 655360000,
+   calibration at 658636800 and 661913600 and all four windows
+   from 675020800 through 684851200. Keep the 4096-team prior.
 4. The [archived differential](qualification.md#archived-arena-decisions)
    matched all 4608 bounded v4, v5, v8, v9 and v10 games including trapped,
    locked, revival, Illusion and recharge events on recorded paths.
