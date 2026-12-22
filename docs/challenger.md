@@ -457,3 +457,42 @@ iterations and 92 stops. One interrupted sample produced no votes.
 Keep six fixed batches and retire the confirmation draws unused.
 Run the first eight blocks per cell in both panels on two workers,
 then complete the remaining 56 per cell with up to eight workers.
+
+### A slow v11 request
+
+Retire both 250 ms windows. In a033 at 1032193069 with the
+challenger on P1, Foul Play needed 267471000 ns of process CPU on
+request 74. That ends the test. Keep the already dispatched blocks
+000 through 111 in each panel for diagnostics. Leave blocks 112
+through 319 unused. No reruns, partial estimates or promotions.
+
+### Fresh 55% test with a 500 ms ceiling
+
+A 5 ms search sample does not bound a whole decision. Allow 500 ms
+as the safety ceiling on fresh draws, measured in process CPU for
+Foul Play and elapsed time for Porygon. Keep the 60 ms internal
+guard, 5 ms Foul Play samples, original 569273a staged executable
+and frozen v11 identities. Keep all charging, the 5% matched CPU
+requirement per panel, both seats, scoring, full native and Showdown
+replay and rejection on any incomplete game. The ceiling in the
+recorded rival identity is mandatory. The checker rejects a 250 ms
+recording before looking at its result.
+
+Use 384 consecutive 32-pair Sets blocks at 1038745600 and 1042022400,
+labelled a000-fit through a383-fit and b000-fit through b383-fit.
+Reserve after the entire earlier 55% schedule. Alternate which window
+is launched first by index parity, with up to six M5 Max workers.
+The two windows each need a one-sided paired lower bound above 55%
+with threshold 1600, allocating another 0.00125 across the two tests
+and bringing the combined 55% allocation to 0.00375. Do not pool the
+windows or reuse prior results. Record every failure.
+
+```sh
+transfer reserve-endurance windows.tsv
+PORYGON_SEARCH=guarded-fitted-replies:5 "$engine" projection "v11:$PRIOR" 5 500 1038745600 32 a000-fit
+porygon verify a000-fit
+transfer endurance trials
+```
+
+Use the [same per-game clock reduction](#confirming-the-55-target)
+for every completed block. Preserve all timers, actions and identities.

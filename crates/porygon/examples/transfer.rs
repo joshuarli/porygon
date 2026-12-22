@@ -26,6 +26,11 @@ fn read_frozen(dir: &Path, first: u64, size: usize, policy: &str, rival: &str, a
 }
 
 fn read_measured(dir: &Path, first: u64, size: usize, policy: &str, rival: &str, arena: &str,
+                 cost: Option<&mut Cost>) -> Result<Vec<f64>, String> {
+    read_archived(dir, first, size, policy, &format!("{rival}-250000000ns-{arena}"), cost)
+}
+
+fn read_archived(dir: &Path, first: u64, size: usize, policy: &str, expected: &str,
                  mut cost: Option<&mut Cost>) -> Result<Vec<f64>, String> {
     let receipt = if cost.is_some() {
         Some(std::fs::read_to_string(dir.join("cpu.tsv")).map_err(|e| format!("{dir:?}/cpu.tsv: {e}"))?)
@@ -45,7 +50,7 @@ fn read_measured(dir: &Path, first: u64, size: usize, policy: &str, rival: &str,
         || lines.next() != Some("seed\tA_as_p1\tA_as_p2") {
         return Err("wrong policy, source or columns".into());
     }
-    if *opponent != format!("{rival}-250000000ns-{arena}") {
+    if *opponent != expected {
         return Err("unexpected opponent, budget or adapter".into());
     }
     let roles = porygon::shard::recorded_seats(&format!("{policy}/{opponent}"),id)?;
@@ -818,8 +823,8 @@ transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
 transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children|reserve-choices NEW_FILE
-transfer reserve-completion|reserve-platinum NEW_FILE
-transfer platinum DIRECTORY
+transfer reserve-completion|reserve-platinum|reserve-endurance NEW_FILE
+transfer platinum|endurance DIRECTORY
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
 transfer guard-cal|guard-confirm|guard DIRECTORY
 transfer v11-cal|v11-confirm|v11 DIRECTORY
@@ -867,7 +872,10 @@ Reserve the direct comparison of the player shortlist with its parent.
 Example: transfer reserve-choices windows.tsv
 Reserve two population panels against earlier draws and both prior banks.
 Example: transfer reserve-completion schedule.tsv
-Platinum checks both frozen v11 panels against 55% at matched CPU.
+Platinum checks both original 250 ms v11 panels against 55% at matched CPU.
+Endurance checks two disjoint v11 panels with a 500 ms decision ceiling.
+Example: transfer reserve-endurance windows.tsv
+Example: transfer endurance trials
 Example: transfer reserve-platinum windows.tsv
 Example: transfer platinum trials
 Challenger checks v10 CPU spending on calibration, confirmation or two fresh score windows.
@@ -909,6 +917,8 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("reserve-completion") => return qualification::reserve_completion(Path::new(model)),
             Some("reserve-platinum") => return qualification::reserve_platinum(Path::new(model)),
             Some("platinum") => return qualification::platinum(Path::new(model)),
+            Some("reserve-endurance") => return qualification::reserve_endurance(Path::new(model)),
+            Some("endurance") => return qualification::endurance(Path::new(model)),
             Some("v11-cal") => return qualification::v11(Path::new(model),qualification::Phase::Calibration),
             Some("v11-confirm") => return qualification::v11(Path::new(model),qualification::Phase::Confirmation),
             Some("v11") => return qualification::v11(Path::new(model),qualification::Phase::Trial),

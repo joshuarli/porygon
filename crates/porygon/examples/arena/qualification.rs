@@ -202,17 +202,29 @@ pub(super) fn reserve_completion(output: &Path) -> Result<()> {
 
 const PLATINUM: [(&str,u64,usize);2] = [("a",1032192000,320),("b",1035468800,320)];
 
-pub(super) fn reserve_platinum(output: &Path) -> Result<()> {
-    let (mut r,_) = completion()?;
+const ENDURANCE: [(&str,u64,usize);2] = [("a",1038745600,384),("b",1042022400,384)];
+
+fn fitted_windows(r: &mut Reservation, windows: [(&str,u64,usize);2]) -> Result<String> {
     let mut text = String::from("window\tfirst\tpairs\tdistinct\n");
-    for (window,first,blocks) in PLATINUM {
+    for (window,first,blocks) in windows {
         let pairs = 32*blocks;
         if !r.reserve(first,"sets",pairs,true)?.into_iter().eq(first..first+pairs as u64) {
             return Err("platinum draw drift".into());
         }
         text.push_str(&format!("{window}\t{first}\t{pairs}\t{}\n",r.seen.len()));
     }
-    write(output,&text)
+    Ok(text)
+}
+
+pub(super) fn reserve_platinum(output: &Path) -> Result<()> {
+    let (mut r,_) = completion()?;
+    write(output,&fitted_windows(&mut r,PLATINUM)?)
+}
+
+pub(super) fn reserve_endurance(output: &Path) -> Result<()> {
+    let (mut r,_) = completion()?;
+    fitted_windows(&mut r,PLATINUM)?;
+    write(output,&fitted_windows(&mut r,ENDURANCE)?)
 }
 
 #[test]
@@ -268,12 +280,17 @@ pub(super) fn external(root: &Path,phase: Phase) -> Result<()> {
     };
     let gate = matches!(phase,Phase::Trial).then_some(0.35);
     measure(root,windows,Challenger { name:"reserve",agent:AGENT,
-        rival:super::FORECAST.opponent.1,driver:DRIVER,threshold:760.,gate })
+        rival:super::FORECAST.opponent.1,driver:DRIVER,ceiling_ms:250,threshold:760.,gate })
 }
 
 pub(super) fn platinum(root: &Path) -> Result<()> {
     measure(root,&PLATINUM,Challenger { name:"fit",agent:V11_FITTED,
-        rival:V11_RIVAL,driver:V11_DRIVER,threshold:800.,gate:Some(0.55) })
+        rival:V11_RIVAL,driver:V11_DRIVER,ceiling_ms:250,threshold:800.,gate:Some(0.55) })
+}
+
+pub(super) fn endurance(root: &Path) -> Result<()> {
+    measure(root,&ENDURANCE,Challenger { name:"fit",agent:V11_FITTED,
+        rival:V11_RIVAL,driver:V11_DRIVER,ceiling_ms:500,threshold:1600.,gate:Some(0.55) })
 }
 
 struct Challenger {
@@ -281,11 +298,13 @@ struct Challenger {
     agent: &'static str,
     rival: &'static str,
     driver: &'static str,
+    ceiling_ms: u32,
     threshold: f64,
     gate: Option<f64>,
 }
 
 fn measure(root: &Path, windows: &[(&str,u64,usize)], player: Challenger) -> Result<()> {
+    let expected = format!("{}-{}ns-{}",player.rival,u64::from(player.ceiling_ms)*1_000_000,player.driver);
     let mut matched = true;
     let mut cleared = true;
     for &(window,first,blocks) in windows {
@@ -294,8 +313,8 @@ fn measure(root: &Path, windows: &[(&str,u64,usize)], player: Challenger) -> Res
         let digits = blocks.saturating_sub(1).to_string().len().max(2);
         for b in 0..blocks {
             let dir = root.join(format!("{window}{b:0digits$}-{}",player.name));
-            let values = super::read_measured(&dir,first+32*b as u64,32,player.agent,
-                player.rival,player.driver,Some(&mut cost))?;
+            let values = super::read_archived(&dir,first+32*b as u64,32,player.agent,
+                &expected,Some(&mut cost))?;
             for score in values { hist[(4.*score) as usize] += 1; }
         }
         let n = hist.iter().sum::<usize>();
@@ -458,7 +477,9 @@ fn platinum_requires_fresh_draws_and_evidence_above_fifty_five() {
     assert!(score_bound(&[4096,0,0,0,6144],800.)>0.55);
     let mut r = Reservation {sets:Teams::gen9ou_sets().unwrap(),uniform:Teams::gen9ou_uniform().unwrap(),
         seen:HashSet::new()};
-    for (_,first,_) in PLATINUM {
+    assert!(score_bound(&[5529,0,0,0,6759],1600.)<0.55);
+    assert!(score_bound(&[4915,0,0,0,7373],1600.)>0.55);
+    for (_,first,_) in PLATINUM.into_iter().chain(ENDURANCE) {
         assert_eq!(r.reserve(first,"sets",32,true).unwrap(),(first..first+32).collect::<Vec<_>>());
         assert!(r.reserve(first^super::OPPONENT_MASK,"sets",1,true).is_err());
     }

@@ -185,8 +185,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    passed all six spending checks. Retire 894566400 and 897843200.
    The [matched trial](paired-search.md#v11-competitive-result)
    passed all six endpoints. Retire 901120000 and 904396800.
-   Test the [55% gate](challenger.md#confirming-the-55-target)
-   without retuning at 1032192000 and 1035468800.
+   Retire both [250 ms windows](challenger.md#a-slow-v11-request).
+   Foul Play exceeded the ceiling on request 74 at 1032193069.
+   Test the same player [with a 500 ms ceiling](challenger.md#fresh-55-test-with-a-500-ms-ceiling)
+   at 1038745600 and 1042022400, retaining the matched CPU gate.
    [V10](arena.md#v10-and-successive-ice-face-changes) addresses the
    intermediate Eiscue form assertion on the failed v9 allocation
    screen. Retire seed 465305825 and four smoke pairs at 484966400.
