@@ -166,9 +166,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    on replay. The [public hit audit](arena.md#public-hit-audit) resolved
    both Avalanche contradictions at 298188926 offline.
    [V8](arena.md#v8-live-inference) removed five Avalanche contradictions
-   and the Slow Start warning in 1024 replays. Start the 19 new empty
-   intersections with 396492811 P2 request 15. Separate missing sets
-   from faulty inference and donor damage discrepancies.
+   and the Slow Start warning in 1024 replays. An [expanded prior](arena.md#missing-sets-in-the-reverse-checks)
+   cleared ten of the 29 v8 and v9 empty intersections, including
+   396492811 P2 request 15. Test the Unaware critical hits and the
+   remaining Regieleki and Excadrill sequences with isolated roll
+   controls. Preserve the benchmark prior.
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.

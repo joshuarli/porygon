@@ -248,6 +248,56 @@ target/release/examples/channel blocks probes/search/evidence/v8-21k > "$out/cha
 python3 tools/foul_play_audit.py --adapter v8 "$PRIOR" < "$out/channel" > "$out/v8.jsonl"
 ```
 
+## Missing sets in the reverse checks
+
+Changing the 4096-team prior to its 16384-team extension removed ten
+of 29 contradictions in the complete v8 and v9 channels. The remaining
+19 had the same keys and no new keys appeared. The [case table](../probes/search/evidence/oracle/support.tsv)
+reports the size of the protected trait pool when a check rejected all
+entries. A dash means the larger pool no longer had an empty intersection.
+Nine cleared checks involved Persian-Alola and one involved Samurott.
+
+At 396492811 P2 request 15, Persian-Alola used Dark Pulse after
+Nasty Plot. Bellibolt fell from 422 to 97 HP. The rejected maxima
+were 169 and 187. All 14 prior Persian-Alola entries had Heavy-Duty
+Boots and no Special Attack EVs. Life Orb recoil appeared after the
+damage. The extended prior has 72 entries, including ten Timid
+Life Orb sets with 252 Special Attack EVs. The same game contributed
+five of the nine Persian-Alola checks.
+
+At 416153607 P2 request 26 Samurott's Hydro Pump took 105 HP.
+The nine remaining Assault Vest entries all had a Mild nature and
+252 Special Attack EVs, with a modeled minimum of 130.05 before
+tolerance. The extended prior also contains 16 Lonely Assault Vest
+sets invested in Attack. Offline comparison with the verified starting
+teams confirmed the missing offensive spreads in both examples.
+The observer sees only the external player's channel. Registrations
+were inspected separately after replay.
+
+Generate the extension in a fresh directory. Use the channel command
+above with v8-21k and v9-paced, respectively. Compare each audit to
+the original 4096-team run on exactly the same input.
+
+```sh
+mkdir "$TMPDIR/expanded"
+for start in 72000 80192; do
+  porygon gen-teams "$start" 8192 "$TMPDIR/expanded" || exit 1
+done
+for a in v8 v9; do
+  python3 tools/foul_play_audit.py --adapter "$a" "$TMPDIR/expanded" < "$TMPDIR/$a.channel" > "$TMPDIR/$a.expanded.jsonl" || exit 1
+done
+```
+
+| Channel | Games | Original | Expanded | Expanded process CPU s | Peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| V8 | 512 | 19 | 14 | 723.22 | 161579008 |
+| V9 | 512 | 10 | 5 | 719.97 | 160448512 |
+
+These are offline measurements on a busy M5 Max. Enlarging the prior
+also changes earlier filtering and the frequencies available for
+sampling. A nonempty intersection does not establish correct rolls or
+stronger play. Keep the original prior for all frozen opponents.
+
 ## Reverse inference through Illusion
 
 On verified v3, v4, v5, v8 and v9 channels, ten damage events were
