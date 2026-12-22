@@ -248,3 +248,59 @@ lz4 -dc sample.lz4 | jaq -s '[length, (map(.actions | length) | add)]'
 
 The concatenated sample SHA-256 is
 `6020efcde8ffccf4e5272f7e8ba1cb664faa221d1e932f0abe12cf74f66cee66`.
+
+## Rebuildable opening catalog
+
+The offline `experimental-openings-1` catalog accepts a contiguous
+archive of unswapped, heuristic-v2 Gen 9 OU Sets games. The native
+exporter validates block checksums and deduplicates identical match
+IDs. It regenerates both teams and the entire heuristic tape under
+the recorded manifest. A mismatch, aborted game or missing seed
+rejects the build. The observer records the side's own ordered preview
+and its first **accepted selection** on turn one, including Tera use
+or switch destination. A selected move may never execute. Reject
+openings where the ordinary choice cannot be tied to request two.
+
+```sh
+cargo build --offline --locked --release -p porygon --bin porygon --example experience
+mkdir -p .work/tmp
+dir=.work/tmp/opening-pilot
+db=.work/tmp/opening-pilot.db
+target/release/porygon batch 593100800 1024 4 heuristic "$dir"
+python3 tools/kb.py catalog "$dir" 593100800 1024 "$db"
+python3 tools/kb.py evidence "$db"
+python3 tools/kb.py team "$db" 593100800
+python3 tools/kb.py decision "$db" scyther
+python3 tools/kb.py weights "$db" > .work/tmp/opening-pilot.tsv
+cargo test --offline --locked --release -p porygon --example experience
+python3 -m unittest discover -s tools -p 'test_opening_catalog.py'
+```
+
+Use `matchup DB LEAD RIVAL` to restrict the decision report to two
+Showdown species IDs. Queries run against a read-only SQLite connection.
+The Python standard library streams the Rust export into a private
+database beside the new destination. Publish once with a hard link
+after the exact count, final receipt, successful child exit, transaction
+commit and integrity check. A failed import never publishes a partial
+destination. Start again from the archive. The database is disposable.
+No per-turn table or database writes occur during play. The legacy
+`build` and `stats` commands still use the separate standalone inventory.
+
+One source row fixes the schema, format, team generator, policy, donor,
+oracle, manifest hash, seed range and content fingerprint. A game row
+identifies the original tape and outcome. Two seat rows preserve
+preview order and accepted action. The `openings` view joins both
+perspectives. The `species` aggregate and `weights` output count all
+appearances and starts separately, in half points. Observed frequencies
+and scores condition on this heuristic and team population. They do
+not estimate the effect of forcing an action.
+
+Group both seats and seeds related by XOR 0x5eed. For N observations
+in G distinct groups, estimate score as total points divided by N,
+counting draws as half. For each group subtract its count times that
+estimate from its points. Report the square root of the sum of squared
+residuals times G/(G−1), divided by N, as the clustered standard error.
+A dash means fewer than two groups. The pilot above indexed all 1024
+games with 2048 accepted selections and 12288 member observations.
+Its fingerprint was
+`152e621e6ac5ba89039e2e784bc95c02e964cb2e699354a7293afbcc92c01772`.

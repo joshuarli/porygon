@@ -7,6 +7,11 @@ import sqlite3
 import struct
 import sys
 
+if __package__:
+    from . import opening_catalog
+else:
+    import opening_catalog
+
 MAGIC = b"PORYGON-SHARD"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shards (
@@ -60,7 +65,7 @@ def decode(path):
 def build(shard_dir: str, db_path: str) -> int:
     names = sorted(os.listdir(shard_dir))
     if any(name.endswith(".pblock") for name in names):
-        raise ValueError("SQLite inventory requires standalone shards. Use porygon verify or kb for blocks.")
+        raise ValueError("Legacy inventory requires standalone shards. Use catalog for heuristic Sets blocks.")
     conn = sqlite3.connect(db_path)
     conn.executescript(SCHEMA)
     n = 0
@@ -86,13 +91,22 @@ def query(db_path, sql):
     return rows
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(
+        description="Inspect experimental archives. Use catalog for compressed heuristic Sets blocks.",
+        epilog="Example: python3 tools/kb.py catalog games 1000 128 openings.db",
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build"); b.add_argument("shards"); b.add_argument("db")
     q = sub.add_parser("query"); q.add_argument("db"); q.add_argument("sql")
     s = sub.add_parser("stats"); s.add_argument("db")
+    opening_catalog.commands(sub)
     args = ap.parse_args(argv)
-    if args.cmd == "build":
+    if hasattr(args, "handler"):
+        try:
+            args.handler(args)
+        except (ValueError, OSError, sqlite3.Error) as error:
+            ap.error(str(error))
+    elif args.cmd == "build":
         try:
             indexed = build(args.shards, args.db)
         except ValueError as error:
