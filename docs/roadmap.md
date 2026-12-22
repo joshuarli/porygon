@@ -193,9 +193,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Brier loss rose from 0.610109 to 0.679830. Fresh proposals recovered
    82 games and reduced matched loss to 0.612087 at higher work.
    At [equal counts](reconstruction.md#holding-particle-count-fixed)
-   filtering reduced loss by 0.017331 on surviving games. Test guided-seeds
-   against guided-reuse on common draws with matched spending. The fresh
-   v3 pilots improved coverage but left score differences unresolved.
+   filtering reduced loss by 0.017331 on surviving games. The
+   [common-draw cache comparison](reconstruction.md#common-draw-results)
+   matched CPU in all four windows without establishing a score gain.
+   Retire the two calibration and four test schedules. Keep the guided
+   controls frozen. Require calibration gains and evidence of useful
+   search coverage on shared positions before another refill trial.
 4. The [archived differential](qualification.md#archived-arena-decisions)
    matched all 3584 bounded v4, v5, v8 and v9 games including trapped,
    locked, revival, Illusion and recharge events on recorded paths.

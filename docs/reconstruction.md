@@ -155,6 +155,55 @@ awk 'BEGIN{OFS="\t";print "seed","seat","winner","native_ns","rival_us"}
 target/release/examples/transfer guided "$raw"
 ```
 
+### Common-draw results
+
+**Reuse did not clear the improvement gate.** At 2619d43 all 34816
+games completed and replayed, with no draws or replacements. All
+four spending ratios passed. The check found 21568 distinct species
+rosters including the prior and calibration. Both simultaneous lower
+bounds include losses. Keep the two strategies as development controls.
+
+| Opponent | Reuse | Seeds | Difference in points per 100 games | Lower bound |
+| --- | ---: | ---: | ---: | ---: |
+| Simple | 11920/16384 (72.75%) | 11869/16384 (72.44%) | +0.31 | −0.76 |
+| V9 | 268/1024 (26.17%) | 279/1024 (27.25%) | −1.07 | −6.06 |
+
+| Window | Reuse wins | Seeds wins | Reuse CPU s | Seeds CPU s | Ratio | Rival s against Reuse / Seeds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| a | 5896 | 5890 | 635.444 | 634.818 | 1.0010 | 0.310 / 0.315 wall |
+| b | 6024 | 5979 | 624.078 | 619.790 | 1.0069 | 0.299 / 0.300 wall |
+| c | 141 | 138 | 47.016 | 48.571 | 0.9680 | 394.495 / 402.948 CPU |
+| d | 127 | 141 | 48.881 | 49.616 | 0.9852 | 404.252 / 409.961 CPU |
+
+The [block ledger](../probes/search/evidence/reuse/blocks.tsv)
+summarizes stderr on a busy macOS arm64 M5 Max. Peak block RSS was
+11894784 bytes against Simple and 86278144 against v9. The rival
+logged 50 and 46 empty intersections respectively against Reuse and
+Seeds and no other warning lines. No strategic search failure was
+logged. A failed replay proposal is a rejected hypothesis within a
+game. All recorded games passed replay.
+
+| Opponent | Policy | Cached team accepted / tried | Strategic requests searched | Simulations | Proposals | Rejected replays |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Simple | Reuse | 11825 / 154205 | 222615 / 348817 | 44181319 | 48326274 | 633240 |
+| Simple | Seeds | 0 / 0 | 218394 / 349119 | 43763784 | 48607888 | 647101 |
+| V9 | Reuse | 685 / 12384 | 14661 / 25088 | 3131184 | 3700953 | 51338 |
+| V9 | Seeds | 0 / 0 | 15146 / 25585 | 3223634 | 3686902 | 51411 |
+
+Strategic coverage moved from 62.56% to 63.82% against Simple and
+from 59.20% to 58.44% against v9. The two policies reach different
+positions. These rates cannot isolate the effect of the cache at a
+fixed position. Either policy can reuse a fork seed. Only the last
+accepted **team** counts in the cached team column.
+
+Extract the [archived receipts](../probes/search/evidence/reuse/paired.tar.gz)
+into a fresh directory. Check every block with `porygon verify` and
+run `target/release/examples/transfer guided DIR`. It checks all
+192 blocks against their manifests, seat outcomes, clock rows and
+schedule. The expected exit is 1 with `matched=true improved=false`.
+The per-game clock rows and block counters come from the original
+measurements. Replay independently verifies actions and outcomes.
+
 ## Calibrating the active opponent's set
 
 The pinned Sets generator draws uniformly among eligible set rows for
