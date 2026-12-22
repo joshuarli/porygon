@@ -1357,7 +1357,7 @@ The shared mixing weight came exclusively from calibration.
 
 The fitted forecast assigned 6.71% and 6.70% of unseen response
 probability to the calibrated menus. Observed frequencies were
-6.54% and 6.53%. Agreement varies by rival. Original support,
+6.55% and 6.53%. Agreement varies by rival. Original support,
 visibility, row keys and distinct action counts matched all
 29550 rows of the [earlier comparison](#five-world-coverage-results).
 All three rules offered 6882 of 6883 displayed switches, with the
