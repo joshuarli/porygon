@@ -57,6 +57,7 @@ class SlotView {
   private readonly tags = element('div', {class: 'tags'});
   private pokemon: Pokemon | undefined;
   private looks = '';
+  private choose: (() => void) | undefined;
 
   constructor(private readonly own: boolean) {
     this.node.append(
@@ -67,6 +68,7 @@ class SlotView {
       ]),
       this.figure,
     );
+    this.figure.addEventListener('click', () => this.choose?.());
     attachDetails(this.figure, () =>
       this.pokemon ? pokemonDetails(this.pokemon, this.own) : [element('p', {text: 'Nobody is here.'})]);
   }
@@ -105,7 +107,7 @@ class SlotView {
 
   offer(choose: (() => void) | undefined): void {
     this.node.dataset['target'] = String(choose !== undefined);
-    this.figure.onclick = choose ?? null;
+    this.choose = choose;
   }
 
   play(motion: Motion): void {
@@ -140,7 +142,7 @@ export class Arena {
     this.own = slots.map(() => new SlotView(true));
     this.foes = slots.map(() => new SlotView(false));
     byId('own-active').replaceChildren(...this.own.map(slot => slot.node));
-    byId('foe-active').replaceChildren(...this.foes.map(slot => slot.node).reverse());
+    byId('foe-active').replaceChildren(...this.foes.map(slot => slot.node).toReversed());
     this.update();
   }
 

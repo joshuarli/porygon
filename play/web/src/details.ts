@@ -78,6 +78,7 @@ export function pokemonDetails(pokemon: Pokemon, own: boolean): Node[] {
   const species = pokemon.species;
   const ability = gen.abilities.get(pokemon.ability)?.name;
   const item = gen.items.get(pokemon.item)?.name;
+  const teraType = gen.types.get(pokemon.canTerastallize ?? '')?.name;
   const lost = gen.items.get(pokemon.lastItem)?.name;
   const facts = [...row('HP', hpText(pokemon, own))];
   if (pokemon.status) facts.push(...row('Status', STATUS[pokemon.status].name));
@@ -96,7 +97,7 @@ export function pokemonDetails(pokemon: Pokemon, own: boolean): Node[] {
     element('strong', {text: `${pokemon.speciesForme}, level ${pokemon.level}`}),
     element('p', {class: 'badges'}, [
       ...pokemon.types.map(type => typeBadge(type)),
-      ...(own && pokemon.canTerastallize ? [typeBadge(pokemon.canTerastallize as TypeName, 'Tera')] : []),
+      ...(own && teraType ? [typeBadge(teraType, 'Tera')] : []),
     ]),
     element('dl', {}, facts),
   ];

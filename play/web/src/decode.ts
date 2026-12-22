@@ -19,11 +19,17 @@ const API_ERROR_CODES: Record<ApiErrorCode, true> = {
 /** The service sent something this page does not understand. */
 export class ContractError extends Error {}
 
+function isFields(value: unknown): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function fields(value: unknown, what: string): Fields {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new ContractError(`${what} is not an object`);
-  }
-  return value as Fields;
+  if (!isFields(value)) throw new ContractError(`${what} is not an object`);
+  return value;
+}
+
+function isApiErrorCode(code: string): code is ApiErrorCode {
+  return Object.hasOwn(API_ERROR_CODES, code);
 }
 
 function text(from: Fields, name: string): string {
@@ -141,6 +147,6 @@ export function decodeEnvelope(json: string): Envelope {
 export function decodeApiError(value: unknown): ApiError {
   const from = fields(value, 'error');
   const code = text(from, 'code');
-  if (!Object.hasOwn(API_ERROR_CODES, code)) throw new ContractError(`unknown error ${code}`);
-  return {code: code as ApiErrorCode, message: text(from, 'message')};
+  if (!isApiErrorCode(code)) throw new ContractError(`unknown error ${code}`);
+  return {code, message: text(from, 'message')};
 }

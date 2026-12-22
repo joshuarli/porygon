@@ -10,9 +10,9 @@ export const STATUS: Record<StatusName, {short: string; name: string}> = {
   tox: {short: 'TOX', name: 'Badly poisoned'},
 };
 
-const BOOSTS: Record<BoostID, string> = {
-  atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe', accuracy: 'Acc', evasion: 'Eva',
-};
+const BOOSTS: readonly [BoostID, string][] = [
+  ['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe'], ['accuracy', 'Acc'], ['evasion', 'Eva'],
+];
 
 const EFFECTS = new Map([
   ['airballoon', 'Balloon'],
@@ -93,8 +93,8 @@ export function genderSign(pokemon: Pokemon): string {
 
 export function boosts(pokemon: Pokemon): {text: string; raised: boolean}[] {
   const changed = [];
-  for (const [stat, label] of Object.entries(BOOSTS)) {
-    const stage = pokemon.boosts[stat as BoostID] ?? 0;
+  for (const [stat, label] of BOOSTS) {
+    const stage = pokemon.boosts[stat] ?? 0;
     if (stage) changed.push({text: `${label} ${stage > 0 ? '+' : '−'}${Math.abs(stage)}`, raised: stage > 0});
   }
   return changed;

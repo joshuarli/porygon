@@ -40,14 +40,18 @@ export class Observer {
   }
 
   request(payload: string): Protocol.Request {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the parser brands its input and offers no constructor
     const request = Protocol.parseRequest(payload as Protocol.RequestJSON);
     // The first update only names Pokémon it has not met; the second fills in their HP, ability, item and moves.
     this.battle.update(request);
     this.battle.update(request);
+    // The request marks the first Pokémon as active before any was sent out.
+    if (request.requestType === 'team') this.player.active = this.player.active.map(() => null);
     return request;
   }
 
   pokemon(ident: string | undefined): Pokemon | undefined {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client brands its input and offers no constructor
     return this.battle.getPokemon(ident as Parameters<Battle['getPokemon']>[0]) ?? undefined;
   }
 }

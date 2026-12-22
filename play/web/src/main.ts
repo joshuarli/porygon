@@ -183,7 +183,8 @@ function showPhase(current: Game): void {
   switch (phase.kind) {
     case 'choosing': {
       const {number, request} = phase;
-      new CommandPanel(observer, arena, request, choice => submit(current, number, request, choice), current.refusal);
+      const choose = (choice: string) => submit(current, number, request, choice);
+      new CommandPanel(observer, arena, request, choose, current.refusal).render();
       break;
     }
     case 'submitting': case 'waiting':

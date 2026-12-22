@@ -1,0 +1,21 @@
+{
+  "name": "porygon-play-web",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "sh build.sh",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "types": "tsrs -p tsconfig.vendor.json && tsrs --noEmit --fast && tsrs --noEmit --fast -p conformance"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "lightningcss": "1.33.0",
+    "oxlint": "1.93.0",
+    "rolldown": "1.5.1",
+    "tsrs": "7.1.0"
+  }
+}

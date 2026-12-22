@@ -4,21 +4,29 @@ set -eu
 
 cd -- "$(dirname -- "$0")"
 vendor=../../vendor/pkmn-ps
-inputs=$(find index.html src style tsconfig.vendor.json build.sh ../tool.sh ../tools.lock "$vendor" -type f |
-    LC_ALL=C sort | xargs sha256sum | sha256sum)
+inputs=$(find index.html src style tsconfig.vendor.json build.sh bundle.mjs package.json pnpm-lock.yaml \
+    pnpm-workspace.yaml "$vendor" -type f | LC_ALL=C sort | xargs sha256sum | sha256sum)
 if test -f dist/index.html && test "$(cat .built 2>/dev/null)" = "$inputs"; then
     exit 0
 fi
 
+for tool in node pnpm; do
+    command -v "$tool" >/dev/null 2>&1 || {
+        echo "build.sh: building the page needs $tool" >&2
+        exit 1
+    }
+done
+pnpm install --frozen-lockfile --prefer-offline --reporter=silent || {
+    echo "build.sh: pnpm could not install the packages in pnpm-lock.yaml" >&2
+    exit 1
+}
 rm -rf dist.new
 mkdir dist.new
 trap 'rm -rf dist.new' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-sh ../tool.sh esbuild src/main.ts --tsconfig=tsconfig.vendor.json --bundle --minify --format=esm \
-    --target=es2022 --log-level=warning --outfile=dist.new/app.js
-sh ../tool.sh esbuild style/app.css --bundle --minify --log-level=warning --outfile=dist.new/app.css
+node bundle.mjs page dist.new
 cp index.html dist.new/
 {
     echo "app.js contains code and data from pkmn/ps (https://github.com/pkmn/ps):"

@@ -44,6 +44,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pikapro-conformance"
+version = "0.3.0"
+source = "git+https://github.com/spedr/pikapro-engine.git?rev=bd86e0728a719207e564e6a3e05baf08c35d5f27#bd86e0728a719207e564e6a3e05baf08c35d5f27"
+dependencies = [
+ "pikapro",
+ "pikapro-data",
+ "pikapro-protocol",
+ "pikapro-rl",
+ "pikapro-teams",
+ "pikapro-validate",
+ "pikapro-view",
+]
+
+[[package]]
 name = "pikapro-data"
 version = "0.3.0"
 source = "git+https://github.com/spedr/pikapro-engine.git?rev=bd86e0728a719207e564e6a3e05baf08c35d5f27#bd86e0728a719207e564e6a3e05baf08c35d5f27"
@@ -127,9 +141,11 @@ name = "porygon-play"
 version = "0.1.0"
 dependencies = [
  "pikapro",
+ "pikapro-conformance",
  "pikapro-protocol",
  "pikapro-rl",
  "pikapro-server",
+ "pikapro-view",
  "porygon",
  "serde",
  "serde_json",

@@ -30,6 +30,22 @@ pub struct Setup {
     pub teams: Option<[String; 2]>,
 }
 
+impl Setup {
+    /// The battle stream commands that start this battle, here or on Showdown.
+    pub fn commands(&self) -> String {
+        let mut commands = format!(">start {}", json!({"formatid": self.format, "seed": self.seeds.battle}));
+        for side in SideId::BOTH {
+            let index = side.index();
+            let mut player = json!({"name": self.names[index], "seed": self.seeds.teams[index]});
+            if let Some(teams) = &self.teams {
+                player["team"] = json!(teams[index]);
+            }
+            commands.push_str(&format!("\n>player {} {player}", side_name(side)));
+        }
+        commands
+    }
+}
+
 /// What one side learns: lines of its own channel, in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SideOutput {
@@ -77,6 +93,7 @@ pub struct Session {
     names: [String; 2],
     digest: Fnv1a,
     decisions: Vec<Decision>,
+    accepted: [Option<String>; 2],
     logged_inputs: usize,
     resolved_requests: u32,
 }
@@ -91,22 +108,11 @@ impl Session {
             names: setup.names.clone(),
             digest: Fnv1a::new(),
             decisions: Vec::new(),
+            accepted: [None, None],
             logged_inputs: 0,
             resolved_requests: 0,
         };
-        let mut commands = format!(
-            ">start {}",
-            json!({"formatid": setup.format, "seed": setup.seeds.battle})
-        );
-        for side in SideId::BOTH {
-            let index = side.index();
-            let mut player = json!({"name": setup.names[index], "seed": setup.seeds.teams[index]});
-            if let Some(teams) = &setup.teams {
-                player["team"] = json!(teams[index]);
-            }
-            commands.push_str(&format!("\n>player {} {player}", side_name(side)));
-        }
-        let step = session.write(&commands)?;
+        let step = session.write(&setup.commands())?;
         if session.stream.battle().is_none() {
             return Err(format!("{} did not start", setup.format));
         }
@@ -130,6 +136,7 @@ impl Session {
         if let Some(message) = refusal {
             return Err(SubmitError::Refused { message: message.to_owned(), step });
         }
+        self.accepted[side.index()] = Some(choice.to_owned());
         self.record_resolution();
         Ok(step)
     }
@@ -186,25 +193,20 @@ impl Session {
         Ok(step)
     }
 
+    /// Keeps the choices as they were sent. Showdown's input log rewrites them, and it refuses its
+    /// own spelling of a move the user is locked into (`move phantomforce` "needs a target").
     fn record_resolution(&mut self) {
-        let inputs = &self.stream.input_log()[self.logged_inputs..];
-        if inputs.is_empty() {
+        let logged = self.stream.input_log().len();
+        if logged == self.logged_inputs {
             return;
         }
+        self.logged_inputs = logged;
         self.resolved_requests += 1;
-        for input in inputs {
-            for side in SideId::BOTH {
-                let prefix = format!(">{} ", side_name(side));
-                if let Some(choice) = input.strip_prefix(&prefix) {
-                    self.decisions.push(Decision {
-                        request: self.resolved_requests,
-                        side,
-                        choice: choice.to_owned(),
-                    });
-                }
+        for side in SideId::BOTH {
+            if let Some(choice) = self.accepted[side.index()].take() {
+                self.decisions.push(Decision { request: self.resolved_requests, side, choice });
             }
         }
-        self.logged_inputs += inputs.len();
     }
 }
 

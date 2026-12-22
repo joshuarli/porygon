@@ -1,4 +1,3 @@
-import type {Pokemon} from '@pkmn/client';
 import type {Protocol} from '@pkmn/protocol';
 import {ChoiceBuilder} from '@pkmn/view';
 
@@ -9,13 +8,13 @@ import {figure} from './figure';
 import {hpText} from './labels';
 import type {Observer} from './observer';
 import {TYPE_COLOURS} from './palette';
-import {targetSlots, type TargetSlot} from './targets';
+import {
+  aimedChoice, canLeaveEmpty, canSend, leaveEmpty, moveChoice, offeredBoosts, openTargets, pokemonAt, sendChoice, usableMoves, type Boost,
+} from './options';
+import type {TargetSlot} from './targets';
 
 type ActivePokemon = Protocol.Request.ActivePokemon;
 type ActiveMove = ActivePokemon['moves'][number];
-
-/** A once-per-battle change the player can attach to a move, by the word Showdown uses for it. */
-type Boost = 'terastallize' | 'mega';
 
 const SIDES_OF_TWO = ['left', 'right'];
 
@@ -34,22 +33,21 @@ export class CommandPanel {
   ) {
     this.builder = new ChoiceBuilder(request);
     this.notice = notice;
-    this.render();
   }
 
-  private render(): void {
+  render(): void {
     hideDetails();
     const partial = this.builder.current.move > 0;
     const done = this.builder.isDone();
     byId('prompt').textContent = this.prompt();
     showNotice(this.notice);
     this.renderPlan(done);
-    const targets = partial ? this.targets() : [];
+    const targets = partial ? openTargets(this.builder, this.observer) : [];
     this.arena.offerTargets(targets, location => this.aim(location));
     const options = byId('options');
     options.dataset['kind'] = partial ? 'targets' : 'moves';
     options.replaceChildren(...(done ? [] : partial ? this.targetButtons(targets) : this.moveButtons()));
-    renderTeam(this.observer, index => this.canSend(index) ? () => this.add(`${this.sendWord()} ${index + 1}`) : undefined);
+    renderTeam(this.observer, index => canSend(this.builder, index) ? () => this.add(sendChoice(this.builder, index)) : undefined);
     renderActions([
       button({class: 'secondary', disabled: this.builder.isEmpty()}, ['Back'], () => this.back()),
       button({class: 'primary', disabled: !done}, [this.request.requestType === 'move' ? 'Play turn' : 'Confirm'],
@@ -123,22 +121,8 @@ export class CommandPanel {
     return this.activeRequest(slot)?.moves[move - 1]?.name ?? 'that move';
   }
 
-  private targets(): TargetSlot[] {
-    const slot = this.builder.index();
-    const move = this.activeRequest(slot)?.moves[this.builder.current.move - 1];
-    const target = move && 'target' in move ? move.target : 'normal';
-    return targetSlots(target, slot, this.builder.requestLength())
-      .filter(({location}) => this.pokemonAt(location));
-  }
-
-  private pokemonAt(location: number): Pokemon | undefined {
-    const side = location > 0 ? this.observer.foe : this.observer.player;
-    const pokemon = side.active[Math.abs(location) - 1];
-    return pokemon && !pokemon.fainted ? pokemon : undefined;
-  }
-
   private targetName(location: number): string {
-    const pokemon = this.pokemonAt(location);
+    const pokemon = pokemonAt(this.observer, location);
     if (!pokemon) return 'an empty place';
     return location > 0 ? `foe ${pokemon.name}` : pokemon.name;
   }
@@ -146,9 +130,9 @@ export class CommandPanel {
   private targetButtons(targets: readonly TargetSlot[]): Node[] {
     return targets.map(({location, side, slot}) => {
       const relation = side === 'foe' ? 'Foe' : slot === this.builder.index() ? 'Itself' : 'Partner';
-      const pokemon = this.pokemonAt(location);
+      const pokemon = pokemonAt(this.observer, location);
       const node = button({class: 'target', data: {side}}, [
-        element('span', {class: 'target-name', text: pokemon?.name ?? ''}),
+        element('span', {class: 'target-name', text: pokemon?.name ?? 'Empty place'}),
         element('span', {class: 'target-side', text: relation}),
       ], () => this.aim(location));
       if (pokemon) attachDetails(node, () => pokemonDetails(pokemon, side === 'own'));
@@ -157,14 +141,18 @@ export class CommandPanel {
   }
 
   private moveButtons(): Node[] {
+    if (canLeaveEmpty(this.builder)) {
+      return [button({class: 'secondary'}, ['Leave empty'], () => {
+        leaveEmpty(this.builder);
+        this.render();
+      })];
+    }
     const active = this.builder.currentMoveRequest();
     if (!active) return [];
-    const nodes: Node[] = active.moves.map((move, index) => this.moveButton(move, index + 1));
-    const boosts = [
-      ...(active.canTerastallize && !this.builder.alreadyTera ? [{word: 'terastallize' as const, name: `Terastallize to ${active.canTerastallize}`}] : []),
-      ...(active.canMegaEvo && !this.builder.alreadyMega ? [{word: 'mega' as const, name: 'Mega Evolve'}] : []),
-    ];
-    for (const {word, name} of boosts) {
+    const usable = usableMoves(this.builder);
+    const nodes: Node[] = active.moves.map((move, index) => this.moveButton(move, index + 1, usable.includes(index + 1)));
+    for (const word of offeredBoosts(this.builder)) {
+      const name = word === 'mega' ? 'Mega Evolve' : `Terastallize to ${active.canTerastallize}`;
       const chosen = this.boost === word;
       nodes.push(button({class: 'boost-toggle', data: {chosen: String(chosen), boost: word}},
         [chosen ? `${name}: on` : `${name}: off`],
@@ -178,7 +166,7 @@ export class CommandPanel {
     return nodes;
   }
 
-  private moveButton(move: ActiveMove, number: number): HTMLElement {
+  private moveButton(move: ActiveMove, number: number, usable: boolean): HTMLElement {
     const {gen} = this.observer.battle;
     const known = gen.moves.get(move.id);
     const user = this.observer.player.active[this.builder.index()];
@@ -186,35 +174,19 @@ export class CommandPanel {
     const teraType = this.builder.currentMoveRequest()?.canTerastallize ?? user?.teraType;
     const type = (tera && move.id === 'terablast' && gen.types.get(teraType ?? '')?.name) || (known?.type ?? '???');
     const limited = 'pp' in move ? move : undefined;
-    const node = button({class: 'move', disabled: limited?.disabled ?? false, data: {move: String(number)}}, [
+    const node = button({class: 'move', disabled: !usable, data: {move: String(number)}}, [
       element('span', {class: 'move-name', text: move.name}),
       typeBadge(type),
       element('span', {class: 'pp', text: limited ? `${limited.pp}/${limited.maxpp} PP` : ''}),
-    ], () => this.add(`move ${number}${this.boost ? ` ${this.boost}` : ''}`));
+    ], () => this.add(moveChoice(number, this.boost)));
     node.style.setProperty('--type', TYPE_COLOURS[type]);
     const holder = element('div', {class: 'option'}, [node]);
     if (known) attachDetails(holder, () => moveDetails(known, type));
     return holder;
   }
 
-  private sendWord(): 'switch' | 'team' {
-    return this.request.requestType === 'team' ? 'team' : 'switch';
-  }
-
-  private canSend(index: number): boolean {
-    const {builder, request} = this;
-    const pokemon = request.side?.pokemon[index];
-    if (!pokemon || builder.isDone() || builder.current.move) return false;
-    if (request.requestType === 'team') return !builder.alreadySwitchingIn.includes(index + 1);
-    if (request.requestType === 'move' && builder.currentMoveRequest()?.trapped) return false;
-    if (builder.alreadySwitchingIn.includes(index + 1)) return false;
-    if (builder.isReviving()) return !!pokemon.fainted;
-    return !pokemon.fainted && index >= builder.requestLength();
-  }
-
   private aim(location: number): void {
-    const partial = this.builder.toString().split(', ').at(-1) ?? '';
-    this.add(`${partial} ${location > 0 ? '+' : ''}${location}`);
+    this.add(aimedChoice(this.builder, location));
   }
 
   private add(choice: string): void {
