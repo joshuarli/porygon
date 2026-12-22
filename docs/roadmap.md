@@ -184,9 +184,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    already filled 97.9% of hidden slots. Test targeted public
    matchup proposals against the old sampler and a diversity
    control. Start with [public switch preferences](random-battle.md#learning-likely-switch-destinations-in-ou)
-   fit on 4096 OU games. Measure exact support, allocation and
-   decision quality
-   separately. Freeze the original zero-shot studies throughout.
+   fit on 4096 OU games. The [diagnostic](random-battle.md#ou-switch-preference-result)
+   reduced Brier loss from 0.72050 to 0.58272 on 1851 switches.
+   Measure exact support, allocation and decision quality separately.
+   Freeze the original zero-shot studies throughout.
    Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
    on paired terminal regret and [choose among them on wins](paired-search.md#training-on-entire-matches).
    All six [calibrations](paired-search.md#allocation-spending-result)

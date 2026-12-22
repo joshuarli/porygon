@@ -1036,3 +1036,30 @@ Use the staged release with SHA-256
 `28552b0b754e09721c5d37a1ea34d9e78db9af6a75c68e7909ca9e8891ac00a9`.
 Decompress `probes/search/evidence/generation/{train,test}.tsv.gz`
 for the two input streams.
+
+### OU switch preference result
+
+The [model and option ledgers](../probes/search/evidence/pressure/destinations)
+from 4fa5852 cleared the OU diagnostic. Each row identifies the
+switch by its zero-based target index after exclusions. A dash
+means missing or ambiguous. The two loss columns compare uniform
+with the fit over all scored switches. The last column uses games
+as the independent units, with the paired lower bound in parentheses.
+
+| Split | Switches | Missed | Single target | Compared | Brier | Log loss | Mean Brier gain per game |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- |
+| Train | 7828 | 14 | 590 | 7224 | 0.72077 → 0.58904 | 1.32493 → 1.08023 | +0.11017 (+0.09460) |
+| Diagnostic | 1967 | 2 | 114 | 1851 | 0.72050 → 0.58272 | 1.32262 → 1.06816 | +0.11553 (+0.08437) |
+
+Calibration is imperfect. For example, on the diagnostic split
+the 2036 alternatives assigned probabilities in [0.1,0.2) took
+250 switches against 296.56 expected. The 524 alternatives in
+[0.4,0.5) took 264 against 234.47 expected. Keep every bin in
+the [report](../probes/search/evidence/pressure/destinations/results.txt).
+
+A second replay and fit reproduced the complete directory and report
+byte for byte. Truncated training and substituting the test stream
+both failed before publication. On the shared M5 Max the first
+pass used 6.63 CPU s over 10.67 s with peak RSS 15859712 bytes.
+The second used 6.64 CPU s over 10.32 s with peak RSS 15843328
+bytes.

@@ -1,0 +1,23 @@
+train games=4096 switches=7828 missed=14 single=590 compared=7224 uniform=0.72076873 brier=0.58903661 uniform_log=1.32492970 log=1.08022909 gain=0.11016608 se=0.00407678 lower=0.09459692
+train bin=0 options=6478 expected=406.58088 observed=393
+train bin=1 options=7877 expected=1157.85105 observed=983
+train bin=2 options=5003 expected=1228.28859 observed=1278
+train bin=3 options=3285 expected=1137.17141 observed=1206
+train bin=4 options=2098 expected=936.57725 observed=1023
+train bin=5 options=1393 expected=759.50409 observed=807
+train bin=6 options=990 expected=638.88221 observed=645
+train bin=7 options=646 expected=482.30297 observed=460
+train bin=8 options=437 expected=368.59552 observed=333
+train bin=9 options=116 expected=108.24603 observed=96
+test games=1024 switches=1967 missed=2 single=114 compared=1851 uniform=0.72050243 brier=0.58271695 uniform_log=1.32261600 log=1.06815702 gain=0.11553356 se=0.00830876 lower=0.08436758
+test bin=0 options=1606 expected=99.71395 observed=89
+test bin=1 options=2036 expected=296.55840 observed=250
+test bin=2 options=1270 expected=311.95996 observed=321
+test bin=3 options=899 expected=311.05568 observed=334
+test bin=4 options=524 expected=234.47117 observed=264
+test bin=5 options=323 expected=176.49176 observed=181
+test bin=6 options=274 expected=177.51085 observed=183
+test bin=7 options=161 expected=120.23697 observed=117
+test bin=8 options=98 expected=82.97300 observed=76
+test bin=9 options=43 expected=40.02827 observed=36
+training=36704b5d6565b3b251dbcd80045ac97d5f2a07b04b27ad5287eaa51e89de1f1e diagnostic=1ad57e244deb25ba8658916f67ea210c44cc7ac1cf74aab4bd5fbb15f0ddf95a eligible=true
