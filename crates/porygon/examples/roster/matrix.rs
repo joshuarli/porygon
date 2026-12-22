@@ -11,7 +11,7 @@ const GAMES: usize = OPTIONS+6;
 const HEADER: &str = "rival\tseed\tstat\tshuffled\tlearned\tfastest\tshuffled_lead\tlearned_lead\tp1\tp2\tturns\tdecisions\tdigest\n";
 const ARMS: [&str;6] = ["first","stat","shuffled","learned","shuffled_lead","learned_lead"];
 
-struct Lead(usize);
+pub(super) struct Lead(pub(super) usize);
 
 impl Agent for Lead {
     fn name(&self) -> &str { "heuristic-v2-lead" }
@@ -26,7 +26,7 @@ impl Agent for Lead {
     }
 }
 
-fn lead(game: &RecordedBattle, me: SideId) -> Result<usize> {
+pub(super) fn lead(game: &RecordedBattle, me: SideId) -> Result<usize> {
     let decision = game.decisions.get(me.index()).ok_or("missing preview")?;
     if decision.side!=me || decision.request!=1 { return Err("preview drift".into()); }
     let order = decision.choice.strip_prefix("team ").ok_or("missing order")?.as_bytes();

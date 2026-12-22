@@ -5,6 +5,10 @@ mod interval;
 mod simple;
 #[path = "roster/matrix.rs"]
 mod matrix;
+#[path = "arena/lead.rs"]
+mod lead;
+#[path = "roster/trainer.rs"]
+mod trainer;
 
 use pikapro::{BattleRng, Format, Seed, Team, data::{SpeciesId, Stat, to_id}};
 use pikapro_protocol::details_species;
@@ -23,7 +27,11 @@ const HELP: &str = "roster check
 roster trial
   Check rosters, score eight teams and all six leads on the first team in both seats.
   Emit one TSV row per draw and paired comparisons to stderr. A failed gate exits nonzero.
-  Example: cargo run --release --offline --locked -p porygon --example roster -- trial > scores.tsv";
+  Example: cargo run --release --offline --locked -p porygon --example roster -- trial > scores.tsv
+roster leads SLATES.tsv
+  Fit the two opening policies from the frozen six-lead interventions.
+  Play every available opening in both seats and write scores to stdout.
+  Example: roster leads scores.tsv > openings.tsv";
 type Result<T> = std::result::Result<T,String>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -131,7 +139,7 @@ fn roster(source: &Teams, key: u64) -> Result<[SpeciesId;6]> {
     Ok(ids)
 }
 
-fn check(bank: &Bank) -> Result<()> {
+fn check(bank: &Bank) -> Result<HashSet<[SpeciesId;6]>> {
     let source = Teams::gen9ou_sets()?;
     let mut seen = HashSet::new();
     let mut generated = 0;
@@ -152,7 +160,7 @@ fn check(bank: &Bank) -> Result<()> {
         }
     }
     eprintln!("unique_rosters={}",seen.len());
-    Ok(())
+    Ok(seen)
 }
 
 fn main() -> Result<()> {
@@ -162,6 +170,10 @@ fn main() -> Result<()> {
             check(&bank)?;
             if mode=="trial" { matrix::run(&bank)?; }
             Ok(())
+        }
+        [mode,file] if mode=="leads" => {
+            let bank = Bank::load(WEIGHTS)?;
+            trainer::run(&bank,file)
         }
         [mode] if mode=="--help" || mode=="-h" => { println!("{HELP}"); Ok(()) }
         _ => Err(HELP.into()),

@@ -439,3 +439,49 @@ decompressed table and the report through the verification digest.
 Recomputing all 18 arm totals from the tables reproduced the report.
 For each of 24576 draws both forced fastest-lead scores matched their
 respective baseline seats.
+
+### Learning from forced leads
+
+Use all 24576 draws from the [roster intervention](#roster-and-lead-results)
+as training data. Only the final six scores in each seat belong to
+the lead interventions on the first roster. Bind the original TSV
+bytes, check every seed, regenerate public preview and verify the
+fastest and empirical recommendations. Average both seats, crediting
+draws by half. Subtract each team's six-slot mean from scores and
+features separately before fitting. This removes outcome differences
+shared by the whole team. Both the original and test continuations
+use heuristic-v2 with its original reserve ordering.
+
+Fit the [16 preview features](../crates/porygon/examples/arena/lead.rs)
+and an augmented fit with member and lead estimates from the million
+games. Use the mean squared residual gradient divided by two and
+0.001 ridge shrinkage for 160 steps from zero. Pick the largest
+prediction, breaking ties by registration slot. Unseen Uniform species
+receive the catalog's global zero centered prior and count as missing.
+No access to opposing items, moves, actual stats or the opponent
+policy. Compare on the identical team with fastest, highest empirical
+lead estimate and the Lead48 choice. All five selectors share the
+same table of six interventions. Also report mean squared error on
+within-team differences for zero, centered empirical estimates divided
+by two, fitted and augmented predictions.
+
+Use 16384 pairs in each of six independent cells. Start at 724172800
+and advance by 3276800. First Sets, then Uniform, each against Simple,
+Exchange48 and the held-out Duel. Assign the challenger the first
+16384 team keys and the rival the next 16384. Use the challenger
+key for battle randomness and both seats. Reject any repeated displayed
+roster against the source corpus, previous interventions or any arm.
+Replay all 1179648 games. Use simultaneous one-sided 95% bounds
+with threshold 720 for 36 paired comparisons. Test fitted against
+fastest, empirical and Lead48. Test augmented against fastest, empirical
+and fitted. Require all six positive lower bounds per contrast for
+transfer and all 36 for a clean sweep. Preserve the table on failure.
+Each row records zero-based choices and both seats' six half-point
+scores, with a digest over the tapes.
+
+```sh
+cargo test --offline --locked --release -p porygon --example roster
+cargo build --offline --locked --release -p porygon --example roster
+gzip -dc probes/search/evidence/experience/slates.tsv.gz > "$TMPDIR/slates.tsv"
+target/release/examples/roster leads "$TMPDIR/slates.tsv" > openings.tsv 2> leads.txt
+```
