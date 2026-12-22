@@ -79,7 +79,7 @@ pub(super) fn compare(oracle: &Path, input: &Path, first: u64, count: u64, out: 
         return Err("expected 1 to 8192 consecutive seeds".into());
     }
     let source = Teams::gen9ou_sets()?;
-    let manifest = Manifest::gen9ou("pikapro-teams:sets",Heuristic.name());
+    let mut manifest = Manifest::gen9ou("pikapro-teams:sets",Heuristic.name());
     let mut server = Oracle::new(oracle).map_err(|e| e.to_string())?;
     fs::create_dir(out).map_err(|e| format!("{out:?}: {e}"))?;
     let mut next = first;
@@ -94,6 +94,7 @@ pub(super) fn compare(oracle: &Path, input: &Path, first: u64, count: u64, out: 
     let n = archive::visit(input, |tape,_| {
         if interrupt::pending() { return Err("interrupted".into()); }
         let seed = next;
+        if seed==first { manifest = manifest.clone().for_replay(tape.manifest_hash)?; }
         if seed == first+count { return Err("extra game".into()); }
         let game = replay(&source,tape,&manifest,seed).map_err(|e| format!("seed {seed}: {e}"))?;
         let json = game.json()?;

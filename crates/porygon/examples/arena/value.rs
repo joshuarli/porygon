@@ -156,9 +156,7 @@ pub fn fit(inputs: &[String], path: &Path) -> Result<(), String> {
                 for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()] != Request::Wait) {
                     let d = tape.next().ok_or("short position tape")?;
                     if (request, side) != (d.request, d.side) { return Err("wrong position request".into()); }
-                    let c = pikapro_protocol::parse_choice_for(&battle, side, &d.choice, &[])
-                        .map_err(|e| format!("position choice: {e:?}"))?;
-                    if pikapro_protocol::format_choice(&c, 1) != d.choice { return Err("noncanonical choice".into()); }
+                    let c = porygon::engine::replay_choice(&battle,side,&d.choice)?;
                     battle.submit(side, c).map_err(|e| format!("position submit: {e:?}"))?;
                 }
             }

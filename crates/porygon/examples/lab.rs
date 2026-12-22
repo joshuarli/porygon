@@ -1,16 +1,14 @@
 use std::{env, fs, path::Path, process::Command};
-use pikapro::SideId;
-use porygon::{Manifest, Outcome, Shard, contract::match_id, shard::hex, teams::OPPONENT_MASK};
+use porygon::{Outcome, Shard, contract::match_id, shard::hex, teams::OPPONENT_MASK};
 
 fn receipt(dir: &Path, first: u64, count: u64, expected: &str) -> Result<Vec<f64>, String> {
     let text = fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| e.to_string())?;
     let mut lines = text.lines();
     let fields: Vec<_> = lines.next().ok_or("missing header")?.split('\t').collect();
     let ["experimental-pairs-1", id, policy, opponent] = fields.as_slice() else { return Err("invalid header".into()); };
-    let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-    if *id != hex(&manifest(format!("{policy}/{opponent}")).hash()) || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("invalid manifest or columns".into()); }
+    if lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("invalid manifest or columns".into()); }
     if *id != expected { return Err("unexpected match configuration".into()); }
-    let roles = SideId::BOTH.map(|s| manifest(format!("{policy}/{opponent}/{s:?}")));
+    let roles = porygon::shard::recorded_seats(&format!("{policy}/{opponent}"),id)?;
     let mut scores = Vec::new();
     for seed in first..first.checked_add(count).ok_or("overflow")? {
         let mut row = lines.next().ok_or("missing pair")?.split('\t');
@@ -233,6 +231,8 @@ fn betting_direction() {
 }
 #[test]
 fn validates_seats_and_policy() {
+    use pikapro::SideId;
+    use porygon::Manifest;
     let dir = std::env::temp_dir().join(format!("lab-test-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let hash = hex(&Manifest::gen9ou("pikapro-teams:sets", "A/B").hash());

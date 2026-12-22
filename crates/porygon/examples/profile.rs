@@ -100,8 +100,7 @@ fn main() -> Result<(), String> {
                 black_box(PlayerView::new(d.side, &tracker, &own));
                 black_box(pikapro::legal::shown_actions(&battle, d.side, &own.revealed()));
                 observation += t.elapsed();
-                let choice = pikapro_protocol::parse_choice_for(&battle, d.side, &d.choice, &[])
-                    .map_err(|e| format!("choice: {e:?}"))?;
+                let choice = porygon::engine::replay_choice(&battle,d.side,&d.choice)?;
                 let t = Instant::now();
                 battle.submit(d.side, choice).map_err(|e| e.to_string())?;
                 simulation += t.elapsed();

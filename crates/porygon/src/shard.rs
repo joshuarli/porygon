@@ -43,7 +43,7 @@ impl Shard {
 
     pub fn matches_source(&self, mode: &str) -> bool {
         self.policy.as_ref().is_some_and(|policy| {
-            Manifest::gen9ou(format!("pikapro-teams:{mode}"), policy).hash() == self.manifest_hash
+            Manifest::gen9ou(format!("pikapro-teams:{mode}"), policy).for_replay(self.manifest_hash).is_ok()
         })
     }
 
@@ -210,6 +210,18 @@ impl Shard {
             .map_err(|e| format!("read: {e}"))?;
         Self::decode(&bytes)
     }
+}
+
+/// Resolve a Sets pair receipt once and bind both seats to its recorded build.
+pub fn recorded_seats(label: &str, id: &str) -> Result<[Manifest;2],String> {
+    let digest = parse_hex32(id)?;
+    if hex(&digest)!=id { return Err("noncanonical pair manifest".into()); }
+    let pair = Manifest::gen9ou("pikapro-teams:sets",label).for_replay(digest)?;
+    Ok(pikapro::SideId::BOTH.map(|side| {
+        let mut seat = pair.clone();
+        seat.policy = format!("{label}/{side:?}");
+        seat
+    }))
 }
 
 pub fn hex(bytes: &[u8]) -> String {

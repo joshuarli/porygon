@@ -26,6 +26,29 @@ pub struct RecordedBattle {
     pub reason: pikapro::EndReason,
 }
 
+/// Decode a canonical submitted singles command, retaining the requested
+/// Tera when hidden Imprison makes the simulator resolve it as Struggle.
+pub fn replay_choice(battle: &Battle, side: SideId, text: &str) -> Result<pikapro::Choice,String> {
+    use pikapro::{Choice,Gimmick,SlotAction};
+    let parsed = parse_choice_for(battle,side,text,&[]).map_err(|e| format!("decode choice: {e:?}"))?;
+    if format_choice(&parsed,1)==text { return Ok(parsed); }
+    if let Choice::Actions([SlotAction::Move { index, target:None, gimmick:None }, SlotAction::Pass]) = parsed
+        && battle.request(side)==Request::Move
+        && battle.state().side(side).active(0).is_some_and(|mon| !mon.has_usable_move())
+    {
+        let intent = Choice::single(SlotAction::Move {
+            index, target:None, gimmick:Some(Gimmick::Terastallize),
+        });
+        if format_choice(&intent,1)==text && battle.legal_actions(side).is_legal(&intent) {
+            let own = OwnOverlay::from_request(&battle.request_data(side));
+            if pikapro::legal::shown_actions(battle,side,&own.revealed()).is_legal(&intent) {
+                return Ok(intent);
+            }
+        }
+    }
+    Err("non-canonical replay decision".into())
+}
+
 pub struct Runner<'a> {
     pub agents: [&'a dyn Agent; 2],
     pub request_cap: u32,
@@ -94,12 +117,7 @@ impl<'a> Runner<'a> {
                     if record.request != request || record.side != side {
                         return Err("replay decision belongs to another request or side".into());
                     }
-                    let choice = parse_choice_for(&battle, side, &record.choice, &[])
-                        .map_err(|e| format!("decode choice: {e:?}"))?;
-                    if format_choice(&choice, 1) != record.choice {
-                        return Err("non-canonical replay decision".into());
-                    }
-                    choice
+                    replay_choice(&battle,side,&record.choice)?
                 } else {
                     let mut own = OwnOverlay::from_request(&battle.request_data(side));
                     loop {

@@ -1,8 +1,8 @@
 //! Replay a teacher's own requests and recorded decisions, offline.
 use std::{env, fs, io::{self, Write}, path::Path};
 use pikapro::{Battle, BattleOptions, Format, Request, Seed, SideId};
-use pikapro_protocol::{Perspective, Renderer, parse_choice_for};
-use porygon::{Manifest, Outcome, Shard, Teams, contract::{Stream, match_id, stream_seed},
+use pikapro_protocol::{Perspective, Renderer};
+use porygon::{Outcome, Shard, Teams, contract::{Stream, match_id, stream_seed},
     engine::MAX_REQUESTS, shard::hex, teams::OPPONENT_MASK};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -76,7 +76,7 @@ fn channel(source: &Teams, shard: Shard, side: SideId, mut samples: Option<&mut 
                 output.push_str(&format!("|request|{},\"rqid\":{request}}}\nchoice\t{}\n",
                     json.strip_suffix('}').ok_or("bad request")?, d.choice));
             }
-            let choice = parse_choice_for(&battle, seat, &d.choice, &[]).map_err(|e| format!("{e:?}"))?;
+            let choice = porygon::engine::replay_choice(&battle,seat,&d.choice)?;
             if seat == side && let Some(data) = samples.as_deref_mut() {
                 let own = OwnOverlay::from_request(&battle.request_data(side));
                 let shown = pikapro::legal::shown_actions(&battle, side, &own.revealed());
@@ -125,7 +125,7 @@ fn teacher_policy_must_match_request_and_visible_mask() {
 
 #[test]
 fn replay_emits_only_requested_side_and_rejects_drift() {
-    use porygon::{Runner, agents::Random};
+    use porygon::{Manifest, Runner, agents::Random};
     let source = Teams::gen9ou_sets().unwrap();
     let seed = 68812810;
     let teams = [seed, seed ^ OPPONENT_MASK].map(|s| source.generate(stream_seed(s, Stream::Teams)).unwrap());
@@ -240,11 +240,10 @@ Example: channel external/0-0 >channel.txt");
         let mut lines = receipt.lines();
         let header: Vec<_> = lines.next().ok_or("missing header")?.split('\t').collect();
         let ["experimental-pairs-1", hash, policy, rival] = header.as_slice() else { return Err("bad header".into()); };
-        let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
+        let seats = porygon::shard::recorded_seats(&format!("{policy}/{rival}"),hash)?;
         let supported = ["fp-v3-", "fp-v4-", "fp-v5-", "fp-v6-"].iter().any(|prefix| rival.starts_with(prefix))
             || (training.is_none() && ["fp-v7-", "fp-v8-", "fp-v9-", "fp-v10-"].iter().any(|prefix| rival.starts_with(prefix)));
         if !supported
-            || *hash != hex(&manifest(format!("{policy}/{rival}")).hash())
             || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3–v6 pairs or v7–v10 audit data".into()); }
         if lines.clone().next().is_none() { return Err("empty receipt".into()); }
         let mut archived = std::collections::HashMap::new();
@@ -260,7 +259,7 @@ Example: channel external/0-0 >channel.txt");
             let mut fields = line.split('\t');
             let seed = fields.next().ok_or("missing seed")?.parse()?;
             for seat in SideId::BOTH {
-                let id = match_id(&manifest(format!("{policy}/{rival}/{seat:?}")), seed, false);
+                let id = match_id(&seats[seat.index()], seed, false);
                 let shard = if blocks {
                     archived.remove(&id).ok_or("missing archived game")?
                 } else {

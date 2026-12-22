@@ -3,7 +3,7 @@ use super::{Action, BattleRng, Choice, LegalActions, PlayerView, Policy, Project
 use arena::{belief::{Particle, Prior, Strategy}, tree::Method};
 use pikapro::SideId;
 use poke_engine::mcts::MctsResult;
-use porygon::{Manifest, Shard, archive, contract::{Stream, match_id, rng_for}, shard::hex};
+use porygon::{Shard, archive, contract::{Stream, match_id, rng_for}};
 use std::{collections::BTreeMap, fmt::Write, path::Path};
 pub(super) use super::interrupt::{checkpoint, watch_signals};
 
@@ -55,10 +55,9 @@ pub(super) fn games(dataset: &Dataset, selected: std::ops::Range<u64>) -> Result
     let ["experimental-pairs-1", hash, policy, rival] = header.as_slice() else {
         return Err("expected frozen projection receipt".into());
     };
-    let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-    if *hash != dataset.manifest || hex(&manifest(format!("{policy}/{rival}")).hash()) != dataset.manifest
+    if *hash != dataset.manifest
         || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("bad source manifest".into()); }
-    let seats = SideId::BOTH.map(|me| manifest(format!("{policy}/{rival}/{me:?}")));
+    let seats = porygon::shard::recorded_seats(&format!("{policy}/{rival}"),hash)?;
     let mut tapes = BTreeMap::new();
     archive::visit(&root, |shard, _| {
         if selected.contains(&shard.match_seed) { tapes.insert(shard.match_id, shard.clone()); }

@@ -270,8 +270,7 @@ fn replay(source: &Teams, record: &Shard, totals: &mut Evidence) -> Result<Vec<E
             if (decision.side, decision.request) != (side, request) {
                 return Err("decision belongs to another side or request".into());
             }
-            let choice = pikapro_protocol::parse_choice_for(&battle, side, &decision.choice, &[])
-                .map_err(|e| format!("decode: {e:?}"))?;
+            let choice = crate::engine::replay_choice(&battle,side,&decision.choice)?;
             if let Choice::Actions(actions) = choice
                 && let SlotAction::Move { index, gimmick, .. } = actions[0] {
                 let own = OwnOverlay::from_request(&battle.request_data(side));

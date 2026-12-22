@@ -96,14 +96,17 @@ fn row(source: &Teams, manifest: &Manifest, tape: &Shard, seed: u64) -> Result<S
 fn export(path: &Path, first: u64, count: u64, mut out: impl Write) -> Result<()> {
     let end = first.checked_add(count).filter(|&n| n>first && n<=i64::MAX as u64).ok_or("bad seed range")?;
     let source = Teams::gen9ou_sets()?;
-    let manifest = Manifest::gen9ou(SOURCE,Heuristic.name());
+    let mut manifest = Manifest::gen9ou(SOURCE,Heuristic.name());
     let mut hash = Fnv1a::new();
     hash.write(include_bytes!("experience.rs"));
     hash.write(include_bytes!("../../../Cargo.lock"));
-    writeln!(out,"{SCHEMA}\tgen9ou\t{SOURCE}\t{}\t{DONOR_REV}\t{ORACLE_REV}\t{}\t{first}\t{count}",
-        Heuristic.name(),hex(&manifest.hash())).map_err(|e| e.to_string())?;
     let mut next = first;
     let n = archive::visit(path,|tape,_| {
+        if next==first {
+            manifest = manifest.clone().for_replay(tape.manifest_hash)?;
+            writeln!(out,"{SCHEMA}\tgen9ou\t{SOURCE}\t{}\t{DONOR_REV}\t{ORACLE_REV}\t{}\t{first}\t{count}",
+                Heuristic.name(),hex(&manifest.hash())).map_err(|e| e.to_string())?;
+        }
         if next>=end { return Err("extra game".into()); }
         let line = row(&source,&manifest,tape,next).map_err(|e| format!("seed {next}: {e}"))?;
         hash.write(&tape.encode());

@@ -1,5 +1,5 @@
 use super::{Example, FULL, Projection, Request, Result, Row, WIDTH, interrupt, learn, predict, recorded};
-use super::super::{Manifest, Shard, SideId, TEACHER, TEST, TRAIN, Teams, continuations, fit, hex, value};
+use super::super::{Shard, SideId, TEACHER, TEST, TRAIN, Teams, continuations, fit, hex, value};
 use crate::{intervention::{estimate, lower_at}, reanalysis::{V10, games}};
 use porygon::contract::{Fnv1a, splitmix64};
 use std::{collections::BTreeMap, fs, io::Write, ops::Range, path::Path};
@@ -62,7 +62,7 @@ impl Corpus {
     }
 
     fn collect(engine: &Projection, source: &Teams, path: &Path, seeds: Range<u64>) -> Result<Self> {
-        let manifest = Manifest::gen9ou("pikapro-teams:sets",value::CORPUS);
+        let manifest = value::corpus()?;
         let mut corpus = Corpus::default();
         let id = fit::read(source,&manifest,path,seeds,fit::Purpose::Recover,|seed,report| {
             let tape = report.tape.ok_or("missing self-play game")?;

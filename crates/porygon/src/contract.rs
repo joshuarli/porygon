@@ -26,8 +26,20 @@ impl std::fmt::Display for MatchId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Runtime {
+    Current,
+    BeforeHiddenStruggle,
+}
+
+const BEFORE_HIDDEN_STRUGGLE: [u8;32] = [
+    0x8a,0x67,0x8b,0xbf,0x77,0xae,0xad,0xcd,0x0e,0x0a,0xd3,0xa7,0xf4,0x2a,0x5a,0x75,
+    0x8d,0x9a,0x08,0x9d,0xca,0x40,0xc2,0x67,0x84,0x4e,0xa0,0xca,0x55,0x11,0xa5,0x31,
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
+    runtime: Runtime,
     pub contract: u32,
     pub format: String,
     pub donor: String,
@@ -42,6 +54,7 @@ pub struct Manifest {
 impl Manifest {
     pub fn gen9ou(team_source: impl Into<String>, policy: impl Into<String>) -> Self {
         Self {
+            runtime: Runtime::Current,
             contract: CONTRACT_VERSION,
             format: "gen9ou".into(),
             donor: DONOR_REV.into(),
@@ -53,6 +66,18 @@ impl Manifest {
             seed_domain: 0x50_52_47_4e, // "PRGN"
         }
     }
+
+    /// Resolve the build that produced an existing receipt. Every other
+    /// field must match exactly, including the policy and generation mode.
+    pub fn for_replay(mut self, expected: [u8;32]) -> Result<Self,String> {
+        for runtime in [Runtime::Current, Runtime::BeforeHiddenStruggle] {
+            self.runtime = runtime;
+            if self.hash()==expected { return Ok(self); }
+        }
+        Err("unrecognized replay manifest".into())
+    }
+
+    pub(crate) fn current(&self) -> bool { self.runtime == Runtime::Current }
 
     /// Stable hash of the manifest, for shard identity and provenance.
     pub fn hash(&self) -> [u8; 32] {
@@ -77,7 +102,10 @@ impl Manifest {
             }
             code.digest()
         });
-        h.write(&*CODE);
+        h.write(match self.runtime {
+            Runtime::Current => &*CODE,
+            Runtime::BeforeHiddenStruggle => &BEFORE_HIDDEN_STRUGGLE,
+        });
         h.write(&self.request_cap.to_be_bytes());
         h.write(&self.seed_domain.to_be_bytes());
         h.digest()

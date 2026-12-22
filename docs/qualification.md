@@ -344,3 +344,12 @@ cmp "$TMPDIR/imprison.json" probes/search/evidence/replication/imprison.json
 node --import "$PRELOAD" "$ORACLE" "$TMPDIR/imprison.json" > "$TMPDIR/imprison.trace" || exit 1
 "$o" imprison check "$TMPDIR/imprison.trace"
 ```
+
+The original `transfer replication` failed before scoring this matchup.
+The regression now requires tape equality including the Tera intent.
+It rejects a disabled visible move, an extra zero in the index, a
+shortened gimmick, trailing whitespace and a Mega command. The
+[build identity rules](battle-contract.md#recorded-decisions-and-build-identity)
+keep the old results replayable under their original identifiers.
+Regenerate the million-game and catalog checksums at the recorded
+commits. The new build produces different manifest and match IDs.

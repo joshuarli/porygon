@@ -1,9 +1,9 @@
 use super::*;
 use arena::{arbiter::pair, belief::{Particle, Prior, Strategy}, tree::{Method, policy}};
 use pikapro::{Battle, BattleOptions, Seed, SideId};
-use pikapro_protocol::{Perspective, Renderer, parse_choice_for};
+use pikapro_protocol::{Perspective, Renderer};
 use pikapro_view::{OwnOverlay, PublicTracker};
-use porygon::{Manifest, Outcome, Shard, contract::{Stream, match_id, rng_for, stream_seed},
+use porygon::{Outcome, Shard, contract::{Stream, match_id, rng_for, stream_seed},
     engine::MAX_REQUESTS, student::{Example, Student}, teams::OPPONENT_MASK};
 use std::{fmt::Write, fs, path::Path};
 
@@ -133,7 +133,7 @@ pub(super) fn replay(teams: [pikapro::Team; 2], tape: &Shard, me: SideId,
         for side in SideId::BOTH.into_iter().filter(|s| pending[s.index()]) {
             let d = decisions.next().ok_or("short tape")?;
             if (request, side) != (d.request, d.side) { return Err("decision drift".into()); }
-            joint[side.index()] = Some(parse_choice_for(&battle, side, &d.choice, &[]).map_err(|e| format!("{e:?}"))?);
+            joint[side.index()] = Some(porygon::engine::replay_choice(&battle,side,&d.choice)?);
         }
         observe(request, &view, &shown, lines, joint[me.index()])?;
         for (side, choice) in SideId::BOTH.into_iter().zip(joint) {
@@ -353,17 +353,16 @@ pub fn run(args: Vec<String>) -> Result<()> {
         let mut lines = receipt.lines();
         let header: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
         let ["experimental-pairs-1", hash, policy, foe] = header.as_slice() else { return Err("bad header".into()); };
-        let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
+        let seats = porygon::shard::recorded_seats(&format!("{policy}/{foe}"),hash)?;
         let opponent = if comparison.is_some() || study.training.is_some() { "fp-v7-" } else { "fp-v4-" };
         if !policy.starts_with("projection-Visits-") || !foe.starts_with(opponent)
-            || *hash != hex(&manifest(format!("{policy}/{foe}")).hash())
             || lines.next() != Some("seed\tA_as_p1\tA_as_p2") || lines.clone().next().is_none()
         { return Err(format!("expected Visits vs {opponent} development tapes").into()); }
         for line in lines {
             let mut fields = line.split('\t');
             let seed = fields.next().ok_or("missing seed")?.parse()?;
             for me in SideId::BOTH {
-                let id = match_id(&manifest(format!("{policy}/{foe}/{me:?}")), seed, false);
+                let id = match_id(&seats[me.index()], seed, false);
                 let tape = Shard::read(&root.join(format!("{id}.shard")))?;
                 if !seen.insert((seed,me.index())) || tape.match_id != id || tape.match_seed != seed
                     || tape.swapped || fields.next() != Some(tape.outcome.as_str()) {

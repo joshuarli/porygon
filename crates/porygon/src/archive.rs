@@ -88,6 +88,7 @@ fn read(path: &Path) -> Result<Vec<Shard>, String> {
 /// Commit a complete seed range without replacing an existing result.
 pub fn ensure_block(dir: &Path, manifest: &Manifest, first: u64, count: u64,
     generate: impl Fn(u64) -> Result<Shard, String>) -> Result<(), String> {
+    if !manifest.current() { return Err("cannot append to a historical runtime".into()); }
     if !(1..=BLOCK).contains(&count) || first.checked_add(count - 1).is_none() {
         return Err("invalid block range".into());
     }
@@ -168,6 +169,22 @@ pub fn visit(dir: &Path, mut consume: impl FnMut(&Shard, bool) -> Result<(), Str
 mod tests {
     use super::*;
     use crate::contract::Outcome;
+
+    #[test]
+    fn historical_manifests_only_verify_exact_recordings() {
+        let id = crate::shard::parse_hex32("bcbfaf1842f1a53101002fbeb0d46c357d684290a1ce083099a732e07011c77c").unwrap();
+        let current = Manifest::gen9ou("pikapro-teams:sets","heuristic-v2");
+        assert_eq!(current.clone().for_replay(current.hash()).unwrap(),current);
+        let old = current.clone().for_replay(id).unwrap();
+        assert_ne!(old,current);
+        assert_eq!(old.hash(),id);
+        let tape = Shard::new(&old,589824000,false,Outcome::P1,10,vec![]);
+        assert!(tape.matches_source("sets"));
+        assert!(!tape.matches_source("uniform"));
+        assert!(ensure_block(Path::new("."),&old,589824000,1,|_| panic!("must not generate")).is_err());
+        assert!(Manifest::gen9ou("pikapro-teams:sets","random").for_replay(id).is_err());
+        assert!(current.for_replay([0;32]).is_err());
+    }
 
     #[test]
     fn resume_merge_corruption_and_conflict() {

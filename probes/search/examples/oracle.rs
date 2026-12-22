@@ -11,7 +11,7 @@ use pikapro::{Battle, BattleEvent, BattleOptions, BattleRng, Choice, ChoiceError
     Request, Seed, SideId, SlotAction, legal::shown_actions};
 use pikapro_conformance::{Replay, Scenario, check_replay_channels, compare, compare_requests, normalize,
     render_raw, renderer, scenario_json};
-use pikapro_protocol::{Perspective, parse_choice_for, side_id};
+use pikapro_protocol::{Perspective, side_id};
 use pikapro_view::{OwnMoves, OwnOverlay, Unavailable};
 use porygon::{Manifest, Outcome, Shard, Teams, archive, contract::{Stream, match_id, stream_seed},
     shard::hex, teams::OPPONENT_MASK};
@@ -150,7 +150,7 @@ impl Game {
                 return Err(format!("unexpected decision {}", d.request));
             }
             triggers.observe(&battle, d.side, i+1, d.request)?;
-            let choice = parse_choice_for(&battle, d.side, &d.choice, &[]).map_err(|e| format!("choice: {e:?}"))?;
+            let choice = porygon::engine::replay_choice(&battle,d.side,&d.choice)?;
             let progress = battle.submit(d.side, choice).map_err(|e| format!("submit: {e:?}"))?;
             if progress == Progress::Resolved {
                 chunk_ends.push(battle.events().len());
@@ -218,10 +218,7 @@ fn seats(input: &Path) -> Result<[Manifest; 2]> {
     let ["experimental-pairs-1", id, challenger, rival] = fields.as_slice() else {
         return Err("expected arena receipt".into());
     };
-    let make = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-    let pair = format!("{challenger}/{rival}");
-    if hex(&make(pair.clone()).hash()) != *id { return Err("arena manifest drift".into()); }
-    Ok(SideId::BOTH.map(|side| make(format!("{pair}/{side:?}"))))
+    porygon::shard::recorded_seats(&format!("{challenger}/{rival}"),id)
 }
 
 fn process(emit: bool, input: &Path, directory: &Path) -> Result<u64> {

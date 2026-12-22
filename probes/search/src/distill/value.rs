@@ -7,7 +7,12 @@ use poke_engine::{choices::MoveCategory, engine::{damage_calc::type_effectivenes
 use porygon::{Outcome, contract::splitmix64};
 use std::{fs, io::Write, path::Path};
 
-pub(super) const CORPUS: &str = "visits-selfplay-727d9116ddc65c453e3e60fc8a0e7912dbdb1a36cd433593e2c80296937ddcfb";
+pub(super) fn corpus() -> Result<Manifest> {
+    let teacher = "visits-selfplay-727d9116ddc65c453e3e60fc8a0e7912dbdb1a36cd433593e2c80296937ddcfb";
+    let id = porygon::shard::parse_hex32("c49edde1f98a91223392681a1fda24dc671d64da10091e9a8bf5addb24f79118")?;
+    Ok(Manifest::gen9ou("pikapro-teams:sets",teacher).for_replay(id)?)
+}
+
 const WIDTH: usize = 32;
 type Row = [f64; WIDTH];
 
@@ -128,7 +133,7 @@ struct Game {
 
 fn read(engine: &Projection, path: &Path, train: bool) -> Result<(Vec<Game>, String)> {
     let source = Teams::gen9ou_sets()?;
-    let manifest = Manifest::gen9ou("pikapro-teams:sets", CORPUS);
+    let manifest = corpus()?;
     let mut games = Vec::new();
     let seeds = if train { TRAIN } else { TEST };
     let id = fit::read(&source, &manifest, path, seeds, fit::Purpose::Value(engine), |seed, report| {

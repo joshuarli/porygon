@@ -2,7 +2,7 @@
 use std::{collections::{HashMap, HashSet}, path::Path};
 use pikapro::{SideId, Team};
 use porygon::{Manifest, Outcome, Runner, Shard, Teams, agents::Random, archive,
-    contract::{Stream, match_id, stream_seed}, shard::hex, teams::OPPONENT_MASK};
+    contract::{Stream, match_id, stream_seed}, teams::OPPONENT_MASK};
 
 struct Trial {
     benchmark: Benchmark,
@@ -132,10 +132,8 @@ const V10: Trial = Trial {
 };
 
 fn manifests(trial: &Trial) -> Result<[Manifest;2], String> {
-    let make = |label| Manifest::gen9ou("pikapro-teams:sets", label);
     let label = format!("{}/{}", trial.policy, trial.benchmark.rival());
-    if hex(&make(label.clone()).hash()) != trial.id { return Err("frozen manifest drift".into()); }
-    Ok(SideId::BOTH.map(|side| make(format!("{label}/{side:?}"))))
+    porygon::shard::recorded_seats(&label,trial.id)
 }
 
 fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<(), String> {

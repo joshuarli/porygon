@@ -170,3 +170,22 @@ fn replay_order_and_seats_are_independent_of_chunking() {
     let row = Observation { points:[[1,0],[1,1],[2,1],[2,2]], ..rows.into_iter().next().unwrap() };
     assert_eq!(row.scores(),[0.25,0.5,0.75,1.]);
 }
+
+#[test]
+fn replay_keeps_the_requested_tera_when_imprison_forces_struggle() {
+    let mut seen = std::collections::HashSet::new();
+    let draw = openings::draw(&Teams::gen9ou_sets().unwrap(),&Teams::gen9ou_uniform().unwrap(),
+        &mut seen,669386385,"hybrid",1).unwrap().pop().unwrap();
+    assert_eq!(draw.seed,669386385);
+    let epoch = epoch64().unwrap();
+    let runner = Runner::new([&Simple,&epoch]);
+    let mut game = play_verified(&runner,draw.teams.clone(),draw.seed).unwrap();
+    assert_eq!(game.winner,Some(SideId::P1));
+    let i = game.decisions.iter().position(|d| d.request==43 && d.side==SideId::P1).unwrap();
+    assert_eq!(game.decisions[i].choice,"move 2 terastallize");
+    for invalid in ["move 02 terastallize", "move 2 tera", "move 2 terastallize ", "move 2 mega",
+                    "move 1 terastallize"] {
+        game.decisions[i].choice = invalid.into();
+        assert!(runner.run(draw.teams.clone(),draw.seed,Some(&game.decisions)).is_err());
+    }
+}

@@ -41,15 +41,14 @@ fn read_measured(dir: &Path, first: u64, size: usize, policy: &str, rival: &str,
     let ["experimental-pairs-1", id, name, opponent] = fields.as_slice() else {
         return Err("bad header".into());
     };
-    let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-    if *name != policy || *id != hex(&manifest(format!("{policy}/{opponent}")).hash())
+    if *name != policy
         || lines.next() != Some("seed\tA_as_p1\tA_as_p2") {
         return Err("wrong policy, source or columns".into());
     }
     if *opponent != format!("{rival}-250000000ns-{arena}") {
         return Err("unexpected opponent, budget or adapter".into());
     }
-    let roles = SideId::BOTH.map(|s| manifest(format!("{policy}/{opponent}/{s:?}")));
+    let roles = porygon::shard::recorded_seats(&format!("{policy}/{opponent}"),id)?;
     let mut scores = Vec::new();
     for seed in first..first + size as u64 {
         let mut line = lines.next().ok_or("missing pair")?.split('\t');

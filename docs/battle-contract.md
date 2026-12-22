@@ -25,6 +25,33 @@ Header: stable match ID, manifest hash, side/team IDs, seed provenance, codec ve
 
 Specify fixed-width/varint encodings, endianness, schema evolution, bounds and checksum before freezing v1. Use immutable compressed shards and SQLite metadata/aggregates; optional Parquet conversion. Shard identity derives from manifest and match ID range, deterministic ordering independent of scheduling, atomic completion and deduplication. Keep raw experience separable from derived data.
 
+## Recorded decisions and build identity
+
+The Gen 9 OU singles runner stores the submitted legal command. The
+trusted replay adapter decodes it with the pinned protocol parser and
+requires its canonical spelling. When [hidden Imprison](qualification.md#hidden-struggle)
+forces Struggle, the parser can drop a requested Tera. In that case
+`engine::replay_choice` restores only the same slot's exact canonical
+Tera command. The active must have no usable move and both the shown
+menu and the simulator's legal menu must admit the command. The
+simulator resolves it. The policy receives no new information. The
+normal replay comparison still requires the entire tape and outcome
+to agree.
+
+Construct manifests with `Manifest::gen9ou`. New records bind the
+current source digest. This field is private, so external struct
+literals must switch to the constructor. For existing records only,
+`Manifest::for_replay` accepts the current build or the source digest
+at 20cb295 after recomputing the complete manifest against the recorded
+identifier. The previous digest, in source-list order with each UTF-8
+byte count prefixed as little-endian u64, is
+`8a678bbf77aeadcd0e0ad3a7f42a5a758d9a089dca40c267844ea0ca5511a531`.
+Use `shard::recorded_seats` for a paired Sets receipt. Both seats must
+use that build. Historical blocks cannot resume under the new writer.
+The shard codec, stream mapping and contract version stay unchanged.
+These checks distinguish experiment versions. They do not authenticate
+untrusted files.
+
 ## Qualification
 
 Golden Showdown fixtures; native adapter round trips; legality, phase and observation invariants; exhaustive small states where practical; replay/restore/clone determinism and thread-count independence; differential fuzzing with minimal reproducers. Same seed does not ensure same random sequence across backends. Match controlled chance or compare distribution statistically with declared tolerances. Explicit support matrix per format and backend, with divergences and evidence. No training on unqualified output unless tagged experimental and excluded from qualified results.
