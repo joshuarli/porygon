@@ -1747,3 +1747,24 @@ transfer reserve-guard windows.tsv
 transfer guard-cal calibration
 transfer guard trials
 ```
+
+### Guarded calibration
+
+The c0e2869 build passed all six spending checks on the first
+[1536 calibration games](../probes/search/evidence/guard/calibration.tar.gz).
+All 24 blocks replayed after extraction. The
+[checker](../probes/search/evidence/guard/calibration.txt) accepted
+the [measured budgets](../probes/search/evidence/guard/calibration.tsv).
+The [latency log](../probes/search/evidence/guard/calibration-latency.tsv)
+records 32 cutoffs across 43407 decisions. Every interrupted sample
+returned positive work.
+
+| Policy | Native CPU s | V10 CPU s | Cutoffs | Max native CPU ms |
+| --- | ---: | ---: | ---: | ---: |
+| Guarded Visits 11 | 349.751 | 338.547 | 18 | 60.934 |
+| Raw replies 5 | 336.844 | 335.439 | 12 | 60.487 |
+| Fitted replies 5 | 345.680 | 349.289 | 2 | 58.168 |
+
+Two workers took 1074.00 s elapsed and 2084.58 CPU s. Peak RSS
+was 90013696 bytes. Retire x and y and keep all three policies
+fixed for the 384 trial blocks.
