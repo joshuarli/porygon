@@ -466,6 +466,29 @@ request 74. That ends the test. Keep the already dispatched blocks
 000 through 111 in each panel for diagnostics. Leave blocks 112
 through 319 unused. No reruns, partial estimates or promotions.
 
+All 224 dispatched blocks ended. Three requests crossed the
+registered ceiling. Preserve the [14251 completed games](../probes/search/evidence/platinum/interrupted.tar.gz)
+and the [original failures](../probes/search/evidence/platinum/interrupted.txt).
+Each prefix stops before the failed game.
+
+| Block | Seed | Challenger | Request | Foul Play CPU ms | Completed prefix |
+| --- | ---: | --- | ---: | ---: | ---: |
+| a033 | 1032193069 | P1 | 74 | 267.471 | 26 |
+| a044 | 1032193430 | P2 | 31 | 259.001 | 45 |
+| b042 | 1035470162 | P1 | 31 | 325.543 | 36 |
+
+The 569273a player used the unchanged v11 settings. After extracting
+the archive, run `porygon verify` in turn on each block. All
+221 complete blocks and all three prefixes replayed. Expect
+`transfer platinum` to reject the missing a033 receipt. The
+[work ledger](../probes/search/evidence/platinum/interrupted.tsv)
+includes logged native calls from interrupted games. Rival totals
+here cover completed games only. The [guard ledger](../probes/search/evidence/platinum/interrupted-latency.tsv)
+records 13790 cutoffs and 124 empty calls. The two batches on the
+shared M5 Max took 7086.92 and 9469.74 s elapsed, 22209.11 CPU s
+in all and 91668480 bytes peak process RSS.
+All completed games passed [independent replay](qualification.md#interrupted-arena-blocks).
+
 ### Fresh 55% test with a 500 ms ceiling
 
 A 5 ms search sample does not bound a whole decision. Allow 500 ms

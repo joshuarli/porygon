@@ -1,0 +1,15 @@
+checker=transfer platinum
+Error: "\"./a033-fit\": No such file or directory (os error 2)"
+archive
+   1 verified 26 unique records, replayed 26 samples
+   1 verified 36 unique records, replayed 36 samples
+   1 verified 45 unique records, replayed 45 samples
+ 221 verified 64 unique records, replayed 64 samples
+failed_requests
+./a033-fit.log:Error: "seed 1032193069, challenger P1: request 74 P2: Foul Play decision exceeded CPU ceiling (267471000ns)"
+./a044-fit.log:Error: "seed 1032193430, challenger P2: request 31 P1: Foul Play decision exceeded CPU ceiling (259001000ns)"
+./b042-fit.log:Error: "seed 1035470162, challenger P1: request 31 P2: Foul Play decision exceeded CPU ceiling (325543000ns)"
+     7086.92 real      6222.32 user       110.54 sys
+            87932928  maximum resident set size
+     9469.74 real     15563.17 user       313.08 sys
+            91668480  maximum resident set size

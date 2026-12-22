@@ -897,3 +897,20 @@ last unpaired P1 game. Changing the failure seed or seat, pointing
 at the 500 ms reference, or supplying the complete a000-fit as
 input failed without publishing a prefix. The regular paired check
 accepted all 64 games in a000-fit.
+
+The [full interrupted archive](challenger.md#a-slow-v11-request)
+matched pinned Showdown in [14251 completed games](../probes/search/evidence/oracle/platinum.tsv.gz)
+with distinct match IDs, 1424728 random draws, 925214 requests and
+814812 accepted choices. Use ac42574 and the paired command on
+each of the 221 complete blocks. For the remaining two prefixes
+in addition to the example above, run
+
+```sh
+oracle interrupted "$ORACLE" a033-fit a000-fit 1032193056 1032193069 P1 checked-a033
+oracle interrupted "$ORACLE" b042-fit a000-fit 1035470144 1035470162 P1 checked-b042
+```
+
+One worker on the shared M5 Max took 637.69 s, 567.56 CPU s
+and 288882688 bytes peak RSS. These checks cover only finished
+games. Preserve all three failed requests and the original
+tournament decision.

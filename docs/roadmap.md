@@ -209,7 +209,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    The [matched trial](paired-search.md#v11-competitive-result)
    passed all six endpoints. Retire 901120000 and 904396800.
    Retire both [250 ms windows](challenger.md#a-slow-v11-request).
-   Foul Play exceeded the ceiling on request 74 at 1032193069.
+   Three Foul Play requests crossed the ceiling. All 14251
+   completed games replayed natively and against Showdown.
    Test the same player [with a 500 ms ceiling](challenger.md#fresh-55-test-with-a-500-ms-ceiling)
    at 1038745600 and 1042022400, retaining the matched CPU gate.
    [V10](arena.md#v10-and-successive-ice-face-changes) addresses the
