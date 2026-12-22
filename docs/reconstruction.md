@@ -86,3 +86,17 @@ particles prevent attributing the gain to better calibration alone.
 ```sh
 cargo test --offline --locked --release -p porygon --example arena -- --include-ignored --nocapture
 ```
+
+### Holding particle count fixed
+
+For each of the 351 games with survivors, let k be the surviving
+count. Average the score of every k-subset of the three preview
+proposals before averaging across games. This control represents
+829/2106 true sets in expectation with Tera Brier loss 0.697162.
+The survivors represented 843/2106 with loss 0.679830. The paired
+loss difference was −0.017331 (standard error 0.008115 across seeds).
+Thus the filter helped slightly at equal count on these games.
+Losing particles explains the deterioration relative to the complete
+preview pool. This says nothing about the 161 games with no survivors
+or about equal-compute playing strength. The same arena test above
+prints the count-matched control.

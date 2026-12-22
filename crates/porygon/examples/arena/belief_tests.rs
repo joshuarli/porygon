@@ -174,6 +174,19 @@ struct Posterior {
 }
 
 impl Posterior {
+    fn subset_mean(truth: &Team, initial: &[Team], count: usize) -> (f64, f64) {
+        assert!((1..=initial.len()).contains(&count) && initial.len() <= 3);
+        let mut scores = Self::default();
+        for mask in 1_u8..(1 << initial.len()) {
+            if mask.count_ones() as usize != count { continue; }
+            let subset: Vec<_> = initial.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, team)| team.clone()).collect();
+            scores.score(truth, &subset);
+        }
+        let n = scores.covered as f64;
+        (scores.true_sets as f64 / n, scores.tera_loss / n)
+    }
+
     fn score(&mut self, truth: &Team, teams: &[Team]) {
         use super::super::strata::canonical;
         if teams.is_empty() { return; }
@@ -212,6 +225,9 @@ fn posterior_scores_only_covered_roots_and_uses_all_draws() {
     stats.score(&truth, &[]);
     stats.score(&truth, &[truth.clone(), alternative.clone()]);
     assert_eq!((stats.covered, stats.true_sets, stats.tera_loss), (1, 6, 0.5));
+    let pair = [truth.clone(), alternative.clone()];
+    assert_eq!(Posterior::subset_mean(&truth, &pair, 1), (5.5, 1.));
+    assert_eq!(Posterior::subset_mean(&truth, &pair, 2), (6., 0.5));
     stats.score(&truth, &[alternative]);
     assert_eq!((stats.covered, stats.true_sets, stats.tera_loss), (2, 11, 2.5));
 }
@@ -226,6 +242,7 @@ fn condition_through_first_turn() {
     let mut preview = Posterior::default();
     let mut retained = Posterior::default();
     let mut matched = Posterior::default();
+    let (mut expected_sets, mut expected_loss, mut loss_squares) = (0., 0., 0.);
     let mut refilled = Posterior::default();
     let mut matched_refill = Posterior::default();
     let (mut refill_search, mut refill_sims) = (0, 0);
@@ -274,9 +291,16 @@ fn condition_through_first_turn() {
         }
         assert_eq!(actual.battle.turn(), 2);
         let (mut teams, mut particles): (Vec<_>, Vec<_>) = proposals.into_iter().unzip();
-        retained.score(&truth, &teams);
         let survived = teams.len();
-        if survived > 0 { matched.score(&truth, &initial); }
+        if survived > 0 {
+            matched.score(&truth, &initial);
+            let (sets, loss) = Posterior::subset_mean(&truth, &initial, survived);
+            expected_sets += sets;
+            expected_loss += loss;
+            let before = retained.tera_loss;
+            retained.score(&truth, &teams);
+            loss_squares += ((retained.tera_loss - before - loss) / 6.).powi(2);
+        }
         history.push(last);
         let last = history.last().unwrap();
         let view = PlayerView::new(me, &actual.public, &last.overlay);
@@ -309,6 +333,10 @@ fn condition_through_first_turn() {
     preview.report("preview");
     matched.report("matched_preview");
     retained.report("turn_two");
+    let n = retained.covered as f64;
+    let delta = (retained.tera_loss - expected_loss) / (6.*n);
+    let se = ((loss_squares - n*delta*delta) / (n*(n-1.))).sqrt();
+    println!("count_matched sets={expected_sets:.3} tera_brier={:.6} delta={delta:.6} se={se:.6}", expected_loss / (6.*n));
     matched_refill.report("matched_refill");
     refilled.report("all_refill");
     println!("refill_search={refill_search} refill_sims={refill_sims}");
