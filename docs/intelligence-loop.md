@@ -485,3 +485,39 @@ cargo build --offline --locked --release -p porygon --example roster
 gzip -dc probes/search/evidence/experience/slates.tsv.gz > "$TMPDIR/slates.tsv"
 target/release/examples/roster leads "$TMPDIR/slates.tsv" > openings.tsv 2> leads.txt
 ```
+
+#### Counterfactual lead results
+
+**The fitted head beat fastest and empirical leads against Exchange48
+and the held-out Duel on both populations.** Neither contrast cleared
+Simple on either population. Against Lead48 only two of six lower
+bounds were positive. The augmented model cleared no comparisons
+with the fitted head. Keep these as heuristic-v2 opening experiments.
+They supply no labels for Visits.
+
+| Team source · rival | Fitted vs fast | Fitted vs empirical | Fitted vs Lead48 | Fitted score |
+| --- | ---: | ---: | ---: | ---: |
+| Sets · Simple | 0.83 (−0.66) | 0.51 (−0.95) | −0.19 (−1.38) | 48.28% |
+| Sets · Exchange48 | 3.58 (1.71) | 3.05 (1.21) | 1.57 (0.07) | 38.27% |
+| Sets · Duel | 5.43 (3.60) | 4.40 (2.62) | 1.80 (0.36) | 62.88% |
+| Uniform · Simple | 0.60 (−0.59) | 0.53 (−0.62) | 0.66 (−0.26) | 49.46% |
+| Uniform · Exchange48 | 2.32 (0.79) | 1.61 (0.13) | 0.62 (−0.58) | 44.64% |
+| Uniform · Duel | 2.86 (1.37) | 2.15 (0.71) | 0.68 (−0.48) | 54.33% |
+
+Each difference and simultaneous lower bound is in percentage points.
+Centered squared error fell relative to zero against Exchange48 and
+Duel and increased against Simple. Empirical lead scores had higher
+error than zero in every cell. All Sets members had catalog entries.
+The three Uniform cells lacked 45229, 45575 and 45385 entries out of
+98304 each.
+
+The [record](../probes/search/evidence/experience/leads.txt) at
+023a2a5 contains weights, all 36 histograms and the failed overall
+gate (18/36). Recounting the [seat scores](../probes/search/evidence/experience/openings.tsv.gz)
+and inverting the tests reproduced every total and bound. Preflight
+counted 1654811 distinct rosters. All 1179648 games replayed. The
+four-worker run on the shared M5 Max used 376.91 CPU s, 161.70 wall s
+and 63242240 bytes peak RSS. Binary SHA-256 was
+`1973443250ed73f9af51a3a0d472e07f61159170540ef9bb0c25bf2120110fb2`.
+Run the [lead command](#learning-from-forced-leads) at that revision
+on the original decompressed slates. Expect exit 1 after the digest.

@@ -270,8 +270,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    lead contrasts failed. Keep the experimental team effect separate
    from in-battle strength. Retire the aborted windows at 619315200,
    622592000 and 625868800, the tests at 629145600 and all three
-   windows from 632422400 through 638976000. Replicate on a new
-   population and test counterfactual lead values on identical teams.
+   windows from 632422400 through 638976000. The [counterfactual lead
+   fit](intelligence-loop.md#counterfactual-lead-results) cleared four
+   of six comparisons each against fastest and empirical openings.
+   The augmented fit beat the plain fit in none. Retire the six
+   windows at 724172800 through 740556800. Test roster value on
+   legal recombinations at equal selection work.
    The [Metamon sample](metamon.md) has 103 missing live actions and
    1024 observed live labels within parser candidate masks. Recover
    exact request masks and revelation history. Verify rights and tokenizer mapping

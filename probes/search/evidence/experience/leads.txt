@@ -1,0 +1,72 @@
+lead-matrix-1 training=4ad40d84ebe35b7dd7b56ed8382f5c38288f0109fd3b0316f3afdb1cadccc6b3 models=[[0.017371948507088654, 0.003590237612412148, 0.02047335449805954, -0.0005682479948950078, 0.006629297690204028, 0.00842465562041849, -0.0049376204064796765, -0.008369594264054267, -0.04941963464349602, 0.02193339955340946, -0.018418711023424527, -0.05212436853091644, 0.05599520195721023, -0.022929665251381976, 0.013277641876931008, 0.006858142903091334, 0.0, 0.0], [0.0163172657175845, 0.0023768800000989188, 0.019001015429774996, -0.002625118224503131, 0.006241490202065705, 0.008413735534614187, -0.004793573645117294, -0.008034321278987878, -0.049787744727094047, 0.022008941816773524, -0.016700361741954262, -0.05179384448889989, 0.05608264171796996, -0.022914680881916852, 0.011946378873936462, 0.005919885114642257, -0.01469616807440403, 0.023393839152378415]]
+source_keys=1015808 source_rosters=1015808
+unique_rosters=1458203
+disjoint=1654811 arms=["fast", "empirical", "lead48", "fitted", "augmented"] contrasts=[(3, 0), (3, 1), (3, 2), (4, 0), (4, 1), (4, 3)]
+first=724172800 pool=sets rival=pikapro-simple-setup-tera
+half_points=[31092, 31306, 31760, 31638, 31596] centered_mse=[0.08545769585503739, 0.08873179497984239, 0.08580087992860427, 0.08580981944053927] missing=0
+fitted vs fast gain=0.00833130 lower=-0.00655931 hist=[781, 0, 2823, 0, 8969, 0, 2964, 0, 847]
+fitted vs empirical gain=0.00506592 lower=-0.00952897 hist=[750, 0, 2779, 0, 9215, 0, 2835, 0, 805]
+fitted vs lead48 gain=-0.00186157 lower=-0.01377679 hist=[548, 0, 1866, 0, 11604, 0, 1831, 0, 535]
+augmented vs fast gain=0.00769043 lower=-0.00715425 hist=[783, 0, 2801, 0, 9017, 0, 2947, 0, 836]
+augmented vs empirical gain=0.00442505 lower=-0.01002749 hist=[742, 0, 2722, 0, 9355, 0, 2779, 0, 786]
+augmented vs fitted gain=-0.00064087 lower=-0.00358293 hist=[38, 0, 135, 0, 16051, 0, 130, 0, 30]
+first=727449600 pool=sets rival=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7
+half_points=[22736, 23082, 24054, 25082, 25038] centered_mse=[0.13315963745116371, 0.13618636027360478, 0.13243517443162364, 0.13242445365966696] missing=0
+fitted vs fast gain=0.03579712 lower=0.01705064 hist=[2050, 0, 229, 0, 11234, 0, 240, 0, 2631]
+fitted vs empirical gain=0.03051758 lower=0.01214185 hist=[2014, 0, 190, 0, 11453, 0, 236, 0, 2491]
+fitted vs lead48 gain=0.01568604 lower=0.00071561 hist=[1385, 0, 169, 0, 13023, 0, 161, 0, 1646]
+augmented vs fast gain=0.03512573 lower=0.01646417 hist=[2034, 0, 229, 0, 11279, 0, 236, 0, 2606]
+augmented vs empirical gain=0.02984619 lower=0.01163670 hist=[1980, 0, 187, 0, 11540, 0, 229, 0, 2448]
+augmented vs fitted gain=-0.00067139 lower=-0.00485354 hist=[134, 0, 15, 0, 16099, 0, 11, 0, 125]
+first=730726400 pool=sets rival=search-duel-v1
+half_points=[37656, 38326, 40032, 41212, 41186] centered_mse=[0.12903679741752996, 0.13167658003117702, 0.12782070558939568, 0.12779875994954853] missing=0
+fitted vs fast gain=0.05426025 lower=0.03597804 hist=[1702, 0, 731, 0, 10535, 0, 919, 0, 2497]
+fitted vs empirical gain=0.04403687 lower=0.02623527 hist=[1664, 0, 716, 0, 10819, 0, 883, 0, 2302]
+fitted vs lead48 gain=0.01800537 lower=0.00362439 hist=[1175, 0, 507, 0, 12704, 0, 549, 0, 1449]
+augmented vs fast gain=0.05386353 lower=0.03561349 hist=[1701, 0, 720, 0, 10561, 0, 917, 0, 2485]
+augmented vs empirical gain=0.04364014 lower=0.02598968 hist=[1638, 0, 696, 0, 10914, 0, 870, 0, 2266]
+augmented vs fitted gain=-0.00039673 lower=-0.00427630 hist=[110, 0, 35, 0, 16097, 0, 42, 0, 100]
+first=734003200 pool=uniform rival=pikapro-simple-setup-tera
+half_points=[32018, 32068, 31984, 32414, 32386] centered_mse=[0.05546188354491861, 0.057360730145986145, 0.05572705260957805, 0.05571727838559764] missing=45229
+fitted vs fast gain=0.00604248 lower=-0.00585958 hist=[499, 0, 1909, 0, 11377, 0, 2093, 0, 506]
+fitted vs empirical gain=0.00527954 lower=-0.00622933 hist=[455, 0, 1831, 0, 11666, 0, 1950, 0, 482]
+fitted vs lead48 gain=0.00656128 lower=-0.00262092 hist=[277, 0, 1193, 0, 13275, 0, 1316, 0, 323]
+augmented vs fast gain=0.00561523 lower=-0.00628339 hist=[498, 0, 1923, 0, 11359, 0, 2105, 0, 499]
+augmented vs empirical gain=0.00485229 lower=-0.00651238 hist=[444, 0, 1798, 0, 11762, 0, 1915, 0, 465]
+augmented vs fitted gain=-0.00042725 lower=-0.00354334 hist=[38, 0, 159, 0, 16005, 0, 143, 0, 39]
+first=737280000 pool=uniform rival=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7
+half_points=[27738, 28206, 28850, 29258, 29236] centered_mse=[0.09254752265082375, 0.09430449689336778, 0.09235236268940442, 0.0923391311752931] missing=45575
+fitted vs fast gain=0.02319336 lower=0.00790711 hist=[1424, 0, 58, 0, 13022, 0, 94, 0, 1786]
+fitted vs empirical gain=0.01605225 lower=0.00125335 hist=[1371, 0, 82, 0, 13216, 0, 80, 0, 1635]
+fitted vs lead48 gain=0.00622559 lower=-0.00575355 hist=[952, 0, 51, 0, 14275, 0, 53, 0, 1053]
+augmented vs fast gain=0.02285767 lower=0.00751716 hist=[1438, 0, 57, 0, 13000, 0, 96, 0, 1793]
+augmented vs empirical gain=0.01571655 lower=0.00101519 hist=[1354, 0, 83, 0, 13255, 0, 78, 0, 1614]
+augmented vs fitted gain=-0.00033569 lower=-0.00444516 hist=[129, 0, 8, 0, 16117, 0, 5, 0, 125]
+first=740556800 pool=uniform rival=search-duel-v1
+half_points=[33732, 34194, 35158, 35604, 35700] centered_mse=[0.08774820963541598, 0.08944842316910005, 0.08742276052593226, 0.08740898469697604] missing=45385
+fitted vs fast gain=0.02856445 lower=0.01369229 hist=[1273, 0, 176, 0, 12999, 0, 214, 0, 1722]
+fitted vs empirical gain=0.02151489 lower=0.00708694 hist=[1237, 0, 177, 0, 13195, 0, 194, 0, 1581]
+fitted vs lead48 gain=0.00680542 lower=-0.00481399 hist=[872, 0, 122, 0, 14287, 0, 117, 0, 986]
+augmented vs fast gain=0.03002930 lower=0.01511250 hist=[1270, 0, 178, 0, 12979, 0, 212, 0, 1745]
+augmented vs empirical gain=0.02297974 lower=0.00863461 hist=[1214, 0, 167, 0, 13232, 0, 194, 0, 1577]
+augmented vs fitted gain=0.00146484 lower=-0.00232610 hist=[99, 0, 10, 0, 16136, 0, 22, 0, 117]
+verified=1179648 digest=96704016db24d6f081a8162c46ccc3c74a857726182036ae419fb84192b4932c passed=[4, 4, 2, 4, 4, 0]
+Error: "incomplete lead gain"
+      161.70 real       376.12 user         0.79 sys
+            63242240  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                6192  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              194181  involuntary context switches
+       4722401796317  instructions retired
+       1395937258291  cycles elapsed
+            60735848  peak memory footprint
