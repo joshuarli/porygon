@@ -245,8 +245,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
 6. Both musl platforms passed the named OU matrix and the [strategic
    arena replay checks](platforms.md#strategic-arena-on-linux-musl).
    Retire 16 pairs at 403046400 and eight at 406323200. Check live
-   Python bridge support separately. Random Battle has generator and
-   mechanics checks. Build a no-preview belief prior before agent trials.
+   Python bridge support separately. The [Random Battle opening prior](random-battle.md#opening-calibration)
+   improved lead move and Tera forecasts. Reserve error rose. Retire
+   the 131072 bank keys at 514457600, 8192 evaluation draws at
+   517734400 and the tests at 521011200–521011202. Measure zero-shot
+   transfer and isolate the effect of opening proposals in agent trials.
 
 ## North star and constraints
 

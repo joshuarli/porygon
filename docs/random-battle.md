@@ -52,3 +52,26 @@ The command reports coverage, paired estimates and a fingerprint of
 the implementation, lockfile, donor and ordered output. A failed gate
 returns nonzero with the complete scores. Simulation errors produce
 no score table.
+
+### Opening calibration
+
+**Both primary scores improved.** At 444173c there were 147456
+distinct rosters. Of 2657418 lead-number candidates, 1477143 matched
+the observations. There was a match on 8185/8192 openings and at
+least five on 8165/8192. Keep all seven misses in the denominator.
+Both primary evidence values exceeded 40. The paired standard errors
+below are across draws.
+
+| Target | Lead number loss | Conditioned loss | Reduction | SE |
+| --- | ---: | ---: | ---: | ---: |
+| Lead moves | 0.138188 | 0.122805 | 0.015383 | 0.000573 |
+| Lead Tera | 0.249190 | 0.235467 | 0.013723 | 0.000698 |
+| Reserves | 0.495352 | 0.496717 | −0.001364 | 0.000032 |
+
+Two runs produced identical [individual scores](../probes/search/evidence/random/scores.tsv.gz)
+and [reports](../probes/search/evidence/random/result.txt).
+The narrower pool predicts the lead better but loses precision
+on the unseen bench. This qualifies an opening experiment only.
+Future decisions require new conditioning. The generator and
+forecast use 64-bit keys. The bank and the test draws stay separate
+from any live match or learning schedule.
