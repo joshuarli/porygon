@@ -1963,3 +1963,17 @@ on the extracted files together. Require matched CPU within 5%
 and a paired lower bound above 50% in each window. Use threshold
 400 for these two tests, spending 0.005. The learning and independent
 opponent requirements still apply.
+
+### Sampled reply calibration
+
+The frozen sampler passed the [spending gate](../probes/search/evidence/sampled/calibration.txt)
+at 373.317 CPU s against 377.016 for the fitted parent, 0.98% lower.
+All [512 games](../probes/search/evidence/sampled/calibration.tar.gz)
+replayed after extraction. The 30481 decisions included 132 stops.
+Two stops returned no visits for the interrupted sample. Neither
+cast a vote. The projection logged 12897 unknown Light Clay items,
+611 Leppa Berry and 97 Scope Lens across repeated samples. One worker
+took 821.34 s elapsed, 753.43 CPU s and 32423936 bytes peak RSS.
+Keep both six-batch budgets and the 9110250 executable. Retire the
+unused confirmation. Alternate the two windows by block index,
+starting with one worker and using up to three more when available.
