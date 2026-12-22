@@ -1689,3 +1689,34 @@ covers 36.23 s elapsed, 34.13 CPU s and 80887808 bytes peak RSS.
 PORYGON_SEARCH=guarded-paced-visits:11 "$engine" projection "v10:$PRIOR" 5 250 806093116 1 retired
 porygon verify retired
 ```
+
+### Guarded replication
+
+With the c0e2869 release and unchanged reply fit, restart the
+[external test](#matched-v10-replication) from calibration. Keep
+v10, the original 4096-team prior, 5 ms timed samples, the 250 ms
+wall ceiling and the same process CPU rules. All three native
+policies use the shared 60 ms guard. Freeze the smoke settings
+of 11 fixed batches for the baseline and five follow-up batches
+each for raw and fitted. Use the previous three-arm rotation and
+32 paired draws per block. The [new reservation](../probes/search/evidence/guard/windows.tsv)
+agrees byte for byte with the prefix through the direct series and
+finishes at 4917159 distinct displayed rosters.
+
+For x at 858521600 play eight blocks per policy with two workers.
+Test spending only. Reserve y at 861798400 for a separate spending
+confirmation if needed. For a at 865075200 and b at 868352000
+use 64 blocks per policy with five workers. In **each** window
+require the fitted arm's paired lower score bound above 50% and
+both paired lower differences above zero along with all six cost
+checks. Spend 0.005 on these six primary score comparisons using
+threshold 1200. The previous replication had a 0.01 allocation,
+so the two external attempts together spend at most 0.015.
+Keep both score windows ineligible on any failure. No calibration
+or repeated draw can supply score evidence.
+
+```sh
+transfer reserve-guard windows.tsv
+transfer guard-cal calibration
+transfer guard trials
+```

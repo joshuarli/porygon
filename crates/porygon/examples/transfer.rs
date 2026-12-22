@@ -817,8 +817,9 @@ transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
-transfer reserve-replies|reserve-series NEW_FILE
+transfer reserve-replies|reserve-series|reserve-guard NEW_FILE
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
+transfer guard-cal|guard-confirm|guard DIRECTORY
 transfer challenger-cal|challenger-confirm|challenger DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
@@ -849,6 +850,9 @@ Reserve-series extends that audit to the direct matches and separate self-play s
 Example: transfer reserve-series series.tsv
 Repeat compares the frozen reply filter with two v10 controls on reserved blocks.
 Example: transfer repeat trials
+Guard repeats the three-arm test with the 60 ms stop signal and new reservations.
+Example: transfer reserve-guard windows.tsv
+Example: transfer guard trials
 Challenger checks v10 CPU spending on calibration, confirmation or two fresh score windows.
 Example: transfer challenger trials
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
@@ -878,8 +882,12 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("switches") => return switches::run(Path::new(model)),
             Some("replication") => return replication::run(Path::new(model)),
             Some("qualification") => return qualification::plan(Path::new(model)),
-            Some("reserve-replies") => return qualification::reserve_replies(Path::new(model),false),
-            Some("reserve-series") => return qualification::reserve_replies(Path::new(model),true),
+            Some("reserve-replies") => return qualification::reserve_replies(Path::new(model),qualification::Through::Replies),
+            Some("reserve-series") => return qualification::reserve_replies(Path::new(model),qualification::Through::Series),
+            Some("reserve-guard") => return qualification::reserve_replies(Path::new(model),qualification::Through::Guard),
+            Some("guard-cal") => return qualification::guard(Path::new(model),qualification::Phase::Calibration),
+            Some("guard-confirm") => return qualification::guard(Path::new(model),qualification::Phase::Confirmation),
+            Some("guard") => return qualification::guard(Path::new(model),qualification::Phase::Trial),
             Some("repeat-cal") => return qualification::repeat(Path::new(model),qualification::Phase::Calibration),
             Some("repeat-confirm") => return qualification::repeat(Path::new(model),qualification::Phase::Confirmation),
             Some("repeat") => return qualification::repeat(Path::new(model),qualification::Phase::Trial),

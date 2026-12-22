@@ -111,12 +111,23 @@ pub(super) const REPEAT: [(&str,u64,usize);4] = [
 #[path = "series.rs"]
 mod series;
 
-pub(super) fn reserve_replies(output: &Path, direct: bool) -> Result<()> {
+const GUARDED: [(&str,u64,usize);4] = [
+    ("x",858521600,8),("y",861798400,8),("a",865075200,64),("b",868352000,64),
+];
+
+#[derive(Clone,Copy)]
+pub(super) enum Through { Replies, Series, Guard }
+
+pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
     let (mut schedule,_) = reserved()?;
     let mut text = String::from("window\tfirst\tpairs\tdistinct\n");
     let prior = [("joint-x",789708800,8),("joint-y",792985600,8)].into_iter().chain(REPEAT)
         .map(|(window,first,blocks)| (window,first,32*blocks));
-    for (window,first,n) in prior.chain(series::SERIES.into_iter().filter(|_| direct)) {
+    let direct = series::SERIES.into_iter().filter(|_| !matches!(through,Through::Replies));
+    let guard = std::iter::once(("guard-smoke",855244800,4))
+        .chain(GUARDED.map(|(name,first,blocks)| (name,first,blocks*32)))
+        .filter(|_| matches!(through,Through::Guard));
+    for (window,first,n) in prior.chain(direct).chain(guard) {
         let draws = schedule.reserve(first,"sets",n,true)?;
         if !draws.into_iter().eq(first..first+n as u64) { return Err("replication seed drift".into()); }
         text.push_str(&format!("{window}\t{first}\t{n}\t{}\n",schedule.seen.len()));
@@ -194,12 +205,14 @@ fn score_bounds_use_pairs_and_map_the_two_extremes() {
 
 const REPLY_THRESHOLD: f64 = 600.;
 
-fn external_bounds(scores: &[f64]) -> (f64,f64) {
+const GUARD_THRESHOLD: f64 = 1200.;
+
+fn external_bounds(scores: &[f64], threshold: f64) -> (f64,f64) {
     let mut hist = [0;5];
     for x in scores { hist[(4.*x) as usize] += 1; }
-    let low = super::lower_at(&hist,REPLY_THRESHOLD);
+    let low = super::lower_at(&hist,threshold);
     hist.reverse();
-    let high = -super::lower_at(&hist,REPLY_THRESHOLD);
+    let high = -super::lower_at(&hist,threshold);
     ((1.+low)/2.,(1.+high)/2.)
 }
 
@@ -213,10 +226,25 @@ pub(super) fn repeat(root: &Path,phase: Phase) -> Result<()> {
     let trial = &super::REPLIES;
     let policies = [trial.base.replace("PacedVisits(10)","PacedVisits(11)"),
         format!("{}{}",trial.base,trial.arms[1].1),format!("{}{}",trial.base,trial.arms[2].1)];
+    check_replies(root,phase,&REPEAT,policies,trial.driver,REPLY_THRESHOLD)
+}
+
+pub(super) fn guard(root: &Path,phase: Phase) -> Result<()> {
+    let policies = [
+        "projection-PacedVisits(11)-91743f6c4b9acabe9d6f11182d8edcd069819a06d65ef27ab0b7eabd298d43c1-guarded".to_string(),
+        "projection-PacedVisits(10)-91743f6c4b9acabe9d6f11182d8edcd069819a06d65ef27ab0b7eabd298d43c1-raw-replies-5-7fae92b9a556329b639ec43d75c2c2cbb4688958aea7de45c3fb25707002403d-guarded".to_string(),
+        "projection-PacedVisits(10)-91743f6c4b9acabe9d6f11182d8edcd069819a06d65ef27ab0b7eabd298d43c1-fitted-replies-5-7fae92b9a556329b639ec43d75c2c2cbb4688958aea7de45c3fb25707002403d-guarded".to_string(),
+    ];
+    check_replies(root,phase,&GUARDED,policies,DRIVER,GUARD_THRESHOLD)
+}
+
+fn check_replies(root: &Path,phase: Phase,plan: &[(&str,u64,usize);4],policies: [String;3],
+                 driver: &str,threshold: f64) -> Result<()> {
+    let trial = &super::REPLIES;
     let windows = match phase {
-        Phase::Calibration => &REPEAT[..1],
-        Phase::Confirmation => &REPEAT[1..2],
-        Phase::Trial => &REPEAT[2..],
+        Phase::Calibration => &plan[..1],
+        Phase::Confirmation => &plan[1..2],
+        Phase::Trial => &plan[2..],
     };
     let mut matched = true;
     let mut cleared = true;
@@ -227,7 +255,7 @@ pub(super) fn repeat(root: &Path,phase: Phase) -> Result<()> {
             for (i,(name,_)) in trial.arms.iter().enumerate() {
                 let dir = root.join(format!("{window}{block:02}-{name}"));
                 scores[i].extend(super::read_measured(&dir,first+32*block as u64,32,&policies[i],
-                    trial.opponent.1,trial.driver,Some(&mut costs[i]))?);
+                    trial.opponent.1,driver,Some(&mut costs[i]))?);
             }
         }
         let passed = comparable(&costs);
@@ -237,7 +265,7 @@ pub(super) fn repeat(root: &Path,phase: Phase) -> Result<()> {
             let cost = &costs[i];
             println!("{name} native_ns={} rival_us={} vs_v10={}",cost.native_ns,cost.rival_us,cost.matched());
             if matches!(phase,Phase::Trial) {
-                let (lower,upper) = external_bounds(&scores[i]);
+                let (lower,upper) = external_bounds(&scores[i],threshold);
                 let points = 2.*scores[i].iter().sum::<f64>();
                 let score = points/(2*scores[i].len()) as f64;
                 println!("points={points} score={score:.8} lower={lower:.8} upper={upper:.8}");
@@ -246,7 +274,7 @@ pub(super) fn repeat(root: &Path,phase: Phase) -> Result<()> {
         }
         if matches!(phase,Phase::Trial) {
             for (i,(name,_)) in trial.arms[..2].iter().enumerate() {
-                cleared &= super::report(&format!("{window}/fit-{name}"),&scores[2],&scores[i],|_| true,0.,REPLY_THRESHOLD);
+                cleared &= super::report(&format!("{window}/fit-{name}"),&scores[2],&scores[i],|_| true,0.,threshold);
             }
         }
     }
@@ -266,8 +294,9 @@ fn reply_costs_must_match_each_other_and_external_cpu() {
 #[test]
 fn reply_score_interval_reflects_swapped_seats_and_draws() {
     let scores = [0.,0.25,0.5,0.75,1.].repeat(400);
-    let (lo,hi) = external_bounds(&scores);
+    let (lo,hi) = external_bounds(&scores,REPLY_THRESHOLD);
+    assert!(external_bounds(&scores,GUARD_THRESHOLD).0<lo);
     assert!(lo<0.5 && (1.-lo-hi).abs()<1e-10);
-    assert!(external_bounds(&[0.5;2000]).0>lo);
-    assert!(external_bounds(&[0.5,0.5,0.75].repeat(680)).0>0.5);
+    assert!(external_bounds(&[0.5;2000],REPLY_THRESHOLD).0>lo);
+    assert!(external_bounds(&[0.5,0.5,0.75].repeat(680),REPLY_THRESHOLD).0>0.5);
 }
