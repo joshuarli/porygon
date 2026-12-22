@@ -13,7 +13,7 @@ const WORKERS: usize = 4;
 
 fn first(panel: usize, pool: usize, peer: usize, block: usize) -> u64 {
     let index = ((panel * POOLS.len() + pool) * 2 + peer) * BLOCKS + block;
-    668467200 + 32768 * index as u64
+    671744000 + 32768 * index as u64
 }
 
 #[derive(Debug, PartialEq)]
@@ -89,6 +89,9 @@ fn experiment(dir: &Path) -> std::result::Result<bool, Box<dyn std::error::Error
     for i in 0..4 { draw(478412800+32768*i,"train",16384)?; }
     for i in 0..24 { draw(481689600+32768*i,POOLS[i as usize/8],PAIRS)?; }
     draw(665190400,"train",5)?;
+    for i in 0..29 {
+        draw(668467200+32768*i,POOLS[i as usize/(2*BLOCKS)],PAIRS)?;
+    }
     let mut rows = BufWriter::new(File::create_new(dir.join("pairs.tsv"))?);
     writeln!(rows,"seed\tlead48\tepoch64\tstudent32\texchange48")?;
     let mut blocks = File::create_new(dir.join("blocks.tsv"))?;
@@ -124,7 +127,7 @@ fn experiment(dir: &Path) -> std::result::Result<bool, Box<dyn std::error::Error
                 }
                 for (k,control) in CONTROLS.into_iter().enumerate() {
                     let label = format!("{panel}/{pool}/{name}/{control}");
-                    passed[k] += usize::from(report(&label,&scores[0],&scores[k+1],|_| true,0.,720.));
+                    passed[k] += usize::from(report(&label,&scores[0],&scores[k+1],|_| true,0.,1440.));
                 }
             }
         }
@@ -150,7 +153,8 @@ fn disjoint_schedules_include_invalid_composition_attempts() {
     }
     assert_eq!(starts.len(),72);
     assert!(starts.windows(2).all(|x| x[0]+16384 <= x[1]));
-    assert_eq!(starts[71],670793728);
+    assert!(starts[0]>670793728+16383);
+    assert_eq!(starts[71],674070528);
 }
 
 #[test]

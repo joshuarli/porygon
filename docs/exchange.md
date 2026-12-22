@@ -496,3 +496,16 @@ Retire the entire panel schedule from new tests. The
 [original input](../probes/search/evidence/replication/imprison.json)
 and [oracle check](qualification.md#hidden-struggle) isolate the
 problem.
+
+### Fresh replication protocol
+
+After the [replay correction](battle-contract.md#recorded-decisions-and-build-identity)
+at 3777ca3, repeat `transfer replication NEW_DIRECTORY` with all four
+policies, compositions, seats, worker count and block sizes unchanged.
+Start at 671744000 with the same stride through 674070528. Audit all
+earlier exclusions plus the 29 blocks whose rosters were drawn in the
+interrupted run, including the whole failed block. Retire the remaining
+unused seeds from that schedule as well. No outcome from that attempt
+enters a new bound. Use threshold 1440 for the 36 contrasts, allowing
+for two attempts. The three control-specific replication requirements
+and the clean sweep still use the same simultaneous family.
