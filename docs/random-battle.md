@@ -896,3 +896,27 @@ identities. The independent release checker has SHA-256
 On the original six-batch calibration block `000.tsv` the same
 checker reproduced all 768 Showdown rows byte for byte, using
 19.72 CPU s over 39.65 s and 270958592 bytes peak RSS.
+
+### Narrow deadline smoke result
+
+All [48 games](../probes/search/evidence/random/narrow/smoke-0.tar.gz)
+passed [native replay](../probes/search/evidence/random/narrow/smoke.txt)
+and [Showdown](../probes/search/evidence/oracle/narrow-random-smoke.tsv.gz)
+at 723836a. Extract from the parent of `smoke/`. No late requests
+or refusals among 2493 decisions. Visits searched 374 of 403
+nontrivial requests with 9.787 CPU s. Narrow searched 389 of 417
+with 9.706 CPU s. These eight pairs against Exchange48 have no
+role in estimating strength or adjusting budgets.
+
+The [work ledger](../probes/search/evidence/random/narrow/smoke-work.tsv)
+records 16279600 iterations and 116 guard stops, two with zero
+iterations on the stopped call. The donor projection still reports
+unmodeled items, 54 Light Clay, 10 Leppa Berry and 93 Scope Lens
+messages. Collection took 48.36 s elapsed and 25.50 CPU s with
+peak RSS 82296832 bytes. Native verification used 6.17 CPU s
+over 13.48 s. It rejected a truncated rival clock, changed
+adjudication, out-of-range choice and changed row digest.
+Showdown checked 4755 random words and 2900 side requests in
+2.97 s with 1.96 CPU s and 253919232 bytes peak RSS. The only
+eight repeated tapes came from exchanging labels between identical
+Exchange48 policies.

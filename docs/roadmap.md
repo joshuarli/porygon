@@ -474,8 +474,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    found 238 of Simple's 239 Tera moves in sampled worlds. Only
    31 survived pruning. OU self-play and Simple had opposite
    switch forecast errors. Reserve the [Narrow transfer windows](random-battle.md#narrow-reply-search-in-random-battle)
-   from 1150156800 through 1189478400. Only a pass in both direct
-   holdouts opens calibration. Require matched CPU and positive
+   through 1189478400. Retire 1150156800 after all [48 smoke games](random-battle.md#narrow-deadline-smoke-result)
+   replayed. Only a pass in both direct holdouts opens calibration
+   at 1153433600. Require matched CPU and positive
    paired gains under both scoring rules for all three rivals.
 
 ## North star and constraints
