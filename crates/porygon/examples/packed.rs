@@ -1,5 +1,7 @@
 #[path = "packed/protocol.rs"]
 mod protocol;
+#[path = "packed/checkpoint.rs"]
+mod checkpoint;
 
 use pikapro::Format;
 use pikapro_protocol::{export_sheet, import_sheet, pack_team};
@@ -17,9 +19,13 @@ Usage:
   packed play gen9ou SEED P1_TEAM P2_TEAM P1_AGENT P2_AGENT
   packed commands gen9ou SEED P1_TEAM P2_TEAM P1_AGENT P2_AGENT
   packed replay gen9ou SEED P1_TEAM P2_TEAM COMMANDS
+  packed save gen9ou SEED P1_TEAM P2_TEAM COMMAND_PREFIX
+  packed resume gen9ou SNAPSHOT COMMAND_SUFFIX
 Use canonical Showdown exports for pack and one packed line per team file for play.
 Agents are random, heuristic or search. Play and replay print only the spectator log.
 Commands writes both sides' private submitted choices for offline reproduction.
+Save accepts an unfinished prefix ending at any submitted choice, including mid-turn.
+Keep snapshots private. Resume consumes the remaining choices and prints the spectator log.
 Example:
   packed pack gen9ou probes/pikapro/fixtures/side-1.txt > first.team
   packed pack gen9ou probes/pikapro/fixtures/side-2.txt > second.team
@@ -63,12 +69,19 @@ fn run(args: &[String]) -> Result<String> {
     match (op.as_str(),args) {
         ("pack",[file]) => Ok(Registration::pack(&read(file,TEAM_LIMIT)?,&fmt)?+"\n"),
         ("unpack",[file]) => Ok(export_sheet(&load(file)?.sheet,&fmt)),
-        ("play"|"commands"|"replay",[seed,left,right,rest @ ..]) => {
+        ("resume",[snapshot,commands]) => {
+            let suffix = read(commands,SCRIPT_LIMIT)?;
+            let mut game = checkpoint::restore(&read(snapshot,checkpoint::LIMIT)?,suffix.len())?;
+            game.apply(&suffix)?;
+            game.finish().map(|(_,log)| log)
+        }
+        ("play"|"commands"|"replay"|"save",[seed,left,right,rest @ ..]) => {
             let seed = seed.parse::<u64>().map_err(|_| "expected a u64 match seed")?;
             let teams = [load(left)?,load(right)?];
             eprintln!("experimental gen9ou donor={DONOR_REV} seed={seed}");
             match (op.as_str(),rest) {
                 ("replay",[file]) => replay(&teams,seed,&read(file,SCRIPT_LIMIT)?).map(|(_,log)| log),
+                ("save",[file]) => checkpoint::save(&teams,seed,&read(file,SCRIPT_LIMIT)?),
                 ("play"|"commands",[first,second]) => {
                     let players = [player(first)?,player(second)?];
                     let runner = Runner::new(players.each_ref().map(Box::as_ref));

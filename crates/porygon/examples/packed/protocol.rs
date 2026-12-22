@@ -1,4 +1,4 @@
-use pikapro::{Battle, BattleOptions, Format, Request, Seed, SideId, Team};
+use pikapro::{Battle, BattleOptions, Format, Progress, Request, Seed, SideId, Team};
 use pikapro_protocol::{Perspective, Renderer, TeamSheet, export_sheet, import_sheet, pack_team, unpack_team};
 use pikapro_validate::{SetInfo, check_preset};
 use pikapro_view::OwnOverlay;
@@ -49,45 +49,82 @@ impl Registration {
     }
 }
 
-pub(super) fn replay(teams: &[Registration;2],seed: u64,script: &str) -> Result<(RecordedBattle,String)> {
-    let format = Format::gen9_ou();
-    let view = Renderer::new(&format,Perspective::Spectator).with_sheets(teams.each_ref().map(|t| &t.sheet),&format);
-    let rng = Seed::fast(stream_seed(seed,Stream::Battle));
-    let mut battle = Battle::new(format,teams.each_ref().map(|t| t.played.clone()),BattleOptions::new(rng))
-        .map_err(|e| format!("initialization: {e:?}"))?;
-    let mut lines = script.lines();
-    let mut log = view.header();
-    let mut decisions = Vec::new();
-    for request in 1..=MAX_REQUESTS+1 {
-        log.extend(view.log(battle.events()));
-        battle.drain_events().for_each(drop);
-        if let Some(result) = battle.result() {
-            if lines.next().is_some() { return Err("trailing commands after battle end".into()); }
-            let outcome = match result.winner {
-                Some(SideId::P1) => Outcome::P1,
-                Some(SideId::P2) => Outcome::P2,
-                None => Outcome::Draw,
-            };
-            let game = RecordedBattle { decisions, outcome, turns:result.turns, winner:result.winner, reason:result.reason };
-            return Ok((game,log.join("\n")+"\n"));
+pub(super) struct Session {
+    battle: Battle,
+    view: Renderer,
+    log: Vec<String>,
+    decisions: Vec<Decision>,
+    request: u32,
+    next: Option<SideId>,
+}
+
+impl Session {
+    pub(super) fn start(teams: &[Registration;2],seed: u64) -> Result<Self> {
+        let format = Format::gen9_ou();
+        let view = Renderer::new(&format,Perspective::Spectator).with_sheets(teams.each_ref().map(|t| &t.sheet),&format);
+        let rng = Seed::fast(stream_seed(seed,Stream::Battle));
+        let battle = Battle::new(format,teams.each_ref().map(|t| t.played.clone()),BattleOptions::new(rng))
+            .map_err(|e| format!("initialization: {e:?}"))?;
+        let mut game = Self { battle,log:view.header(),view,decisions:Vec::new(),request:0,next:None };
+        game.advance()?;
+        Ok(game)
+    }
+
+    fn advance(&mut self) -> Result<()> {
+        self.log.extend(self.view.log(self.battle.events()));
+        self.battle.drain_events().for_each(drop);
+        if self.battle.result().is_some() {
+            self.next = None;
+            return Ok(());
         }
-        if request>MAX_REQUESTS { break; }
-        let required = SideId::BOTH.map(|side| battle.request(side)!=Request::Wait);
-        for side in SideId::BOTH.into_iter().filter(|side| required[side.index()]) {
+        if self.request>=MAX_REQUESTS { return Err("request cap reached".into()); }
+        self.request += 1;
+        self.next = SideId::BOTH.into_iter().find(|&side| self.battle.request(side)!=Request::Wait);
+        if self.next.is_none() { return Err("no pending request".into()); }
+        Ok(())
+    }
+
+    pub(super) fn pending(&self) -> Option<(u32,SideId)> {
+        self.next.map(|side| (self.request,side))
+    }
+
+    pub(super) fn apply(&mut self,script:&str) -> Result<()> {
+        for line in script.lines() {
+            let (request,side) = self.pending().ok_or("trailing commands after battle end")?;
             let prefix = if side==SideId::P1 { ">p1 " } else { ">p2 " };
-            let text = lines.next().and_then(|line| line.strip_prefix(prefix))
-                .ok_or_else(|| format!("request {request} expected {prefix}command"))?;
-            let choice = replay_choice(&battle,side,text)?;
-            let own = OwnOverlay::from_request(&battle.request_data(side));
-            if !pikapro::legal::shown_actions(&battle,side,&own.revealed()).is_legal(&choice)
-                || !battle.legal_actions(side).is_legal(&choice) {
+            let text = line.strip_prefix(prefix).ok_or_else(|| format!("request {request} expected {prefix}command"))?;
+            let choice = replay_choice(&self.battle,side,text)?;
+            let own = OwnOverlay::from_request(&self.battle.request_data(side));
+            if !pikapro::legal::shown_actions(&self.battle,side,&own.revealed()).is_legal(&choice)
+                || !self.battle.legal_actions(side).is_legal(&choice) {
                 return Err(format!("request {request} illegal choice by {side:?}"));
             }
-            decisions.push(Decision { request,side,choice:text.into() });
-            battle.submit(side,choice).map_err(|e| format!("request {request} {side:?}: {e:?}"))?;
+            let step = self.battle.submit(side,choice).map_err(|e| format!("request {request} {side:?}: {e:?}"))?;
+            self.decisions.push(Decision { request,side,choice:text.into() });
+            match step {
+                Progress::Waiting => self.next = Some(side.foe()),
+                Progress::Resolved => self.advance()?,
+            }
         }
+        Ok(())
     }
-    Err("request cap reached".into())
+
+    pub(super) fn finish(self) -> Result<(RecordedBattle,String)> {
+        let result = self.battle.result().ok_or("incomplete command stream")?;
+        let outcome = match result.winner {
+            Some(SideId::P1) => Outcome::P1,
+            Some(SideId::P2) => Outcome::P2,
+            None => Outcome::Draw,
+        };
+        let game = RecordedBattle { decisions:self.decisions, outcome, turns:result.turns, winner:result.winner, reason:result.reason };
+        Ok((game,self.log.join("\n")+"\n"))
+    }
+}
+
+pub(super) fn replay(teams: &[Registration;2],seed: u64,script: &str) -> Result<(RecordedBattle,String)> {
+    let mut game = Session::start(teams,seed)?;
+    game.apply(script)?;
+    game.finish()
 }
 
 pub(super) fn read(path: impl AsRef<std::path::Path>,limit: usize) -> Result<String> {

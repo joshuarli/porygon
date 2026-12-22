@@ -393,7 +393,7 @@ must stay out of training.
 ## M1 — qualified vertical slice
 
 - [ ] Deterministically compile pinned dex/rules/learnsets into dense immutable tables; hash source and output, validate IDs and generation overrides. No manual duplicate dex.
-- [ ] Validate every selected team, implement legal actions and decision phases, preserve hidden info, exact damage and mechanics, seeded chance, termination and replay. [In-memory restoration](platforms.md#mid-turn-restoration-on-three-targets) passed 7689 submission points on all three targets, including after one player committed. Persistent mid-turn snapshots remain open.
+- [ ] Validate every selected team, implement legal actions and decision phases, preserve hidden info, exact damage and mechanics, seeded chance, termination and replay. [In-memory restoration](platforms.md#mid-turn-restoration-on-three-targets) passed 7689 submission points on all three targets, including after one player committed. [Persistent checkpoints](platforms.md#persistent-checkpoints-for-registered-teams) reproduced the registered Gen 9 OU fixture on all three targets and 1482 additional continuations on macOS. Qualification of the underlying mechanics remains open.
 - [ ] Differential test selected format vs Showdown: mechanic fixtures, legal randomized games, shrinking first divergence, unsupported-action rejection. Qualify coverage of moves/items/abilities/clauses, not just identifiers. Cross-platform replay/branch isolation; explicitly mark unresolved cases.
 - [ ] Deliver a headless battle CLI, local oracle adapter and native backend; fail closed on unsupported formats, never silently train on invalid simulations.
 

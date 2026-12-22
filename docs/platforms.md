@@ -123,4 +123,50 @@ checking that the waiting player's observation is unchanged.
 
 The counts agree across the three targets. This tests full in-memory
 clones. Copying only the exposed state would omit pending actions and
-future randomness. There is no portable serialized mid-turn snapshot.
+future randomness.
+
+### Persistent checkpoints for registered teams
+
+Use the [registered battle interface](qualification.md#registered-teams-and-submitted-commands)
+to stop at a submitted choice and resume in another process. A
+checkpoint is **private**. It embeds both validated packed teams,
+the battle seed and all choices submitted so far, including any
+unresolved choice. The header records the format, checkpoint version,
+replay build, pending request and next seat. The checksum covers
+the complete body and detects accidental changes. It provides no
+authentication. Never give an agent this file or an opponent's script.
+
+Restoration replays the prefix with the same RNG and checks the
+pending request before accepting the continuation. Work grows with
+the prefix length. This interface saves the simulator and requires
+the remaining choices. Separate agent memory and search RNG streams
+are outside this file. The command parser applies the 256 KiB limit
+to the combined prefix and suffix. Finished games use ordinary replay.
+
+```sh
+cargo build --locked --offline -p porygon --example packed
+p=target/debug/examples/packed
+f=crates/porygon/tests/fixtures/packed-v1
+d=$(mktemp -d "$TMPDIR/packed.XXXXXXXX")
+head -n 3 "$f/commands" > "$d/first"
+tail -n +4 "$f/commands" > "$d/rest"
+"$p" save gen9ou 42 "$f/1.team" "$f/2.team" "$d/first" > "$d/position"
+"$p" resume gen9ou "$d/position" "$d/rest" > "$d/log"
+cmp "$f/spectator" "$d/log"
+```
+
+The third submission leaves P2 pending at request 2. Both musl builds
+restored the 1414-byte macOS checkpoint and independently generated
+the same bytes. Its SHA-256 is
+`b4cad12786f4b074389afbef73fdd268a3b320d25af453c77da1f38248507f32`.
+All three logs matched the original spectator fixture. The six packed
+tests on each target covered all 42 boundaries before a choice, wrong
+builds, versions, turns and seats, malformed choices, altered teams,
+oversized scripts, and attempts to save a finished game.
+
+For the [32 extra packed games](qualification.md#registered-teams-and-submitted-commands)
+on macOS, run `save` and `resume` as separate processes once
+before every submitted choice. Use an empty prefix for the first.
+All 1482 continuations reproduced the previously captured logs.
+The rebuilt `oracle packed` commands also reproduced the same
+scenario bytes and comparisons with the saved Showdown traces.
