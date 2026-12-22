@@ -11,6 +11,7 @@ pub(super) enum Purpose<'a> {
     Check,
     Learn { soft: bool },
     Compare([&'a dyn Agent; 4]),
+    Value(&'a Projection),
 }
 
 #[derive(Default)]
@@ -28,9 +29,13 @@ pub(super) struct Report {
     examples: Vec<Example>,
     mass: [f64; 4],
     agreement: [usize; 4],
+    pub(super) positions: Vec<super::value::Position>,
+    pub(super) unavailable: usize,
+    pub(super) outcome: Option<porygon::Outcome>,
 }
 
 struct Replay<'a> {
+    seed: u64,
     rows: std::str::Split<'a, char>,
     report: Report,
     purpose: Purpose<'a>,
@@ -79,6 +84,11 @@ impl Replay<'_> {
         let side = match row.next()? { "P1" => SideId::P1, "P2" => SideId::P2, _ => return None };
         if v.me != side { return None; }
         let preview = matches!(legal.request(), Request::TeamPreview { .. });
+        if !preview && !v.own.updated && let Purpose::Value(engine) = self.purpose {
+            if let Some(p) = super::value::project(engine, v, legal, self.seed, report.calls) {
+                report.positions.push(p);
+            } else { report.unavailable += 1; }
+        }
         let options = menu(legal);
         let selected = action(row.next()?, &options, preview)?;
         report.ns = report.ns.checked_add(row.next()?.parse().ok()?)?;
@@ -106,7 +116,7 @@ impl Replay<'_> {
         };
         report.eligible += 1;
         match self.purpose {
-            Purpose::Check => {}
+            Purpose::Check | Purpose::Value(_) => {}
             Purpose::Learn { soft } => {
                 report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
             }
@@ -140,10 +150,11 @@ pub(super) fn replay(manifest: &Manifest, teams: [Team; 2], seed: u64, line: &st
     let winner = rows.next().ok_or("missing outcome")?;
     let turns = rows.next().ok_or("missing turns")?.parse::<u16>()?;
     let decisions = rows.next().ok_or("missing decisions")?.parse::<usize>()?;
-    let reader = Reader(Mutex::new(Replay { rows, report: Report::default(), purpose }));
+    let reader = Reader(Mutex::new(Replay { seed, rows, report: Report::default(), purpose }));
     let result = Runner::new([&reader; 2]).run(teams, seed, None);
     let mut replay = reader.0.into_inner().map_err(|_| "lost replay")?;
     let game = result.map_err(|e| format!("{seed} decision {}: {e}", replay.report.calls))?;
+    replay.report.outcome = Some(game.outcome);
     if game.outcome.as_str() != winner || game.turns != turns || game.decisions.len() != decisions
         || replay.rows.next().is_some() || checksum(manifest, seed, game, trace) != digest {
         return Err(format!("self-play trace drift at {seed}").into());
@@ -157,7 +168,7 @@ fn roster(team: &Team) -> Vec<SpeciesId> {
     ids
 }
 
-fn distinct(source: &Teams) -> Result<()> {
+pub(super) fn distinct(source: &Teams) -> Result<()> {
     let mut seen = HashSet::new();
     for seed in 72000..76096 { seen.insert(roster(&source.generate(seed)?)); }
     for seed in super::SMOKE.chain(TRAIN).chain(TEST) {
@@ -169,7 +180,7 @@ fn distinct(source: &Teams) -> Result<()> {
     Ok(())
 }
 
-fn read(source: &Teams, manifest: &Manifest, path: &Path, seeds: Range<u64>, purpose: Purpose<'_>,
+pub(super) fn read(source: &Teams, manifest: &Manifest, path: &Path, seeds: Range<u64>, purpose: Purpose<'_>,
         mut visit: impl FnMut(u64, Report) -> Result<()>) -> Result<Fnv1a> {
     let mut input = BufReader::new(fs::File::open(path)?).lines();
     let mut digest = Fnv1a::new();
@@ -267,10 +278,14 @@ fn compare(train: &Path, test: &Path, dir: &Path) -> Result<()> {
 }
 
 pub(super) fn run(train: &Path, test: &Path, dir: &Path) -> Result<()> {
+    publish(dir, |staging| compare(train, test, staging))
+}
+
+pub(super) fn publish(dir: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     if dir.try_exists()? { return Err(format!("{dir:?} exists").into()); }
     let staging = dir.with_file_name(format!(".distill-{}.pending", std::process::id()));
     fs::create_dir(&staging)?;
-    let result = compare(train, test, &staging).and_then(|()| {
+    let result = write(&staging).and_then(|()| {
         interrupt::checkpoint();
         fs::rename(&staging, dir)?;
         Ok(())
@@ -318,6 +333,11 @@ fn replay_requires_matching_roles_menus_counts_and_digest() {
     let line = format!("{}\t{row}", checksum(&manifest, seed, game, &row));
     let check = |text: &str| replay(&manifest, teams.clone(), seed, text, Purpose::Learn { soft: true });
     let result = check(&line).unwrap();
+    let value = |text: &str| replay(&manifest, teams.clone(), seed, text, Purpose::Value(&engine));
+    let scored = value(&line).unwrap();
+    assert!(!scored.positions.is_empty());
+    assert_eq!(scored.outcome, result.outcome);
+    assert!(scored.positions.len() + scored.unavailable <= result.calls - result.previews);
     assert_eq!(result.previews, 2);
     assert_eq!(result.examples.len(), result.eligible);
     assert!(result.eligible > 0);
@@ -325,5 +345,6 @@ fn replay_requires_matching_roles_menus_counts_and_digest() {
     for changed in [line.replacen("P1|", "P2|", 1), line.replacen("team ", "team 0", 1),
                     line.replacen(',', ",1,", 1), format!("bad\t{row}"), format!("{line}\textra")] {
         assert!(check(&changed).is_err());
+        assert!(value(&changed).is_err());
     }
 }

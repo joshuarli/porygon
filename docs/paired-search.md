@@ -846,3 +846,42 @@ After replay verification run `cargo run --release --offline --locked -p porygon
 The checker regenerates the roster keys and binds the two seat outcomes
 and clocks to every shard, policy, adapter, budget and seed. A nonzero
 exit after the four comparisons records a failed screen.
+
+## Forecasting the Visits outcome
+
+Use the complete self-play traces collected at 1ccbe77. Keep the
+2048/512 split and the 4096-team observation prior. The 512 games
+already scored imitation, so this is a development test. Replay
+every seat and validate the original game checksum before accepting
+its final outcome. Score both seats at all non-preview requests
+except private updates after a refused action. Count unavailable
+projections separately. A game with no scorable positions fails.
+Draws count half. The label is the actual terminal result of Paced
+Visits with 11 fixed batches on both sides.
+
+Use one independently seeded projection per request, shared between
+models, sampled before replaying the choice. Inputs are differences
+between the two projected sides, including the donor evaluation,
+remaining health and bulk, speed, boosts, status, screens, hazards
+and offense against each surviving target. The type, speed and power
+features approximate tactical pressure. They are not damage rolls.
+Compare the 32-feature logistic model to both the donor's sigmoid
+scale applied to its absolute evaluation and a logistic calibration
+of that evaluation alone. The donor actually searches using changes
+relative to the root. This test only measures position forecasts.
+
+Each game contributes unit total weight to fitting and evaluation.
+Fit without an intercept, with quadratic penalty `2I` in the normal
+equations and at most ten Newton steps. Require strictly positive
+paired lower bounds on both reductions in mean squared probability
+error at threshold 40 in the 99-bet test. Report the standard error
+across games. Freeze the model before reading the evaluation traces.
+Require independent testing on fresh trajectories before live use.
+
+```sh
+e=probes/search/evidence
+for set in train test; do
+  gzip -dc "$e/distill/$set-traces.tsv.gz" > "$TMPDIR/$set.tsv"
+done
+"$s" distill value "$TMPDIR/train.tsv" "$TMPDIR/test.tsv" "$TMPDIR/value"
+```

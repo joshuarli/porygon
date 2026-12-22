@@ -152,7 +152,7 @@ struct Model {
     slopes: Features,
 }
 
-fn dot(a: &Features, b: &Features) -> f64 {
+pub(super) fn dot<const N: usize>(a: &[f64; N], b: &[f64; N]) -> f64 {
     a.iter().zip(b).map(|(x,y)| x*y).sum()
 }
 
@@ -175,23 +175,29 @@ fn fit(data: &[Option<Row>]) -> Result<Model> {
             for j in 0..D { gram[i][j] += x[i] * x[j]; }
         }
     }
-    for i in 0..D {
-        gram[i][i] += 20.;
+    let mut slopes = solve(gram, rhs, 20.)?;
+    for i in 0..D { slopes[i] /= scales[i]; }
+    Ok(Model { intercept: y - dot(&means, &slopes), slopes })
+}
+
+pub(super) fn solve<const N: usize>(mut gram: [[f64; N]; N], mut rhs: [f64; N],
+                                     penalty: f64) -> Result<[f64; N]> {
+    for i in 0..N {
+        gram[i][i] += penalty;
         let pivot = gram[i][i];
         if !pivot.is_finite() || pivot <= 0. { return Err("invalid ridge system".into()); }
-        for k in i+1..D {
+        for k in i+1..N {
             let factor = gram[k][i] / pivot;
             rhs[k] -= rhs[i] * factor;
-            for j in i+1..D { gram[k][j] -= gram[i][j] * factor; }
+            for j in i+1..N { gram[k][j] -= gram[i][j] * factor; }
         }
     }
-    let mut slopes = [0.; D];
-    for i in (0..D).rev() {
+    let mut slopes = [0.; N];
+    for i in (0..N).rev() {
         let residual = rhs[i] - dot(&slopes, &gram[i]);
         slopes[i] = residual / gram[i][i];
     }
-    for i in 0..D { slopes[i] /= scales[i]; }
-    Ok(Model { intercept: y - dot(&means, &slopes), slopes })
+    Ok(slopes)
 }
 
 fn lower(deltas: &[f64]) -> f64 {
