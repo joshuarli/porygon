@@ -111,3 +111,54 @@ fn reserve_against_displayed_species_and_both_seats() {
     assert_eq!(shown(vec![dex.species_by_name("Greninja-Bond").unwrap()]),
         vec![dex.species_by_name("Greninja").unwrap()]);
 }
+
+const AGENT: &str = "projection-PacedVisits(10)-9ee034726f5a511c3d116e0aa63e2ecc651fccc302e4235394f4f1bb7679e2fa-reserve-f7a2a0963fe41286c882a8ffe743aba9fbffc6de58b110d5d79680aed3c230bc";
+const DRIVER: &str = "8f89dfefaa170f0e495388d78f8c0829eefba74899a1c6728d089499cdcafc73";
+
+fn score_bound(hist: &[usize;5]) -> f64 {
+    (1.+super::lower_at(hist,760.))/2.
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Phase { Calibration, Confirmation, Trial }
+
+pub(super) fn external(root: &Path,phase: Phase) -> Result<()> {
+    let windows: &[(&str,u64,usize)] = match phase {
+        Phase::Calibration => &[("x",770048000,8)],
+        Phase::Confirmation => &[("y",773324800,8)],
+        Phase::Trial => &[("a",776601600,32),("b",779878400,32)],
+    };
+    let mut matched = true;
+    let mut cleared = true;
+    for &(window,first,blocks) in windows {
+        let mut cost = super::Cost::default();
+        let mut hist = [0;5];
+        for b in 0..blocks {
+            let dir = root.join(format!("{window}{b:02}-reserve"));
+            let values = super::read_measured(&dir,first+32*b as u64,32,AGENT,
+                super::FORECAST.opponent.1,DRIVER,Some(&mut cost))?;
+            for score in values { hist[(4.*score) as usize] += 1; }
+        }
+        let n = hist.iter().sum::<usize>();
+        if n!=blocks*32 { return Err("missing challenger pair".into()); }
+        let points = hist.iter().enumerate().map(|(k,n)| (k*n) as f64/2.).sum::<f64>();
+        let score = points/(2*n) as f64;
+        let lower = score_bound(&hist);
+        matched &= cost.matched();
+        cleared &= lower>0.35;
+        println!("first={first} pairs={n} points={points} score={score:.8} lower={lower:.8} hist={hist:?} native_ns={} rival_us={} matched={}",
+            cost.native_ns,cost.rival_us,cost.matched());
+    }
+    if !matched || (matches!(phase,Phase::Trial) && !cleared) { return Err("challenger gate failed".into()); }
+    Ok(())
+}
+
+#[test]
+fn score_bounds_use_pairs_and_map_the_two_extremes() {
+    assert!(score_bound(&[1024,0,0,0,0]).abs()<1e-12);
+    assert!(score_bound(&[0,0,0,0,1024])>0.98);
+    assert!(score_bound(&[650,0,0,0,350])<0.35);
+    let split = score_bound(&[0,0,1024,0,0]);
+    assert!(split>0.35 && split<0.5);
+    assert!(split>score_bound(&[512,0,0,0,512]));
+}

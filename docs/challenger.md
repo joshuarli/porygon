@@ -94,3 +94,27 @@ The latter binary SHA-256 was
 Use the `smoke` subdirectory and pass `smoke` in place of `trial`
 when verifying its actions. The earlier `first-smoke` directory
 records the superseded binary. Its identity intentionally differs.
+
+### External receipts
+
+Use release revision 691762f for the challenger. Use the
+[v10 environment](arena.md#matched-v10-development-baseline),
+including the same prior and hit-roll helper. Use fresh output directories.
+For calibration use eight blocks named x00-reserve to x07-reserve.
+The optional second calibration uses y and the two score windows use
+a and b. For each zero-based block b use its window start plus 32b.
+
+```sh
+PORYGON_SEARCH=reserve-visits:10 "$engine" projection "v10:$PRIOR" 5 250 \
+    770048000 32 x00-reserve 2> x00-reserve.log
+porygon verify x00-reserve
+awk 'BEGIN{OFS="\t";print "seed","seat","winner","native_ns","rival_us"} /^projection_cpu_ns /{cpu+=$2} / turns native_wall_us=/{split($7,t,"=");print $1,$2,tolower($3),cpu,t[2];cpu=0}' x00-reserve.log > x00-reserve/cpu.tsv
+```
+
+Run `transfer challenger-cal DIRECTORY`, `transfer challenger-confirm DIRECTORY`
+or `transfer challenger DIRECTORY` on the completed blocks. The checker
+pins both player identities and the driver, verifies seat scores
+against the shards and checks every receipt's seed, seat and winner.
+Run the verifier on every block too. Count all native calls, including
+retries. Keep the Foul Play microsecond records distinct from native
+nanoseconds. Calibration scores cannot qualify the challenger.
