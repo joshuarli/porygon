@@ -1,0 +1,4 @@
+policy=marginal-replies batches=6 window=calibration pairs=256 digest=2af6fdaef5a1f79d2418a9da42a6da913a3cdd88921e19aa8a62c94874bcbe78 matched=true reliable=true
+candidate Costs { decisions: 15895, cpu_ns: 390956142000, peak_ns: 59070000, late: 0, affected: 0 } Meter { ns: 390956142000, peak: 59070000, calls: 15895, samples: 136266, iterations: 323091000, partial: 1261, forced: 442, fallback: 375 } reliable=true
+parent Costs { decisions: 15793, cpu_ns: 388766929000, peak_ns: 57166000, late: 0, affected: 0 } Meter { ns: 388766929000, peak: 57166000, calls: 15793, samples: 135946, iterations: 320431800, partial: 1285, forced: 377, fallback: 405 } reliable=true
+next=Some(Player { policy: "marginal-replies", batches: 6 })

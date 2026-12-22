@@ -239,8 +239,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    live comparison to measure the benefit of deeper searches. The
    [two additional direct tests](paired-search.md#direct-tests-of-marginal-replies-and-search-depth)
    reserve separate draws from 1068236800 through the final
-   schedule at 1097728000. Retire the deadline smoke at 1064960000.
-   Require fresh matched-CPU comparisons for each policy. Use
+   schedule at 1097728000. [Calibration passed](paired-search.md#direct-policy-cost-checks)
+   with six marginal and eleven Depth batches. Retire both smoke,
+   calibration and unused confirmation ranges. Neither direct
+   trial has started. Retire the deadline smoke at 1064960000. Use
    [symmetric decision deadlines](arena.md#symmetric-decision-deadlines)
    on new tournaments. Retire the [256 rehearsal pairs](arena.md#a-real-late-decision-in-the-rehearsal)
    at 1101004800. One late Foul Play request incurred a forfeit.

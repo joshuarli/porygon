@@ -1,0 +1,4 @@
+policy=depth-replies batches=11 window=calibration pairs=256 digest=689f38f6e1f6e75c2356c3926d12f07b8ef9a36b771f5287789ab3eeb3a94b0d matched=true reliable=true
+candidate Costs { decisions: 15056, cpu_ns: 372958361000, peak_ns: 60468000, late: 0, affected: 0 } Meter { ns: 372958361000, peak: 60468000, calls: 15056, samples: 112215, iterations: 274358200, partial: 4664, forced: 441, fallback: 389 } reliable=true
+parent Costs { decisions: 14977, cpu_ns: 370954079000, peak_ns: 58726000, late: 0, affected: 0 } Meter { ns: 370954079000, peak: 58726000, calls: 14977, samples: 126805, iterations: 298255500, partial: 1332, forced: 411, fallback: 443 } reliable=true
+next=Some(Player { policy: "depth-replies", batches: 11 })

@@ -3599,3 +3599,33 @@ not change either starting budget. Generation took 18.72 and
 9.74 elapsed seconds and 15.51 and 8.17 CPU s on the shared
 M5 Max. Peak process RSS was 24150016 and 22822912 bytes.
 Each adjacent archive preserves all eight games.
+
+### Direct policy cost checks
+
+Both 256-pair cost checks passed at the registered budgets on
+the same 2ef2b08 staged release. Keep six batches for marginal
+replies and eleven for Depth. Retire both confirmation windows
+unused. No scores were released. Neither cost check tests a
+competitive gain.
+
+| Policy | Candidate CPU s | Parent CPU s | Difference | Decisions | Late | Iterations |
+|---|---:|---:|---:|---:|---:|---:|
+| [Marginal](../probes/search/evidence/direct/marginal-play/calibration.txt) | 390.956 | 388.767 | +0.56% | 31688 | 0 | 643522800 |
+| [Depth](../probes/search/evidence/direct/depth-play/calibration.txt) | 372.958 | 370.954 | +0.54% | 30033 | 0 | 572613700 |
+
+The [marginal ledger](../probes/search/evidence/direct/marginal-play/calibration-work.tsv)
+records 2567 restores, 3943 drops and 6118 unchanged menus.
+The [Depth ledger](../probes/search/evidence/direct/depth-play/calibration-work.tsv)
+records 3016 early stops and 8751 continuations. The two runs
+took 1039.97 and 1002.50 s elapsed and 783.30 and 747.31 CPU s
+with peak RSS 33374208 and 31997952 bytes on the shared M5 Max.
+
+Extract `smoke.tar.gz` and `calibration.tar.gz` from each
+adjacent evidence directory into the same `panels` directory.
+Both archives replay with the [direct procedure](#playing-the-two-direct-tests)
+and the following cost checks.
+
+```sh
+"$engine" distill series allocate verify marginal-replies 6 calibration panels/marginal-replies
+"$engine" distill series allocate verify depth-replies 11 calibration panels/depth-replies
+```
