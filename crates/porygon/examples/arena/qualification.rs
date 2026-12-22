@@ -170,7 +170,7 @@ fn complete_panel(r: &mut Reservation, stage: &str, first: u64, pairs: usize, ou
     Ok(())
 }
 
-pub(super) fn reserve_completion(output: &Path) -> Result<()> {
+fn completion() -> Result<(Reservation,String)> {
     let (mut r,history) = replies(Through::Choices)?;
     let mut past = Fnv1a::new();
     past.write(history.as_bytes());
@@ -188,7 +188,30 @@ pub(super) fn reserve_completion(output: &Path) -> Result<()> {
     }
     let mut hash = Fnv1a::new();
     hash.write(text.as_bytes());
-    eprintln!("prior={prior} distinct={expected} schedule={}",hex(&hash.digest()));
+    let digest = hex(&hash.digest());
+    eprintln!("prior={prior} distinct={expected} schedule={digest}");
+    if digest!="9a3150fa72b34cca4397de43525bdf799da37422178112f10e6d989836519d25" {
+        return Err("completed team reservation drift".into());
+    }
+    Ok((r,text))
+}
+
+pub(super) fn reserve_completion(output: &Path) -> Result<()> {
+    write(output,&completion()?.1)
+}
+
+const PLATINUM: [(&str,u64,usize);2] = [("a",1032192000,320),("b",1035468800,320)];
+
+pub(super) fn reserve_platinum(output: &Path) -> Result<()> {
+    let (mut r,_) = completion()?;
+    let mut text = String::from("window\tfirst\tpairs\tdistinct\n");
+    for (window,first,blocks) in PLATINUM {
+        let pairs = 32*blocks;
+        if !r.reserve(first,"sets",pairs,true)?.into_iter().eq(first..first+pairs as u64) {
+            return Err("platinum draw drift".into());
+        }
+        text.push_str(&format!("{window}\t{first}\t{pairs}\t{}\n",r.seen.len()));
+    }
     write(output,&text)
 }
 
@@ -230,8 +253,8 @@ fn reserve_against_displayed_species_and_both_seats() {
 const AGENT: &str = "projection-PacedVisits(10)-9ee034726f5a511c3d116e0aa63e2ecc651fccc302e4235394f4f1bb7679e2fa-reserve-f7a2a0963fe41286c882a8ffe743aba9fbffc6de58b110d5d79680aed3c230bc";
 const DRIVER: &str = "8f89dfefaa170f0e495388d78f8c0829eefba74899a1c6728d089499cdcafc73";
 
-fn score_bound(hist: &[usize;5]) -> f64 {
-    (1.+super::lower_at(hist,760.))/2.
+fn score_bound(hist: &[usize;5], threshold: f64) -> f64 {
+    (1.+super::lower_at(hist,threshold))/2.
 }
 
 #[derive(Clone, Copy)]
@@ -243,33 +266,55 @@ pub(super) fn external(root: &Path,phase: Phase) -> Result<()> {
         Phase::Confirmation => &[("y",773324800,8)],
         Phase::Trial => &[("a",776601600,32),("b",779878400,32)],
     };
+    let gate = matches!(phase,Phase::Trial).then_some(0.35);
+    measure(root,windows,Challenger { name:"reserve",agent:AGENT,
+        rival:super::FORECAST.opponent.1,driver:DRIVER,threshold:760.,gate })
+}
+
+pub(super) fn platinum(root: &Path) -> Result<()> {
+    measure(root,&PLATINUM,Challenger { name:"fit",agent:V11_FITTED,
+        rival:V11_RIVAL,driver:V11_DRIVER,threshold:800.,gate:Some(0.55) })
+}
+
+struct Challenger {
+    name: &'static str,
+    agent: &'static str,
+    rival: &'static str,
+    driver: &'static str,
+    threshold: f64,
+    gate: Option<f64>,
+}
+
+fn measure(root: &Path, windows: &[(&str,u64,usize)], player: Challenger) -> Result<()> {
     let mut matched = true;
     let mut cleared = true;
     for &(window,first,blocks) in windows {
         let mut cost = super::Cost::default();
         let mut hist = [0;5];
+        let digits = blocks.saturating_sub(1).to_string().len().max(2);
         for b in 0..blocks {
-            let dir = root.join(format!("{window}{b:02}-reserve"));
-            let values = super::read_measured(&dir,first+32*b as u64,32,AGENT,
-                super::FORECAST.opponent.1,DRIVER,Some(&mut cost))?;
+            let dir = root.join(format!("{window}{b:0digits$}-{}",player.name));
+            let values = super::read_measured(&dir,first+32*b as u64,32,player.agent,
+                player.rival,player.driver,Some(&mut cost))?;
             for score in values { hist[(4.*score) as usize] += 1; }
         }
         let n = hist.iter().sum::<usize>();
         if n!=blocks*32 { return Err("missing challenger pair".into()); }
         let points = hist.iter().enumerate().map(|(k,n)| (k*n) as f64/2.).sum::<f64>();
         let score = points/(2*n) as f64;
-        let lower = score_bound(&hist);
+        let lower = score_bound(&hist,player.threshold);
         matched &= cost.matched();
-        cleared &= lower>0.35;
+        cleared &= player.gate.is_none_or(|gate|lower>gate);
         println!("first={first} pairs={n} points={points} score={score:.8} lower={lower:.8} hist={hist:?} native_ns={} rival_us={} matched={}",
             cost.native_ns,cost.rival_us,cost.matched());
     }
-    if !matched || (matches!(phase,Phase::Trial) && !cleared) { return Err("challenger gate failed".into()); }
+    if !matched || !cleared { return Err("challenger gate failed".into()); }
     Ok(())
 }
 
 #[test]
 fn score_bounds_use_pairs_and_map_the_two_extremes() {
+    let score_bound = |hist| score_bound(hist,760.);
     assert!(score_bound(&[1024,0,0,0,0]).abs()<1e-12);
     assert!(score_bound(&[0,0,0,0,1024])>0.98);
     assert!(score_bound(&[650,0,0,0,350])<0.35);
@@ -313,15 +358,17 @@ pub(super) fn guard(root: &Path,phase: Phase) -> Result<()> {
     check_replies(root,phase,&GUARDED,policies,super::REPLIES.opponent,DRIVER,GUARD_THRESHOLD)
 }
 
+const V11_FITTED: &str = "projection-PacedVisits(10)-d1b34f53c5251871f58852fb80af29521437c0b7bebe82ae38cfe16c37c68dd9-fitted-replies-5-20b0fb73327f38bef54eedc254ddc5582cd852ea19633c74b9bbd910a69b52cf-guarded";
+const V11_RIVAL: &str = "fp-v11-213910246658a1ee3683428686261b8a815b6b6753903aac716b8d99bf0abc34-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
+const V11_DRIVER: &str = "e875d28256354e22eb570ed679939ffe3090432de81fa0b9d09fdf8c7d87179e";
+
 pub(super) fn v11(root: &Path,phase: Phase) -> Result<()> {
     let policies = [
         "projection-PacedVisits(11)-d1b34f53c5251871f58852fb80af29521437c0b7bebe82ae38cfe16c37c68dd9-guarded".to_string(),
         "projection-PacedVisits(10)-d1b34f53c5251871f58852fb80af29521437c0b7bebe82ae38cfe16c37c68dd9-raw-replies-5-20b0fb73327f38bef54eedc254ddc5582cd852ea19633c74b9bbd910a69b52cf-guarded".to_string(),
-        "projection-PacedVisits(10)-d1b34f53c5251871f58852fb80af29521437c0b7bebe82ae38cfe16c37c68dd9-fitted-replies-5-20b0fb73327f38bef54eedc254ddc5582cd852ea19633c74b9bbd910a69b52cf-guarded".to_string(),
+        V11_FITTED.to_string(),
     ];
-    let rival = ("v11","fp-v11-213910246658a1ee3683428686261b8a815b6b6753903aac716b8d99bf0abc34-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256");
-    let driver = "e875d28256354e22eb570ed679939ffe3090432de81fa0b9d09fdf8c7d87179e";
-    check_replies(root,phase,&V11,policies,rival,driver,2400.)
+    check_replies(root,phase,&V11,policies,("v11",V11_RIVAL),V11_DRIVER,2400.)
 }
 
 fn check_replies(root: &Path,phase: Phase,plan: &[(&str,u64,usize);4],policies: [String;3],
@@ -400,5 +447,19 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     for windows in [REPEAT,GUARDED,V11] {
         for (_,first,blocks) in windows { insert(first,32*blocks); }
     }
-    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+8);
+    for (_,first,blocks) in PLATINUM { insert(first,32*blocks); }
+    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+8+20480);
+    assert!(used.iter().all(|seed| !used.contains(&(seed ^ super::OPPONENT_MASK))));
+}
+
+#[test]
+fn platinum_requires_fresh_draws_and_evidence_above_fifty_five() {
+    assert!(score_bound(&[4608,0,0,0,5632],800.)<0.55);
+    assert!(score_bound(&[4096,0,0,0,6144],800.)>0.55);
+    let mut r = Reservation {sets:Teams::gen9ou_sets().unwrap(),uniform:Teams::gen9ou_uniform().unwrap(),
+        seen:HashSet::new()};
+    for (_,first,_) in PLATINUM {
+        assert_eq!(r.reserve(first,"sets",32,true).unwrap(),(first..first+32).collect::<Vec<_>>());
+        assert!(r.reserve(first^super::OPPONENT_MASK,"sets",1,true).is_err());
+    }
 }

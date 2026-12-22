@@ -390,3 +390,48 @@ records 2365 searched calls, 703 fallbacks, 55302300 iterations and
 one partial vote across the three search policies. One shared M5 Max
 worker used 72.01 CPU s over 74.15 s with peak RSS 40255488 bytes.
 Use two workers and six batches for calibration.
+
+## Confirming the 55% target
+
+Freeze the exact [v11 challenger](paired-search.md#v11-competitive-result),
+5 ms Foul Play, prior, adapter and clocks. Use the original 569273a
+staged release with `PORYGON_SEARCH=guarded-fitted-replies:5`.
+Make no change to the previously calibrated work. Check the first
+new draw at 1032192000 and the replication at 1035468800 against
+the complete displayed roster reservation, including all completion
+panels. Each window uses 320 blocks of 32 consecutive Sets pairs.
+Play both seats and alternate which window runs first by block parity.
+Use up to six local workers on the same shared M5 Max. No score from
+the earlier comparison enters either estimate.
+
+In each window require the native player to spend within 5% of actual
+v11 process CPU, with the same 250 ms per-request ceiling and 60 ms
+native search guard. Require every game, verification of the archived
+actions and independent replay against Showdown. Give wins one point
+and draws half a point. Require both one-sided lower bounds above 55%
+using the paired 99-bet procedure with threshold 800, spending 0.0025
+across the two windows. Do not combine windows or rerun incomplete
+blocks to obtain a pass. The score test is separate from the Random
+Battle transfer gate and from replication across budgets.
+
+```sh
+transfer reserve-platinum windows.tsv
+PORYGON_SEARCH=guarded-fitted-replies:5 "$engine" projection "v11:$PRIOR" 5 250 1032192000 32 a000-fit
+porygon verify a000-fit
+```
+
+Use `a000-fit` through `a319-fit` and `b000-fit` through `b319-fit`.
+Advance the starting draw by 32 per block. Save the measured CPU
+rows [as for v11](paired-search.md#matched-v11-comparison), then
+verify each extracted block and run `transfer platinum DIRECTORY`.
+The checker pins both player identities, the driver, exact draws
+and their order, opponent budget and previously recorded seats.
+
+### 55% reservation
+
+The [two windows](../probes/search/evidence/platinum/windows.tsv)
+added 40960 new displayed rosters. The [reservation receipt](../probes/search/evidence/platinum/reservation.txt)
+reproduced the prior completion schedule and reached 5048319 distinct
+rosters on the shared M5 Max in 301.26 s elapsed and 285.51 CPU s,
+with peak RSS 724434944 bytes. The updated checker reproduced the
+previous Silver and matched v11 reports byte for byte.

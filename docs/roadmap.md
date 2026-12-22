@@ -185,6 +185,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    passed all six spending checks. Retire 894566400 and 897843200.
    The [matched trial](paired-search.md#v11-competitive-result)
    passed all six endpoints. Retire 901120000 and 904396800.
+   Test the [55% gate](challenger.md#confirming-the-55-target)
+   without retuning at 1032192000 and 1035468800.
    [V10](arena.md#v10-and-successive-ice-face-changes) addresses the
    intermediate Eiscue form assertion on the failed v9 allocation
    screen. Retire seed 465305825 and four smoke pairs at 484966400.
