@@ -1,0 +1,36 @@
+pikapro-simple-setup-tera start=979763200 pairs=2048 matched=true covered=true Cost { games: 12288, turns: 232036, decisions: 562006, refused: 58 }
+player=0 points=5050 Meter { cpu: 522341000, peak: 85000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=7170 Meter { cpu: 2298195643000, peak: 61009000, iterations: 1854735600, forced: 1769, locked: 39, unsupported: 2282, empty: 0, searched: 84695 }
+player=2 points=7154 Meter { cpu: 2393802652000, peak: 64449000, iterations: 2005803500, forced: 1654, locked: 26, unsupported: 2264, empty: 56, searched: 88571 }
+fit vs player=0 gain=0.25683594 lower=0.21988688 hist=[10, 0, 171, 0, 803, 0, 885, 0, 179]
+fit vs player=1 gain=-0.00195312 lower=-0.02871139 hist=[14, 0, 288, 0, 1449, 0, 286, 0, 11]
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=983040000 pairs=2048 matched=true covered=true Cost { games: 12288, turns: 248114, decisions: 599597, refused: 159 }
+player=0 points=4096 Meter { cpu: 517651000, peak: 67000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=6600 Meter { cpu: 2492332823000, peak: 61291000, iterations: 1991230900, forced: 2152, locked: 56, unsupported: 3261, empty: 0, searched: 91336 }
+player=2 points=6988 Meter { cpu: 2592019113000, peak: 60813000, iterations: 2132113700, forced: 1733, locked: 31, unsupported: 3190, empty: 80, searched: 95063 }
+fit vs player=0 gain=0.35302734 lower=0.33043634 hist=[0, 0, 25, 0, 552, 0, 1471, 0, 0]
+fit vs player=1 gain=0.04736328 lower=0.01771068 hist=[9, 0, 276, 0, 1302, 0, 434, 0, 27]
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 start=986316800 pairs=2048 matched=true covered=true Cost { games: 12288, turns: 282367, decisions: 668647, refused: 158 }
+player=0 points=4190 Meter { cpu: 581699000, peak: 47000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=6572 Meter { cpu: 2885151817000, peak: 61729000, iterations: 2164648000, forced: 2277, locked: 53, unsupported: 3208, empty: 1, searched: 103186 }
+player=2 points=6814 Meter { cpu: 2934422007000, peak: 61367000, iterations: 2275575700, forced: 1960, locked: 46, unsupported: 3236, empty: 77, searched: 104848 }
+fit vs player=0 gain=0.32031250 lower=0.28132298 hist=[4, 0, 166, 0, 687, 0, 896, 0, 295]
+fit vs player=1 gain=0.02954102 lower=-0.00201134 hist=[15, 0, 339, 0, 1230, 0, 438, 0, 26]
+pikapro-simple-setup-tera start=989593600 pairs=2048 matched=true covered=true Cost { games: 12288, turns: 234066, decisions: 566425, refused: 47 }
+player=0 points=4952 Meter { cpu: 523807000, peak: 52000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=7072 Meter { cpu: 2311085487000, peak: 60757000, iterations: 1870070800, forced: 1809, locked: 33, unsupported: 2472, empty: 0, searched: 85496 }
+player=2 points=7224 Meter { cpu: 2403035220000, peak: 61109000, iterations: 2023268100, forced: 1575, locked: 29, unsupported: 2425, empty: 69, searched: 89083 }
+fit vs player=0 gain=0.27734375 lower=0.24093267 hist=[8, 0, 148, 0, 787, 0, 910, 0, 195]
+fit vs player=1 gain=0.01855469 lower=-0.00798540 hist=[8, 0, 263, 0, 1434, 0, 331, 0, 12]
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=992870400 pairs=2048 matched=true covered=true Cost { games: 12288, turns: 250799, decisions: 605050, refused: 177 }
+player=0 points=4096 Meter { cpu: 514314000, peak: 60000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=6498 Meter { cpu: 2503304410000, peak: 61106000, iterations: 2028136500, forced: 2269, locked: 37, unsupported: 2706, empty: 1, searched: 92546 }
+player=2 points=6978 Meter { cpu: 2588371482000, peak: 60918000, iterations: 2163847500, forced: 1742, locked: 51, unsupported: 3005, empty: 72, searched: 96007 }
+fit vs player=0 gain=0.35180664 lower=0.32875912 hist=[0, 0, 32, 0, 543, 0, 1473, 0, 0]
+fit vs player=1 gain=0.05859375 lower=0.02843874 hist=[13, 0, 258, 0, 1279, 0, 472, 0, 26]
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 start=996147200 pairs=2048 matched=true covered=true Cost { games: 12288, turns: 283035, decisions: 669871, refused: 132 }
+player=0 points=4124 Meter { cpu: 598523000, peak: 108000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=6610 Meter { cpu: 2905929086000, peak: 61380000, iterations: 2119620100, forced: 2169, locked: 71, unsupported: 3258, empty: 0, searched: 102760 }
+player=2 points=6860 Meter { cpu: 2987123324000, peak: 61767000, iterations: 2251223800, forced: 1835, locked: 84, unsupported: 3065, empty: 74, searched: 105536 }
+fit vs player=0 gain=0.33398438 lower=0.29548141 hist=[3, 0, 146, 0, 691, 0, 896, 0, 312]
+fit vs player=1 gain=0.03051758 lower=-0.00031840 hist=[17, 0, 309, 0, 1282, 0, 412, 0, 28]

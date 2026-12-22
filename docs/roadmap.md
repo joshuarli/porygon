@@ -47,8 +47,8 @@ the cost of matching incumbent strength at one tenth of its CPU.
 The frozen 569273a `guarded-fitted-replies:5` scored 57.54% and
 57.25% against v11 on separate Sets panels. The adjusted paired
 lower bounds of 54.51% and 54.18% cleared 50% in both. All four
-gains over Paced Visits and the raw filter passed. Gold still
-requires Random Battle transfer. Neither lower bound cleared 55%.
+gains over Paced Visits and the raw filter passed. The [full Random Battle trial](random-battle.md#full-battle-result)
+cleared eight of twelve transfer bounds. Gold remains open. Neither lower bound cleared 55%.
 
 **[Silver passed](challenger.md#silver-qualification) for
 `reserve-visits:10` at 691762f.** Against frozen v10 the same
@@ -447,8 +447,13 @@ target/release/examples/transfer leads "$f/lead48.txt"
    searched 707 of 741 nontrivial requests. Retire eight pairs at
    956825600. [Calibration](random-battle.md#full-battle-calibration)
    passed all three spending checks. Retire the six calibration and
-   confirmation windows from 960102400 through 976486400. Check
-   both trial panels from 979763200 through 996147200.
+   confirmation windows from 960102400 through 976486400. The
+   [full trial](random-battle.md#full-battle-result) passed all
+   spending and coverage checks on 73728 games. Both gains over
+   Visits passed against Exchange48. Neither passed against Simple
+   or Student32. Retire both panels from 979763200 through
+   996147200. Measure the reply filter's coverage of rival choices
+   on the calibration games before another transfer trial.
 
 ## North star and constraints
 

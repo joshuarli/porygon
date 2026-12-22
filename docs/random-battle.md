@@ -700,3 +700,37 @@ Exclude the three confirmation windows. Keep the executable and
 budgets fixed. Run three workers. For each offset 0 through 31 rotate
 the six windows left by the offset modulo six and play one block per
 window, using block ID 32 times the window index plus the offset.
+
+### Full battle result
+
+**The six-batch fit passed eight of twelve comparisons.** It
+improved on Exchange48 everywhere and on Visits in both windows
+against Exchange48. Neither replication established a gain over
+Visits against Simple or Student32. Gold remains open.
+
+All 73728 [games](../probes/search/evidence/random/match-trial.tar.gz)
+at 36d08d8 replayed after extraction. To reproduce, extract the
+archive into an empty directory and run `"$engine" random-match
+verify trial 6 "$dir"` using the executable above. Expect exit 1
+after all six windows. Each row gives results for 4096 games per
+player. The [gains and simultaneous lower bounds](../probes/search/evidence/random/match-trial.txt)
+are in percentage points. CPU seconds are for Visits and the fit.
+
+| Rival | First draw | vs Exchange48 | vs Visits | CPU s |
+| --- | ---: | ---: | ---: | ---: |
+| Simple | 979763200 | +25.684 (21.989) | −0.195 (−2.871) | 2298.196 / 2393.803 |
+| Exchange48 | 983040000 | +35.303 (33.044) | +4.736 (1.771) | 2492.333 / 2592.019 |
+| Student32 | 986316800 | +32.031 (28.132) | +2.954 (−0.201) | 2885.152 / 2934.422 |
+| Simple | 989593600 | +27.734 (24.093) | +1.855 (−0.799) | 2311.085 / 2403.035 |
+| Exchange48 | 992870400 | +35.181 (32.876) | +5.859 (2.844) | 2503.304 / 2588.371 |
+| Student32 | 996147200 | +33.398 (29.548) | +3.052 (−0.032) | 2905.929 / 2987.123 |
+
+All CPU checks passed, with the fit spending 1.71–4.16% more
+than Visits. Search coverage ranged from 96.50% to 97.42% of
+nontrivial calls. The [work ledger](../probes/search/evidence/random/match-trial-work.tsv)
+records 24880274200 iterations and 80896 stops. The second pass
+kept 6766948 of 20883828 reply options. The longest charge was
+64.449 ms. Three workers on the shared M5 Max took 13120.76 s
+elapsed, 32563.94 CPU s and 94175232 bytes peak process RSS.
+Single-worker replay took 952.01 s, 445.24 CPU s and 71860224
+bytes peak RSS.
