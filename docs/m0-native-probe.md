@@ -164,6 +164,53 @@ these artifacts. Leave donor notices with donor artifacts and resolve all
 applicable notices, data provenance and redistribution rights before
 shipping any compiled bundle. The probe is not published as a binary.
 
+### Reproducing the source and notice inventory
+
+Use the [backend matrix](qualification.md#format-and-backend-support)
+for support decisions and the [mechanics inventory](qualification.md#counts-and-missing-events)
+for exercised effects. Check the [projection limits](projection.md#interpretation-limits)
+and [adapter counterexamples](arena.md#v11-and-taunt-on-the-last-affected-turn)
+separately. A rule working in the reference engine does not certify
+the projected search state.
+
+* **Code.** Build the [native probe](#reproduce) with the pinned
+  Pikapro revision and the [platform instructions](platforms.md).
+  The [Pikapro license](../tools/LICENSE.pikapro) and
+  [third-party notices](../tools/THIRD_PARTY_NOTICES.pikapro)
+  reproduce both files from bd86e072. Sections 1–2 name the
+  Showdown and poke-env sources. Section 3 covers the donor's
+  Python extension. Keep its scope distinct from Porygon's Rust
+  dependency graph. The [staging script](../probes/search/leaf/stage.sh)
+  checks the poke-engine license before patching. The
+  [external process instructions](arena.md#v5-development-baseline)
+  use a separate pinned Foul Play checkout.
+* **Game data.** The dex, machine-readable rules and generation
+  inputs follow the [compiled donor revision](#compiled-dex-and-validation-rules).
+  The oracle's package lock resolves Pokémon Showdown 0.11.11
+  to 7aa073fb. The [provisioner](../probes/pikapro/scripts/provision-oracle.sh)
+  builds its simulator locally. The search prior uses generated
+  teams. The offline Foul Play bridge uses generated frequencies.
+  The [human-source audit](intelligence-loop.md#human-replay-and-usage-sources)
+  documents exclusions.
+* **Weights and records.** The [imitation runs](intelligence-loop.md#learning-from-public-observations),
+  [opening models](exchange.md) and [search guidance](paired-search.md)
+  use local fits and synthetic battle records. Keep their source
+  policy, training split and model fingerprint with each result.
+  No separate downstream license is declared here. The external
+  Metamon material has its own [audit](metamon.md).
+* **Assets.** No sprites, sounds, artwork or client assets are
+  inputs to the headless tests. No asset rights are inferred from
+  engine licenses.
+
+With `PIKAPRO` and `POKE_ENGINE` pointing at the source checkouts,
+compare the files directly to the pinned Git objects.
+
+```sh
+git -C "$PIKAPRO" show bd86e0728a719207e564e6a3e05baf08c35d5f27:LICENSE | cmp - tools/LICENSE.pikapro
+git -C "$PIKAPRO" show bd86e0728a719207e564e6a3e05baf08c35d5f27:THIRD_PARTY_NOTICES | cmp - tools/THIRD_PARTY_NOTICES.pikapro
+git -C "$POKE_ENGINE" show bcf13823abc162a608e187b26bbf683f759f385e:LICENSE | cmp - probes/search/LICENSE.poke-engine
+```
+
 ## Compiled dex and validation rules
 
 Use the pinned donor's generator and the same provisioned oracle
