@@ -464,3 +464,26 @@ The shared M5 Max run took 20.57 s, 22.26 CPU s with peak process RSS
 The million-game block digest includes the checker source. Use its
 [recorded revision](#million-game-differential-results) for the
 original hashes.
+
+### Reply screen differential
+
+At 1c1e6c3 the full [reply screen](paired-search.md#reply-screen-results)
+passed paired comparison. All 24576 distinct match IDs matched, across
+unrestricted, raw and fitted arms against both rivals. That includes
+every seat in the window that missed spending. Preserve the failed
+strength gate. The [row archive](../probes/search/evidence/oracle/reply.tsv.gz)
+adds a block column to the usual comparison TSV.
+
+Across 384 blocks the checker verified 2173643 random draws, 1404502
+player requests and 1219123 submitted decisions. It recorded 539
+Illusion replacement events. For alternative switches both engines
+accepted 766 and refused 1346, including 361 and 430 respectively
+on the rival side. Two workers on the shared M5 Max took 299.85 s
+elapsed and 785.62 CPU s with 304447488 bytes peak process RSS.
+
+Extract the [blocks](../probes/search/evidence/replies/paired.tar.gz).
+Run `oracle paired` on each immediate child, using a distinct output
+directory with the same name. Concatenate the results in C locale
+block order with a single header, prefixing each game with the
+directory name. Compare with the decompressed ledger. Use the
+ordinary `transfer replies` checker for the score and spending gates.
