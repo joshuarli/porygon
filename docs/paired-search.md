@@ -1600,3 +1600,23 @@ The release SHA-256 on the shared M5 Max was
 `e8d8a364873a4b785ff0cdf27e8d0f822cebf93e5068c3d60daf71681621268f`.
 The original run took 14.48 s and 14.11 CPU s with peak process
 RSS 24985600 bytes.
+
+### Direct match spending
+
+All 512 [calibration games](../probes/search/evidence/series/calibration.tar.gz)
+at 210b07e replayed. The [costs](../probes/search/evidence/series/calibration.txt)
+missed the gate. The fit spent 345.064 CPU s to the teacher's
+368.167, or 6.28% less. The run took 367.55 s and 716.04 CPU s
+with peak process RSS 32456704 bytes. Use 210b07e to recheck
+these and the smoke receipts because the digest includes both
+the code for selecting the budget and the replay checker.
+
+For the direct confirmation only, keep the teacher fixed and
+increase the last follow-up of the filter from 1000 iterations
+to 2000. This gives `fitted-replies:6` three equal fixed batches.
+Use the reserved 256 pairs with two workers and require the
+same cost and cap checks. The adjusted executable has SHA-256
+`d95dce6115cd7f87de7d3c5048307331f44bf991f963761ca123412512ecfe2f`.
+Advance that setting to both direct windows only if the confirmation
+passes. Neither the coefficients nor the external replication
+settings change.

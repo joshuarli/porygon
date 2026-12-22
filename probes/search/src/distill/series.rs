@@ -8,6 +8,7 @@ use std::{fmt::Write,fs,io::Write as _,ops::Range,path::Path};
 mod schedule;
 use schedule::SERIES;
 const SIZE: usize = 32;
+pub(super) const FOLLOW: u32 = 6;
 
 #[derive(Default,Debug)]
 pub(super) struct Meter {
@@ -54,7 +55,7 @@ struct Match {
 
 impl Match {
     fn new() -> Result<Self> {
-        let filter = replies::live::engine("fitted-replies:5")?;
+        let filter = replies::live::engine(&format!("fitted-replies:{FOLLOW}"))?;
         let teacher = Projection::new(TEACHER)?;
         let mut id = Fnv1a::new();
         id.write(include_bytes!("../distill.rs"));

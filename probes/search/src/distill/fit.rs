@@ -73,7 +73,7 @@ impl Votes {
             #[cfg(porygon_leaf)]
             Self::Filter(true) if index<5 => (1000,1.),
             #[cfg(porygon_leaf)]
-            Self::Filter(true) => (crate::Policy::PacedVisits(5).iterations(index-5),3.),
+            Self::Filter(true) => (crate::Policy::PacedVisits(super::series::FOLLOW).iterations(index-5),3.),
         }
     }
 }
@@ -428,12 +428,13 @@ fn replay_requires_matching_roles_menus_counts_and_digest() {
 fn verify_weighted_reply_batches_and_preview_separately() {
     let votes = |text: &str,rule| distribution(text,2,&mut Report::default(),rule);
     let initial = "1000,0;1000,0;1000,0;1000,0;1000,0";
-    let moves = format!("{initial};0,3000;0,2000;0,4000;0,2000;0,1000");
+    let moves = format!("{initial};0,3000;0,2000;0,4000;0,2000;0,2000");
     assert_eq!(votes(&moves,Votes::Filter(true)).unwrap(),[0.25,0.75]);
     assert!(votes(&moves,Votes::Teacher).is_none());
     assert!(votes(&moves,Votes::Filter(false)).is_none());
     assert!(votes(&format!("{moves};0,1000"),Votes::Filter(true)).is_none());
     assert!(votes(&format!("{initial};0,2000;0,1000"),Votes::Filter(true)).is_none());
+    assert!(votes(&format!("{initial};0,3000;0,2000;0,4000;0,2000;0,1000"),Votes::Filter(true)).is_none());
     let preview = "1000,0;0,4000;0,1000;0,3000;0,3000";
     assert!(votes(preview,Votes::Filter(false)).is_some());
     assert!(votes(preview,Votes::Teacher).is_none());
