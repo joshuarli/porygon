@@ -1,0 +1,15 @@
+pikapro-simple-setup-tera pairs=128 hidden=[73, 1, 1, 2] known=[9, 9, 9, 9] in_pool=17 frequency_brier=1.005281695 model_brier=1.013190030
+pikapro-simple-setup-tera vs=original gain=0.00390625 se=0.01175969 lower=-0.08426717
+pikapro-simple-setup-tera vs=spread gain=0.00390625 se=0.01175969 lower=-0.08426717
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 pairs=128 hidden=[391, 16, 17, 19] known=[122, 122, 122, 122] in_pool=152 frequency_brier=1.003261020 model_brier=1.012649336
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 vs=original gain=0.00690104 se=0.01001784 lower=-0.07168366
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 vs=spread gain=0.00390625 se=0.01043221 lower=-0.07501159
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 pairs=128 hidden=[253, 14, 16, 13] known=[87, 87, 87, 87] in_pool=92 frequency_brier=1.003682059 model_brier=1.011597252
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 vs=original gain=-0.02252604 se=0.01728530 lower=-0.12990255
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 vs=spread gain=-0.02903646 se=0.01784243 lower=-0.13701650
+calibration pairs=384 hidden=[717, 31, 34, 34] known=[218, 218, 218, 218] in_pool=261 frequency_brier=1.003615319 model_brier=1.012333149
+calibration vs=original gain=-0.00390625 se=0.00773686 lower=-0.04633503
+calibration vs=spread gain=-0.00707465 se=0.00794556 lower=-0.04997365
+panel=calibration input=fd885a23f141d284528c66c2ef0472ff5a9ee2b121db3c3709d7dbd9e644a0a0 gates=false
+       20.00 real        16.10 user         0.28 sys
+            74366976  maximum resident set size

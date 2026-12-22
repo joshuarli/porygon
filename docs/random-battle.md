@@ -1124,3 +1124,53 @@ lower average Brier loss than frequency alone in each panel.
 Report each rival separately. A pass warrants measuring retention
 after search and decision quality in fresh matched games. It
 cannot change the old scores or qualify a player.
+
+### Replaying hypothesis comparisons
+
+The archived trial has SHA-256
+`0a4dce54e9c93d5b22af3344f1d307dbcbfe950ed6d93a8831a4698b497e0905`.
+Extract it into an empty `trial` directory. Use another directory
+for [calibration](#full-battle-calibration). The staged executable
+checks the exact calibration file identities or the ordered bytes
+of an entire panel before replay. Run the three commands separately.
+
+```sh
+"$engine" random-match hypotheses calibration calibration > calibration.tsv
+"$engine" random-match hypotheses a trial > a.tsv
+"$engine" random-match hypotheses b trial > b.tsv
+```
+
+The independent alternative stream uses the original decision seed
+XOR `0x6e2d09d10a55b9af` on the Teams stream. Build the switch
+preferences and all three sets of root menus from the observer's
+public tracker and own view. Resolve the actual switch and score
+it after the archived battle and state digests match. No visits
+or downstream win counters are involved.
+
+Each output row gives one observed switch. `visible` records
+whether it was already displayed. `pool` counts possible hidden
+destinations among all 65 proposals. The three support counts
+give numbers of worlds that offered the target. Frequency, model
+probability and Brier losses apply to unseen targets. For visible
+targets these columns are zero and excluded from scoring. The
+last three columns count distinct switch actions available under
+each rule. The summary counts draws even if they contain no
+switches. Each support vector reports the number of targets, then
+the counts offered by Original, Spread and Target, in that order.
+A failed coverage gate exits with an error after writing all rows.
+
+The staged release executable with SHA-256
+`02d164c03bf38aa55b9dcbb5a2189104810baf88ac8f7b74e99c5e410459cb9f`
+reproduced the original keys, visibility, support and distinct
+switch counts on all [935 calibration switches](../probes/search/evidence/pressure/coverage/calibration.tsv.gz).
+Swapping a block, removing a panel and substituting trial data
+for calibration each failed before emitting any rows.
+
+The [rehearsal](../probes/search/evidence/pressure/coverage/calibration.txt)
+included 261 of the 717 unseen switch targets somewhere in the
+65 proposals. The five selected worlds offered 31 with Original,
+34 with Spread and 34 with Target. All three covered the 218
+visible switches. Target's Brier loss of 1.01233 exceeded the
+frequency baseline of 1.00362. These numbers check the procedure
+only. On the shared M5 Max it took 20.00 s elapsed and 16.38 CPU s
+with 74366976 bytes peak RSS.

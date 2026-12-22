@@ -7,6 +7,7 @@ use std::{collections::HashMap,fmt::Write as _,io::{self,Write},path::Path,sync:
 mod adjudicate;
 mod audit;
 mod bench;
+mod hypotheses;
 
 pub(crate) const HELP: &str = "porygon-search random-match reserve
   Check prior and full-game rosters against all earlier Random Battle trials.
@@ -22,6 +23,10 @@ porygon-search random-match replies DIRECTORY
 porygon-search random-match support DIRECTORY
   Locate absent switches on the same three archived calibration blocks.
   Example: porygon-search random-match support calibration > support.tsv
+porygon-search random-match hypotheses calibration|a|b DIRECTORY
+  Compare original, diverse and targeted switch support on retired fitted games.
+  Supply all files of the original calibration or trial. Write switch rows to stdout.
+  Example: porygon-search random-match hypotheses a trial > a.tsv
 porygon-search random-match adjudicate reserve
   Check all earlier Random Battle rosters and print the Narrow transfer schedule.
 porygon-search random-match adjudicate play STAGE BATCHES BLOCK
@@ -57,6 +62,20 @@ fn bench<'a>(team:&'a Team, seen:&'a [i16], start:usize) -> impl Iterator<Item=&
         .filter(move |set|!seen.contains(&number(set.species))).take(6-seen.len())
 }
 
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct Donor {
+    team:usize,
+    start:usize,
+}
+
+struct Sampling {
+    numbers:Vec<i16>,
+    active:usize,
+    tickets:Vec<(usize,usize)>,
+    visible:[Vec<(usize,usize)>;WORLDS],
+    original:[Donor;WORLDS],
+}
+
 impl Pool {
     fn tickets(&self, m:&MonView, lead:bool) -> Option<Vec<(usize,usize)>> {
         let tickets=self.members.get(&m.details_species)?.iter().copied()
@@ -76,7 +95,7 @@ impl Pool {
         Ok(pool)
     }
 
-    fn worlds(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Vec<State>> {
+    fn sampling(&self, v:&PlayerView<'_>, rng:&mut BattleRng) -> Option<Sampling> {
         let seen = v.foe_side();
         let active = usize::from(seen.active(0)?.0);
         let lead = v.public.turn==1 && seen.mons.len()==1;
@@ -89,31 +108,43 @@ impl Pool {
             numbers.push(id);
             candidates.push(self.tickets(m,lead)?);
         }
+        let mut visible:[Vec<(usize,usize)>;WORLDS]=Default::default();
+        let original=std::array::from_fn(|i| {
+            visible[i]=candidates.iter().map(|tickets|*rng.sample(tickets)).collect();
+            Donor {team:visible[i][active].0,start:rng.random(6) as usize}
+        });
+        Some(Sampling {numbers,active,tickets:candidates.swap_remove(active),visible,original})
+    }
+
+    fn worlds(&self, v:&PlayerView<'_>, legal:&LegalActions, rng:&mut BattleRng) -> Option<Vec<State>> {
+        let draws=self.sampling(v,rng)?;
+        self.project(v,legal,&draws,&draws.original)
+    }
+
+    fn project(&self, v:&PlayerView<'_>, legal:&LegalActions, draws:&Sampling,
+               donors:&[Donor;WORLDS]) -> Option<Vec<State>> {
+        let seen=v.foe_side();
         let mut common = State::default();
         let own = &mut common.side_one;
         party(own,v.own)?;
         own.force_switch = matches!(legal.request(),Request::ForceSwitch { .. }) && own.get_active_immutable().hp>0;
         conditions(own,v.my_side());
         field(&mut common,v)?;
-        (0..WORLDS).map(|_| {
+        draws.visible.iter().zip(donors).map(|(tickets,donor)| {
             let mut state = common.clone();
             let foe = &mut state.side_two;
-            let mut source = 0;
-            for (k,tickets) in candidates.iter().enumerate() {
-                let &(i,j) = rng.sample(tickets);
-                if k==active { source = i; }
+            for (k,&(i,j)) in tickets.iter().enumerate() {
                 foe.pokemon.pkmn[k] = enemy(&seen.mons[k],&self.teams[i].sets[j])?;
             }
-            let start = rng.random(6) as usize;
-            let mut k = numbers.len();
-            for set in bench(&self.teams[source],&numbers,start) {
+            let mut k = draws.numbers.len();
+            for set in bench(&self.teams[donor.team],&draws.numbers,donor.start) {
                 let m = MonView { species:set.species, details_species:set.species, level:set.level,
                     ..MonView::default() };
                 foe.pokemon.pkmn[k] = enemy(&m,set)?;
                 k += 1;
             }
             if k!=6 { return None; }
-            foe.active_index = PARTY[active];
+            foe.active_index = PARTY[draws.active];
             conditions(foe,seen);
             restrict_replies(foe,seen);
             state.set_conditional_mechanics();
@@ -418,6 +449,9 @@ fn reserve(extra: &[(&str,u64,usize)]) -> Result<()> {
 }
 
 pub(crate) fn run(args: &[String]) -> Result<()> {
+    if let [cmd,stage,dir] = args && cmd=="hypotheses" {
+        return audit::compare(stage,Path::new(dir));
+    }
     if let [cmd,rest @ ..] = args && cmd=="adjudicate" {
         return adjudicate::run(rest);
     }

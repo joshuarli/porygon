@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 pub(super) const FIELDS:&str="revealed\tknown\tactive_tickets\tprior_tickets\tcontaining\toffsets\tprobability\tpresent\toffered\tdistinct\tunique_hidden";
 
-fn name(id:SpeciesId) -> String {
+pub(super) fn name(id:SpeciesId) -> String {
     norm(Format::gen9_random_battle().dex.species(id).name)
 }
 

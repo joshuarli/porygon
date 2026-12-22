@@ -187,7 +187,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    fit on 4096 OU games. The [diagnostic](random-battle.md#ou-switch-preference-result)
    reduced Brier loss from 0.72050 to 0.58272 on 1851 switches.
    Test [targeted switch coverage](random-battle.md#five-world-coverage-protocol)
-   on both retired panels. Measure exact support, allocation and
+   on both retired panels. All [935 calibration switches](random-battle.md#replaying-hypothesis-comparisons)
+   matched the original counts. Measure exact support, allocation and
    decision quality separately.
    Freeze the original zero-shot studies throughout.
    Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
