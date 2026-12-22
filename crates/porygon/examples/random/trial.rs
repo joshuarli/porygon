@@ -1,16 +1,12 @@
-use super::{FIRST, GAMES, interval::lower_at, prior::{self, Bank, Result, generate, generator, opening, roster},
-    rollout::{Cost, Experiment, Planner, Root, intervene, points}, simple::Simple, zero};
+use super::{interval::lower_at, prior::{Bank, Result, Root, generate, generator, opening, bank,
+    through_selection, ROLLOUT as START, PAIRS, REPLIES, SELECTION, TEST_PAIRS},
+    play::{Cost, intervene, points}, rollout::{Experiment, Planner}, simple::Simple};
 use pikapro::{Choice, SideId};
 use pikapro_protocol::format_choice;
 use porygon::{agent::Agent, contract::{DONOR_REV, Fnv1a, Stream, rng_for, stream_seed},
     exchange::Exchange, shard::hex};
-use std::{collections::HashSet, io::{self,Write}, thread};
+use std::{io::{self,Write}, thread};
 
-const START: [u64;2] = [534118400,537395200];
-const REPLIES: [u64;2] = [566886400,570163200];
-const PAIRS: usize = 8192;
-const SELECTION: [u64;3] = [596377600,599654400,602931200];
-const TEST_PAIRS: usize = 32768;
 const WORKERS: usize = 6;
 fn header(experiment: Experiment) -> String {
     let arms = experiment.arms();
@@ -31,31 +27,6 @@ fn header(experiment: Experiment) -> String {
 
 pub(super) fn incumbent() -> Result<Exchange> {
     Exchange::decode(include_str!("../../tests/fixtures/exchange48.txt"))
-}
-
-fn bank(windows: &[(u64,usize)]) -> Result<Bank> {
-    let source = generator()?;
-    let mut seen = HashSet::new();
-    let bank = Bank::build(&source,prior::COUNT,&mut seen)?;
-    let mut draws = vec![(FIRST,GAMES),(zero::START[0],zero::PAIRS),(zero::START[1],zero::PAIRS),
-                        (START[0],PAIRS),(START[1],PAIRS)];
-    draws.extend_from_slice(windows);
-    for (first,n) in draws {
-        for key in 2*first..2*(first+n as u64) {
-            if !seen.insert(roster(&generate(&source,key)?)) {
-                return Err(format!("roster overlap at {key}"));
-            }
-        }
-    }
-    eprintln!("unique_rosters={}",seen.len());
-    Ok(bank)
-}
-
-pub(super) fn through_selection(extra: &[(u64,usize)]) -> Result<Bank> {
-    let mut windows = REPLIES.map(|first| (first,PAIRS)).to_vec();
-    windows.extend(SELECTION.map(|first| (first,TEST_PAIRS)));
-    windows.extend_from_slice(extra);
-    bank(&windows)
 }
 
 pub(super) struct Row {
@@ -229,7 +200,7 @@ pub(super) fn run(experiment: Experiment) -> Result<()> {
 
 #[test]
 fn no_support_plays_the_same_tape_in_both_arms() {
-    let bank = Bank::build(&generator().unwrap(),0,&mut HashSet::new()).unwrap();
+    let bank = Bank::build(&generator().unwrap(),0,&mut std::collections::HashSet::new()).unwrap();
     let policy = incumbent().unwrap();
     let model = super::select::Model { slopes: [[0.;16];2] };
     for (experiment,first) in [(Experiment::Prior,540672001),(Experiment::Replies,573440000),

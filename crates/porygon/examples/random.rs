@@ -19,12 +19,10 @@ mod select;
 mod trial;
 
 use pikapro::{SideId, Team};
-use prior::{Bank, Opening, Proposals, Result, generate, generator, opening, roster};
+use prior::{FIRST, GAMES, Bank, Opening, Proposals, Result, generate, generator, opening, roster};
 use porygon::{contract::{DONOR_REV, Fnv1a, splitmix64}, shard::hex};
 use std::{collections::{BTreeMap, HashSet}, fmt::Write};
 
-const FIRST: u64 = 517734400;
-const GAMES: usize = 8192;
 const HELP: &str = "random prior
   Score 8192 independent no-preview openings against an empirical lead prior.
   Print a complete per-opening TSV to stdout and the paired report to stderr.

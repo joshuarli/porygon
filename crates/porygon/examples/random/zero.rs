@@ -4,11 +4,9 @@ use pikapro_rl::{baselines::MaxBasePowerPolicy, policy::Policy as _};
 use pikapro_view::PlayerView;
 use porygon::{agent::Agent, contract::{DONOR_REV, Fnv1a}, exchange::Exchange,
     policy::Policy, shard::hex, student::Student};
-use prior::{Result, generate, generator, roster};
+use prior::{ZERO as START, ZERO_PAIRS as PAIRS, Result, generate, generator, roster};
 use std::{collections::HashSet, io::{self, Write}, thread};
 
-pub(super) const START: [u64;2] = [524288000,527564800];
-pub(super) const PAIRS: usize = 32768;
 const WORKERS: usize = 4;
 const NAMES: [&str;4] = ["epoch64","student32","exchange48","soft"];
 const THRESHOLD: f64 = 240.;

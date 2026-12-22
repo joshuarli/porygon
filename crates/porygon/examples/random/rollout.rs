@@ -1,8 +1,7 @@
-use super::{play::{self, Game}, prior::{Bank, Opening, Result, opening}};
-use pikapro::{Battle, BattleRng, Choice, LegalActions, SideId, SlotAction, Team};
-use pikapro_view::{OwnOverlay, PlayerView, PublicTracker};
+use super::{play::{Cost, intervene, points}, prior::{Bank, Opening, Result, Root, opening, shown}};
+use pikapro::{BattleRng, Choice, SideId, SlotAction, Team};
+use pikapro_view::PlayerView;
 use porygon::{agent::Agent, contract::{Fnv1a, Stream, rng_for, stream_seed}, exchange::Exchange};
-use std::sync::OnceLock;
 
 const WORLDS: usize = 8;
 pub(super) const MIN_GAIN: u8 = 4;
@@ -27,55 +26,6 @@ impl Experiment<'_> {
     }
 }
 
-struct First<'a> {
-    policy: &'a Exchange,
-    proposal: Choice,
-    actual: OnceLock<Choice>,
-}
-
-impl Agent for First<'_> {
-    fn name(&self) -> &str { "exchange48-opening" }
-
-    fn decide(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
-        let base = self.policy.decide(view, legal, rng)?;
-        Some(if self.actual.set(base).is_ok() { self.proposal } else { base })
-    }
-}
-
-#[derive(Default,Debug,PartialEq,Eq)]
-pub(super) struct Cost {
-    pub(super) games: usize,
-    pub(super) turns: usize,
-    pub(super) decisions: usize,
-    pub(super) refused: usize,
-}
-
-impl Cost {
-    pub(super) fn add(&mut self, game: &Game) {
-        self.games += 1;
-        self.turns += usize::from(game.result.turns);
-        self.decisions += game.decisions;
-        self.refused += game.refused;
-    }
-}
-
-pub(super) fn points(game: &Game, me: SideId) -> u8 {
-    match game.result.winner {
-        None => 1,
-        Some(winner) => u8::from(winner == me) * 2,
-    }
-}
-
-pub(super) fn intervene(teams: &[Team;2], draw: u64, me: SideId, policy: &Exchange,
-                        rival: &dyn Agent, proposal: Choice,
-                        opener: Option<&dyn Agent>) -> Result<(Game, Choice)> {
-    let first = First { policy, proposal, actual: OnceLock::new() };
-    let agents = SideId::BOTH.map(|s| if s == me { &first as &dyn Agent } else { rival });
-    let initial = opener.map(|foe| SideId::BOTH.map(|s| if s==me { policy as &dyn Agent } else { foe }));
-    let game = play::verified_from(teams, draw, initial.unwrap_or(agents), agents)?;
-    Ok((game, first.actual.into_inner().ok_or("missing opening action")?))
-}
-
 #[derive(Debug,PartialEq,Eq)]
 pub(super) struct Plan {
     pub(super) menu: Vec<SlotAction>,
@@ -94,30 +44,6 @@ pub(super) fn choose(scores: &[u8], base: usize, margin: u8) -> usize {
         if points > scores[best] { best = i; }
     }
     if scores[best] >= scores[base] + margin { best } else { base }
-}
-
-fn shown(battle: &Battle, me: SideId) -> (OwnOverlay,LegalActions) {
-    let overlay = OwnOverlay::from_request(&battle.request_data(me));
-    let menu = pikapro::legal::shown_actions(battle, me, &overlay.revealed());
-    (overlay, menu)
-}
-
-pub(super) struct Root {
-    me: SideId,
-    observed: Opening,
-    tracker: PublicTracker,
-    overlay: OwnOverlay,
-    menu: LegalActions,
-}
-
-impl Root {
-    pub(super) fn capture(battle: &Battle, me: SideId) -> Result<Self> {
-        let observed = Opening::observe(battle,me)?;
-        let mut tracker = PublicTracker::for_format(battle.format());
-        for event in battle.events() { tracker.apply(event); }
-        let (overlay,menu) = shown(battle,me);
-        Ok(Self { me, observed, tracker, overlay, menu })
-    }
 }
 
 pub(super) struct Planner<'a> {

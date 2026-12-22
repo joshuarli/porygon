@@ -1,21 +1,52 @@
-use super::{play::{Next,Game,after_one,verified}, prior::{Bank,Result,generate,generator},
-    rollout::{Cost,choose,intervene,points},simple::Simple,trial};
-use pikapro::{BattleRng, Choice, Request, SideId, Team};
-use pikapro_protocol::format_choice;
-use porygon::{agent::Agent, contract::{DONOR_REV, Fnv1a, Stream, rng_for}, exchange::Exchange, shard::hex, student::Student};
+use super::{play::{Mode,Cost,Game,intervene,points,resolve,verified},
+    prior::{Bank,Opening,Result,generate,generator,opening,through_pilot as bank,
+        PILOT, PILOT_PAIRS as N, FOLLOW as START, FOLLOW_PAIRS as PAIRS},rollout::choose,simple::Simple,trial};
+use pikapro::{BattleRng, Choice, Request, SideId, SlotAction, Team};
+use pikapro_protocol::{Perspective,Renderer,format_choice};
+use pikapro_view::{OwnOverlay,PlayerView,PublicTracker};
+use porygon::{agent::Agent, contract::{DONOR_REV, Fnv1a, Stream, rng_for, stream_seed}, exchange::Exchange, shard::hex, student::Student};
 use std::io::{self,Write};
 
-const PILOT: [u64;3] = [832307200,835584000,838860800];
-const N: usize = 512;
-const CHECK: u64 = 842137600;
+#[cfg(test)]
+use super::prior::CHECK;
+
 const ATTEMPTS: usize = 256;
 const WORLDS: usize = 8;
 
-fn bank(extra: &[(u64,usize)]) -> Result<Bank> {
-    let mut windows = vec![(540672000,7),(573440000,7),(606208000,6),(CHECK,8)];
-    windows.extend(PILOT.map(|start| (start,N)));
-    windows.extend_from_slice(extra);
-    trial::through_selection(&windows)
+#[derive(Debug,PartialEq,Eq)]
+struct Next {
+    opening: Opening,
+    played: Choice,
+    lines: Vec<String>,
+    own: OwnOverlay,
+    request: Request,
+    menu: Vec<SlotAction>,
+    base: usize,
+}
+
+fn after_one(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2], me: SideId) -> Result<Option<Next>> {
+    let mut battle = opening(&teams[0],&teams[1],SideId::P1,stream_seed(draw,Stream::Battle))?;
+    let first = Opening::observe(&battle,me)?;
+    let mut tracker = PublicTracker::for_format(battle.format());
+    let mut tape = Vec::new();
+    let rng = [Stream::AgentP1,Stream::AgentP2].map(|s| rng_for(draw,s));
+    let mut mode = Mode::Play { first:agents,rest:agents,rng };
+    resolve(&mut battle,&mut tracker,&mut mode,1,&mut tape)?;
+    if battle.is_over() || battle.request(me)==Request::Wait { return Ok(None); }
+    let mut attempts = tape.iter().filter(|a| a.side==me);
+    let played = attempts.next().ok_or("no opening action")?;
+    if !played.accepted || attempts.next().is_some() { return Ok(None); }
+    let own = OwnOverlay::from_request(&battle.request_data(me));
+    let shown = pikapro::legal::shown_actions(&battle,me,&own.revealed());
+    if shown.slot(0).len()<2 { return Ok(None); }
+    let lines = Renderer::new(battle.format(),Perspective::Player(me)).log(battle.events());
+    for event in battle.drain_events() { tracker.apply(&event); }
+    let Mode::Play { mut rng,.. } = mode else { return Err("expected live prefix".into()); };
+    let chosen = agents[me.index()].decide(&PlayerView::new(me,&tracker,&own),&shown,&mut rng[me.index()])
+        .ok_or("missing second decision")?;
+    let menu = shown.slot(0).to_vec();
+    let base = menu.iter().position(|&a| Choice::single(a)==chosen).ok_or("second decision outside menu")?;
+    Ok(Some(Next { opening:first, played:played.choice, lines, own, request:shown.request(), menu, base }))
 }
 
 fn random(draw: u64,me: SideId) -> BattleRng {
@@ -106,8 +137,6 @@ pub(super) fn support() -> Result<()> {
     Ok(())
 }
 
-const START: [u64;3] = [845414400,848691200,851968000];
-const PAIRS: usize = 32768;
 const WORKERS: usize = 4;
 const MIN_MATCHES: usize = 4;
 const HEADER: &str = "rival\tdraw\tseat\trequest\tpool\tattempts\tmatches\tsimple\tmenu\tbase\tfollow\tscores\trollouts\tturns\tdecisions\trefused\tbase_points\tfollow_points\tlive_turns\tlive_decisions\tlive_refused\tdigest\n";
@@ -277,4 +306,20 @@ fn followup_is_invariant_to_worker_count_and_empty_bank() {
         assert_eq!(r.points[0],r.points[1]);
     }
     assert!(!trial::compare(&["follow"],60.,&[(1,0)],&a));
+}
+
+#[test]
+fn next_compares_public_events_and_private_requests() {
+    let draw = 842137601;
+    let source = super::generator().unwrap();
+    let teams = [2*draw,super::prior::BANK+1].map(|k| super::generate(&source,k).unwrap());
+    let policy = super::trial::incumbent().unwrap();
+    let run = || after_one(&teams,draw,[&policy,&policy],SideId::P1).unwrap().unwrap();
+    let frame = run();
+    let mut shorter = run();
+    assert!(shorter.lines.pop().is_some());
+    assert_ne!(shorter,frame);
+    let mut private = run();
+    private.own.updated = !private.own.updated;
+    assert_ne!(private,frame);
 }

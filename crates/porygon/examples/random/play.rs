@@ -1,24 +1,24 @@
-use super::prior::{Opening, Result, opening};
-use pikapro::{Battle, BattleResult, BattleRng, Choice, Progress, Request, SideId, SlotAction, Team};
-use pikapro_protocol::{Perspective, Renderer, format_choice};
+use super::prior::{Result, opening};
+use pikapro::{Battle, BattleResult, BattleRng, Choice, LegalActions, Progress, Request, SideId, SlotAction, Team};
+use pikapro_protocol::format_choice;
 use pikapro_view::{OwnOverlay, PlayerView, PublicTracker, Unavailable};
-use porygon::{agent::Agent, contract::{Fnv1a, Stream, rng_for, stream_seed}, engine::MAX_REQUESTS};
-use std::fmt::Write;
+use porygon::{agent::Agent, contract::{Fnv1a, Stream, rng_for, stream_seed}, engine::MAX_REQUESTS, exchange::Exchange};
+use std::{fmt::Write, sync::OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Action {
+pub(super) struct Action {
     request: u32,
-    side: SideId,
-    choice: Choice,
-    accepted: bool,
+    pub(super) side: SideId,
+    pub(super) choice: Choice,
+    pub(super) accepted: bool,
 }
 
-enum Mode<'a> {
+pub(super) enum Mode<'a> {
     Play { first: [&'a dyn Agent;2], rest: [&'a dyn Agent;2], rng: [BattleRng;2] },
     Replay(&'a [Action]),
 }
 
-fn resolve(battle: &mut Battle, tracker: &mut PublicTracker, mode: &mut Mode<'_>, request: u32,
+pub(super) fn resolve(battle: &mut Battle, tracker: &mut PublicTracker, mode: &mut Mode<'_>, request: u32,
            tape: &mut Vec<Action>) -> Result<()> {
     for event in battle.drain_events() { tracker.apply(&event); }
     let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
@@ -84,42 +84,6 @@ fn play(mut battle: Battle, mut mode: Mode<'_>) -> Result<(BattleResult, Vec<Act
     Err("request cap exceeded".into())
 }
 
-#[derive(Debug,PartialEq,Eq)]
-pub(super) struct Next {
-    pub(super) opening: Opening,
-    played: Choice,
-    lines: Vec<String>,
-    own: OwnOverlay,
-    pub(super) request: Request,
-    pub(super) menu: Vec<SlotAction>,
-    pub(super) base: usize,
-}
-
-pub(super) fn after_one(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2], me: SideId) -> Result<Option<Next>> {
-    let mut battle = opening(&teams[0],&teams[1],SideId::P1,stream_seed(draw,Stream::Battle))?;
-    let first = Opening::observe(&battle,me)?;
-    let mut tracker = PublicTracker::for_format(battle.format());
-    let mut tape = Vec::new();
-    let rng = [Stream::AgentP1,Stream::AgentP2].map(|s| rng_for(draw,s));
-    let mut mode = Mode::Play { first:agents,rest:agents,rng };
-    resolve(&mut battle,&mut tracker,&mut mode,1,&mut tape)?;
-    if battle.is_over() || battle.request(me)==Request::Wait { return Ok(None); }
-    let mut attempts = tape.iter().filter(|a| a.side==me);
-    let played = attempts.next().ok_or("no opening action")?;
-    if !played.accepted || attempts.next().is_some() { return Ok(None); }
-    let own = OwnOverlay::from_request(&battle.request_data(me));
-    let shown = pikapro::legal::shown_actions(&battle,me,&own.revealed());
-    if shown.slot(0).len()<2 { return Ok(None); }
-    let lines = Renderer::new(battle.format(),Perspective::Player(me)).log(battle.events());
-    for event in battle.drain_events() { tracker.apply(&event); }
-    let Mode::Play { mut rng,.. } = mode else { return Err("expected live prefix".into()); };
-    let chosen = agents[me.index()].decide(&PlayerView::new(me,&tracker,&own),&shown,&mut rng[me.index()])
-        .ok_or("missing second decision")?;
-    let menu = shown.slot(0).to_vec();
-    let base = menu.iter().position(|&a| Choice::single(a)==chosen).ok_or("second decision outside menu")?;
-    Ok(Some(Next { opening:first, played:played.choice, lines, own, request:shown.request(), menu, base }))
-}
-
 pub(super) struct Game {
     pub(super) result: BattleResult,
     pub(super) decisions: usize,
@@ -152,6 +116,56 @@ pub(super) fn verified_from(teams: &[Team;2], draw: u64, first: [&dyn Agent;2],
     }
     hash.write(text.as_bytes());
     Ok(Game { result, decisions: tape.len() - refused, refused, digest: hash.digest() })
+}
+
+struct First<'a> {
+    policy: &'a Exchange,
+    proposal: Choice,
+    actual: OnceLock<Choice>,
+}
+
+impl Agent for First<'_> {
+    fn name(&self) -> &str { "exchange48-opening" }
+
+    fn decide(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        let base = self.policy.decide(view, legal, rng)?;
+        Some(if self.actual.set(base).is_ok() { self.proposal } else { base })
+    }
+}
+
+#[derive(Default,Debug,PartialEq,Eq)]
+pub(super) struct Cost {
+    pub(super) games: usize,
+    pub(super) turns: usize,
+    pub(super) decisions: usize,
+    pub(super) refused: usize,
+}
+
+impl Cost {
+    pub(super) fn add(&mut self, game: &Game) {
+        self.games += 1;
+        self.turns += usize::from(game.result.turns);
+        self.decisions += game.decisions;
+        self.refused += game.refused;
+    }
+}
+
+pub(super) fn points(game: &Game, me: SideId) -> u8 {
+    match game.result.winner {
+        None => 1,
+        Some(winner) => u8::from(winner == me) * 2,
+    }
+}
+
+pub(super) fn intervene(teams: &[Team;2], draw: u64, me: SideId, policy: &Exchange,
+                        rival: &dyn Agent, proposal: Choice,
+                        opener: Option<&dyn Agent>) -> Result<(Game, Choice)> {
+    let first = First { policy, proposal, actual: OnceLock::new() };
+    let agents = SideId::BOTH.map(|s| if s == me { &first as &dyn Agent } else { rival });
+    let initial = opener.map(|foe| SideId::BOTH.map(|s| if s==me { policy as &dyn Agent } else { foe }));
+    let game = if let Some(initial) = initial { verified_from(teams,draw,initial,agents)? }
+        else { verified(teams,draw,agents)? };
+    Ok((game, first.actual.into_inner().ok_or("missing opening action")?))
 }
 
 #[test]
@@ -189,20 +203,4 @@ fn unsupported_agent_cannot_invoke_a_fallback() {
     let teams = [524288000,524288001].map(|key| super::generate(&source,key).unwrap());
     assert_eq!(verified(&teams, 7, [&Missing, &super::simple::Simple]).err().as_deref(),
         Some("empty decision"));
-}
-
-#[test]
-fn next_compares_public_events_and_private_requests() {
-    let draw = 842137601;
-    let source = super::generator().unwrap();
-    let teams = [2*draw,super::prior::BANK+1].map(|k| super::generate(&source,k).unwrap());
-    let policy = super::trial::incumbent().unwrap();
-    let run = || after_one(&teams,draw,[&policy,&policy],SideId::P1).unwrap().unwrap();
-    let frame = run();
-    let mut shorter = run();
-    assert!(shorter.lines.pop().is_some());
-    assert_ne!(shorter,frame);
-    let mut private = run();
-    private.own.updated = !private.own.updated;
-    assert_ne!(private,frame);
 }
