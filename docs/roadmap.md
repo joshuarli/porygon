@@ -174,8 +174,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Run the [full-policy distillation test](paired-search.md#distilling-the-complete-visits-policy)
-   on fresh decisions. Keep the all-Visits intervention labels for
+   Both [full-policy fits](paired-search.md#full-policy-results)
+   improved held-out Visits imitation. Retire the smoke, training
+   and test draws at 442368000, 445644800 and 448921600. Compare
+   the selected soft model with confidence alone and the unmodified
+   search at matched CPU. Keep the all-Visits intervention labels for
    development. Reserve fresh seeds for every generation. Calibrate spending separately
    from the screen. Require two fresh matched-CPU windows before
    promotion. Only a replicated improvement can teach a second generation.

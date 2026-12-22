@@ -708,3 +708,56 @@ collector discards the in-memory block. Use an absent output directory
 for fitting. Both fits must read the same training corpus. The scorer
 returns per-game costs, shares and agreement alongside the two models
 and the four simultaneous lower bounds.
+
+### Full-policy results
+
+**Select the soft model for a fresh search-allocation experiment.**
+At 1ccbe77 both models beat each frozen control on held-out teacher
+mass. The small soft versus hard difference decided selection by the
+frozen rule. There was no test of superiority between the two fits.
+No game-strength comparison entered the selection.
+
+| Policy | Mean teacher mass | Top action matches | vs Student32, lower | vs Exchange48, lower |
+| --- | ---: | ---: | ---: | ---: |
+| Soft | 0.298096 | 13642 (51.57%) | +0.020217, +0.007626 | +0.035426, +0.022505 |
+| Hard | 0.297308 | 13610 (51.45%) | +0.019429, +0.006850 | +0.034638, +0.021736 |
+| Student32 | 0.277879 | 12244 (46.29%) | | |
+| Exchange48 | 0.262670 | 10433 (39.44%) | | |
+
+The split check found 9224 distinct rosters including the prior
+and smoke draw. All 2560 measured games completed and replayed.
+The 101349 training and 26451 evaluation targets cover every searched
+non-preview root. Coverage excludes fallback and forced actions.
+The calls include retries. Unknown item projections count repeated
+hypotheses. Mass averages games equally. Top action matches pool
+eligible calls. Each test game contributes one paired difference.
+
+| Split | Calls | Previews | Forced | Fallback | Samples | Iterations | Short roots | Unknown items | Decision CPU s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Train | 110996 | 4096 | 3256 | 2295 | 527212 | 2591283000 | 11 | 46868 | 2663.910 |
+| Test | 28759 | 1024 | 914 | 370 | 137364 | 682625000 | 10 | 12487 | 689.969 |
+
+Six workers interleaved four successive fit blocks and one test
+block, repeating 16 times on a shared macOS arm64 M5 Max. The
+collection used 588.98 s elapsed, 3367.23 s process CPU and at most
+32817152 bytes child RSS. The fit and comparison used 8.09 s CPU
+and 420872192 bytes peak RSS. These measurements include replay.
+
+The [archive](../probes/search/evidence/distill) includes original
+traces, block counters, per-game costs, models, decisions summarized
+by game and paired estimates. On the collection revision, use a fresh
+directory for uncompressed data. The smoke games are separate.
+
+```sh
+r=probes/search/evidence/distill
+for split in train test; do
+  gzip -dc "$r/$split-traces.tsv.gz" > "$TMPDIR/$split.tsv" || exit 1
+done
+"$s" distill fit "$TMPDIR/train.tsv" "$TMPDIR/test.tsv" "$TMPDIR/fit" || exit 1
+for file in hard.txt soft.txt train.tsv test.tsv scores.tsv comparison.txt; do
+  cmp "$TMPDIR/fit/$file" "$r/$file" || exit 1
+done
+```
+
+All six outputs reproduced byte for byte. Corrupting the first
+checksum rejected the fit before any output directory was published.
