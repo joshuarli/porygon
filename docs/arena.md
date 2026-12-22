@@ -474,3 +474,56 @@ PORYGON_SEARCH="visits:$n" "$s" projection "v7:$PRIOR" 5 250 "$((first+16*i))" 1
 target/release/porygon verify "$out"
 target/release/examples/v4 "v7-$n" verify "probes/search/evidence/v7-$n"
 ```
+
+### Matched v7 development baseline
+
+The [fourth attempt](../probes/search/evidence/v7-22k) alternates
+4000, 5000, 4000, 5000 and 4000 iterations. Each sample still has
+equal weight. Both windows met the frozen CPU tolerance.
+
+| First seed | Native / rival CPU s | Points / 256 |
+| --- | --- | ---: |
+| 360448000 | 141.319 / 143.843 | 116 |
+| 363724800 | 147.738 / 143.782 | 122 |
+
+All 512 games replayed, including games with 23 empty intersections.
+The 256 pairs scored 238/512 (46.48%). Using the paired Hoeffding
+radius sqrt(log(160)/(2 × 256)) for four development attempts gives
+36.53–56.44%. This adjustment covers those four looks alone. It
+does not establish parity or improvement over v5 on different draws.
+The probe checked each returned work count. The per-game work.tsv
+sums 13102 full decisions and one four-sample decision for 288262000
+iterations. Like cpu.tsv this is an observation from the run.
+
+Use ad5e586 for the three original threshold runs. The new probe
+explicitly rounds thresholds to the next multiple of 1000. For the
+fourth run use the same block procedure above with these commands.
+Count samples lines by length and sum projection_iterations per game
+to reconstruct work.tsv from logs.
+
+```sh
+PORYGON_SEARCH=visits-22k "$s" projection "v7:$PRIOR" 5 250 "$((first+16*i))" 16 "$out" 2>"$out.log"
+target/release/porygon verify "$out"
+target/release/examples/v4 v7-22k verify probes/search/evidence/v7-22k
+```
+
+### Slow Start and Choice Scarf
+
+At 353894434 P1, Regigigas entered on turn nine with Slow Start.
+Muk-Alola moved first with Knock Off on turn eleven. The pinned
+inference used 236 Speed for Regigigas and inferred Choice Scarf,
+then retracted it after Drain Punch on turn twelve. The generated
+Muk held Assault Vest and had 199 Speed. Halving the user's speed
+to 118 during the observed volatile removed both the inference and
+warning through turn 24. This audit isolates one speed modifier.
+It leaves v7 unchanged and does not qualify rounding with stacked
+modifiers. The generated opponent set is used only for diagnosis.
+
+```sh
+target/release/examples/channel blocks probes/search/evidence/v7-3750 |
+  awk '/^game/{p=$2==353894434 && $3=="P1"}p' > "$TMPDIR/choice"
+export PYTHONPATH="$PWD/tools:$PYTHONPATH"
+for mode in '' --slow-start; do
+  python3 -c 'import logging, foul_play_audit as f; logging.basicConfig(level=logging.INFO); f.main()' --adapter v7 ${mode:+"$mode"} "$PRIOR" < "$TMPDIR/choice"
+done
+```

@@ -3,6 +3,20 @@ use pikapro::{Battle, BattleOptions, Seed, SideId};
 use pikapro_view::{OwnOverlay, PublicTracker};
 
 #[test]
+fn visits_budget_matches_donor_batch_boundaries() {
+    for threshold in [3550, 3750, 4000, 4100, 4400] {
+        let mut state = State::default();
+        let (ours, theirs) = state.root_get_all_options();
+        let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, threshold);
+        assert_eq!(result.iteration_count, Policy::BudgetedVisits(threshold).iterations(0));
+    }
+    let schedule = |policy: Policy| (0..policy.budget().0).map(|i| policy.iterations(i)).collect::<Vec<_>>();
+    assert_eq!(schedule(Policy::Visits22k), [4000,5000,4000,5000,4000]);
+    assert_eq!(schedule(Policy::Race), [2000,2000,2000,2000,4000,4000,4000]);
+    check_isolation(Policy::Visits22k);
+}
+
+#[test]
 fn calibrated_visits_preserves_sample_count_and_observation_isolation() {
     let policy = visit_budget("4100").unwrap();
     assert_eq!(policy.budget(), (5, 4100));

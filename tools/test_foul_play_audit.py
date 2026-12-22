@@ -8,11 +8,25 @@ import poke_engine
 from fp import constants
 from fp.battle.state import Battle, Pokemon
 from fp.config import FoulPlayConfig
-from foul_play_audit import Audit, avalanche_rolls, preceding_hit, replay, selected, shields_down
+from foul_play_audit import Audit, avalanche_rolls, preceding_hit, replay, selected, shields_down, slow_start_speed
 from foul_play_v7 import boosted_press
 
 
 class ChannelTests(unittest.TestCase):
+    def test_slow_start_requires_own_active_volatile(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        for side in (battle.user, battle.opponent):
+            side.active = Pokemon("regigigas", 100)
+            side.active.ability = "slowstart"
+            side.active.stats[constants.SPEED] = 236
+            side.active.volatile_statuses.append("slowstart")
+            self.assertEqual(battle.get_effective_speed(side), 236)
+        self.assertEqual(slow_start_speed(battle, battle.user), 118)
+        self.assertEqual(slow_start_speed(battle, battle.opponent), 236)
+        battle.user.active.volatile_statuses.clear()
+        self.assertEqual(slow_start_speed(battle, battle.user), 236)
+
     def test_shields_down_preserves_hp_before_the_first_hit(self):
         FoulPlayConfig.pokemon_format = "gen9ou"
         battle = Battle("audit")

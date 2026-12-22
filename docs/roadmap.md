@@ -59,6 +59,13 @@ used 65536 paired trials. Neither cleared a development screen.
 Retire evaluation schedules 308019200, 311296000, 314572800 and
 317849600 including all three opponent windows in each.
 
+The [v7 development baseline](arena.md#matched-v7-development-baseline)
+scored 238/512 (46.48%, adjusted paired interval 36.53–56.44%).
+Both windows matched process CPU with Visits at up to 22000 iterations.
+Three earlier settings failed matching. Retire 32 pairs at 337510400
+and 128 pairs at each of the eight [window starts](arena.md#v7-process-cpu-calibration).
+Keep this as a spending control. Parity and learned gains remain open.
+
 The [paired Visits experiment](paired-search.md) at 5f6af6d trained
 on 2251 close decisions. Eight continuations scored 95/192 against
 v7 versus 93 for Visits and 97 for one continuation. Against Simple
@@ -84,6 +91,10 @@ tolerance. Retire 334233600–334233631. Keep Visits as teacher.
 On [123 disjoint development roots](paired-search.md#out-of-training-preference-check)
 neither model improved seed-averaged score. Keep both as rejected
 controls. Avoid scaling the same training recipe.
+The [selective override](paired-search.md#selective-overrides) also
+lost ground. [Fresh beliefs](paired-search.md#fresh-beliefs-on-reversals)
+gave four jointly decisive comparisons, all on one seed. Three agreed
+and one reversed. That sample cannot establish label reliability.
 
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
@@ -114,13 +125,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    [V7](arena.md) resolved three critical Body Press contradictions
    on replay. The [public hit audit](arena.md#public-hit-audit) resolved
    both Avalanche contradictions at 298188926 offline. Qualify a live
-   implementation separately. Investigate the remaining eleven cases,
-   starting with per-hit damage attribution for Beat Up and Icicle Spear.
+   implementation separately. Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
+   to test donor roll corrections and the [Slow Start case](arena.md#slow-start-and-choice-scarf)
+   to test live speed inference. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Test whether repeated independent particle draws preserve the sign
-   of a Visits advantage when the original eight trials disagree.
-   Compare selective overrides against keeping the leader on ties
-   using disjoint training and evaluation seeds. Calibrate spending separately
+   Measure Visits label agreement across independent team seeds and
+   reserve fresh seeds for evaluating any new generation. Calibrate spending separately
    from the screen. Require two fresh matched-CPU windows before
    promotion. Only a replicated improvement can teach a second generation.
    Ablate the prior, search and fallback on common draws
@@ -138,7 +148,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    retained proposals in 351/512 games without refills. Matched Tera
    Brier loss rose from 0.610109 to 0.679830. Fresh proposals recovered
    82 games and reduced matched loss to 0.612087 at higher work.
-   Control particle count when testing calibration. Test guided-seeds
+   At [equal counts](reconstruction.md#holding-particle-count-fixed)
+   filtering reduced loss by 0.017331 on surviving games. Test guided-seeds
    against guided-reuse on common draws with matched spending. The fresh
    v3 pilots improved coverage but left score differences unresolved.
 4. Qualify v4 against Showdown requests for hidden trapping, locked moves,

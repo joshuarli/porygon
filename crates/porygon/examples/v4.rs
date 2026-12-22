@@ -74,7 +74,7 @@ const V7: Trial = Trial {
     block: 16,
     policy: "projection-BudgetedVisits(4100)-c20ef5b52f2e489be54a7b4876f499ad4e19642effbfda3e2c64b410a5286058",
     id: "839c87cfb0369b40151dac60143f9f4d3fd1dd03080c42b14f8bdf88de3d120d",
-    factor: 120.,
+    factor: 160.,
 };
 
 const V7_RECALIBRATED: Trial = Trial {
@@ -88,6 +88,13 @@ const V7_INTERPOLATED: Trial = Trial {
     first: [353894400, 357171200],
     policy: "projection-BudgetedVisits(3750)-c20ef5b52f2e489be54a7b4876f499ad4e19642effbfda3e2c64b410a5286058",
     id: "e5fdaf574f1ca8f5151dac60143f9f4d9f146e006235d9203f9181ef729dd2e7",
+    ..V7
+};
+
+const V7_BATCHED: Trial = Trial {
+    first: [360448000, 363724800],
+    policy: "projection-Visits22k-74b669b1f86da88cd3faf90ce6bac83cea81ab8f483713a158639dc2feb78d70",
+    id: "e6e5b4b282a7d0e2c092b23a2cfed1ff28f149c4a5e449618a30bb431dbc57af",
     ..V7
 };
 
@@ -230,7 +237,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
             }
         }
     }
-    for previous in [&V7, &V7_RECALIBRATED] {
+    for previous in [&V7, &V7_RECALIBRATED, &V7_INTERPOLATED] {
         if trial.benchmark != V7.benchmark || trial.first == previous.first { break; }
         for first in previous.first {
             for seed in first..first+8*previous.block {
@@ -307,7 +314,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
 
 fn main() -> Result<(), String> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let help = "v4 TRIAL pack RAW NEW_DIR | v4 TRIAL verify DIR\nTRIAL is 3k, 7k, bounded, v5, v7-4100, v7-3550 or v7-3750. Replay both windows. V4 checks the 35% gate. V5 and V7 check CPU matching only. See docs/arena.md.";
+    let help = "v4 TRIAL pack RAW NEW_DIR | v4 TRIAL verify DIR\nTRIAL is 3k, 7k, bounded, v5, v7-4100, v7-3550, v7-3750 or v7-22k. Replay both windows. V4 checks the 35% gate. V5 and V7 check CPU matching only. See docs/arena.md.";
     if args.iter().any(|a| a == "--help" || a == "-h") { println!("{help}"); return Ok(()); }
     let trial = match args.first().and_then(|x| x.to_str()) {
         Some("3k") => &PILOT,
@@ -317,6 +324,7 @@ fn main() -> Result<(), String> {
         Some("v7-4100") => &V7,
         Some("v7-3550") => &V7_RECALIBRATED,
         Some("v7-3750") => &V7_INTERPOLATED,
+        Some("v7-22k") => &V7_BATCHED,
         _ => return Err(help.into()),
     };
     let seats = manifests(trial)?;
@@ -353,6 +361,11 @@ fn score_by_seat_and_reject_invalid_records() {
     assert!(manifests(&V7).is_ok());
     assert!(manifests(&V7_RECALIBRATED).is_ok());
     assert!(manifests(&V7_INTERPOLATED).is_ok());
+    assert!(manifests(&V7_BATCHED).is_ok());
+    assert_eq!(BOUNDED.factor, 3. * 40.);
+    for trial in [&V7, &V7_RECALIBRATED, &V7_INTERPOLATED, &V7_BATCHED] {
+        assert_eq!(trial.factor, 4. * 40.);
+    }
     for (seat, win, loss) in [(SideId::P1,Outcome::P1,Outcome::P2), (SideId::P2,Outcome::P2,Outcome::P1)] {
         assert_eq!(points(win,seat), Ok(1.));
         assert_eq!(points(loss,seat), Ok(0.));
