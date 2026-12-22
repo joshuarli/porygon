@@ -1,6 +1,7 @@
 //! Offline search on public evidence. Pikapro alone adjudicates matches.
 #[path = "../../../crates/porygon/examples/arena.rs"]
 mod arena;
+mod allocation;
 mod continuations;
 mod distill;
 mod reanalysis;
@@ -251,6 +252,7 @@ fn systematic(size: usize, count: usize, offset: usize, draw: usize) -> usize {
 
 struct Projection {
     policy: Policy,
+    allocation: Option<allocation::Allocation>,
     judge: Option<porygon::student::Student>,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
     posterior: Option<(posterior::Pool, posterior::Model)>,
@@ -291,7 +293,8 @@ impl Projection {
             id.write(include_bytes!("posterior.rs"));
             Some((posterior::Pool::new(&prior), model))
         } else { None };
-        Ok(Self { policy, prior, posterior, fallback, judge: None, name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
+        Ok(Self { policy, prior, posterior, fallback, judge: None, allocation: None,
+            name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
     fn sample(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
@@ -402,7 +405,8 @@ impl Projection {
         let mut scores: Vec<(Action, f64)> = Vec::new();
         let start = Instant::now();
         let mut samples = 0;
-        let count = self.policy.budget().0;
+        let mut plan = self.allocation.as_ref().and_then(|a| a.begin(legal.request()));
+        let count = self.policy.budget().0 + plan.as_ref().map_or(0, allocation::Plan::extra);
         let mut offsets = [0; 6];
         for index in 0..count {
             if samples > 0 && start.elapsed() >= Duration::from_millis(60) { break; }
@@ -415,7 +419,8 @@ impl Projection {
                 ours.retain(|a| scores.iter().any(|(b, _)| a == b));
             }
             if ours.is_empty() || theirs.is_empty() { return None; }
-            let (time, work) = self.policy.limit(index);
+            let slot = if plan.is_some() && index >= 5 { index-2 } else { index };
+            let (time, work) = self.policy.limit(slot);
             let result = perform_mcts(&mut state, ours, theirs, time, work);
             if matches!(self.policy, Policy::Visits21k | Policy::Visits22k | Policy::PacedVisits(_)
                 | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
@@ -428,12 +433,14 @@ impl Projection {
             }
             samples += 1;
             observe(&result);
+            let done = plan.as_mut().is_some_and(|p| p.observe(index, &result, v, legal, rng));
             for node in result.s1 {
                 let weight = self.policy.weight(&node, result.iteration_count);
                 if let Some(entry) = scores.iter_mut().find(|x| x.0 == node.move_choice) {
                     entry.1 += weight;
                 } else { scores.push((node.move_choice, weight)); }
             }
+            if done { break; }
         }
         eprintln!("samples {samples}");
         Some(scores)
@@ -522,6 +529,8 @@ Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, a
 Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1000).
 Use paced-visits:N for five samples. Samples 1 and 3 each use 5 ms.
 Split N fixed batches (3 to 30, each 1000 iterations) evenly over samples 2, 4 and 5, earlier first.
+Use confidence-visits or distilled-visits to reallocate the last two fixed samples inside a game.
+Example: PORYGON_SEARCH=distilled-visits porygon-search projection simple 5 250 462028800 2 trial
 Use visits-21k for up to five samples of 4000, 4000, 5000, 4000 and 4000 iterations.
 Use visits-22k for up to five samples of 4000, 5000, 4000, 5000 and 4000 iterations.
 Controls for visits-22k: small-prior uses 1024 teams, heuristic-fallback changes unsupported decisions,
@@ -590,6 +599,10 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok("visits-21k") => Policy::Visits21k,
             Ok(text) if text.starts_with("paced-visits:") => pace(&text[13..])?,
             Ok("visits-22k") => Policy::Visits22k,
+            Ok(mode @ ("confidence-visits" | "distilled-visits")) => {
+                let agent = allocation::engine(mode == "distilled-visits")?;
+                return arena::run(Some(Box::new(agent)), None);
+            }
             Ok("uniform-sets") => Policy::Inference(posterior::Model::Uniform),
             Ok("calibrated-sets") => Policy::Inference(posterior::Model::Calibrated),
             Ok("small-prior") => Policy::SmallPrior,

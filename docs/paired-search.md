@@ -761,3 +761,23 @@ done
 
 All six outputs reproduced byte for byte. Corrupting the first
 checksum rejected the fit before any output directory was published.
+
+## Allocating the last two samples
+
+On the first 128 training games, 6236 non-preview roots had five
+samples. On 1758, the first three samples agreed on their leader
+with at least 40% mean visit support. On 1684 of these both remaining
+samples selected the same leader. This descriptive calculation used
+the first visible slot for ties. Live selection uses the donor menu's
+last maximum as in Visits.
+
+Use `PORYGON_SEARCH=confidence-visits` to stop after those three
+samples, or `distilled-visits` to additionally require agreement
+from the [selected soft model](#full-policy-results). The model uses
+only its own view and visible menu. It can veto an early exit.
+It never replaces the search decision. Each early exit saves one
+pair of fixed samples. The next non-preview decision that continues
+past five samples may spend one saved pair on fresh determinizations.
+Charge the pair at the sixth sample, keep the existing 60 ms cutoff
+on starting another sample and discard remaining credit at the next
+preview. The arena runs one game per agent at a time.
