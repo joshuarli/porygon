@@ -42,7 +42,7 @@ impl Drop for Peer {
 impl Peer {
     fn start(prior: &str, ms: u32) -> Result<(Self, String)> {
         let (script, greeting_prefix, prior) = match prior.split_once(':') {
-            Some((ver @ ("v2" | "v3" | "v4" | "v5" | "v6" | "v7"), path)) =>
+            Some((ver @ ("v2" | "v3" | "v4" | "v5" | "v6" | "v7" | "v8"), path)) =>
                 (format!("tools/foul_play_{ver}.py"), "porygon-fp-2 ", path),
             _ => ("tools/foul_play_match.py".to_string(), "porygon-fp-1 ", prior),
         };
@@ -230,7 +230,8 @@ arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 POLICY is random, heuristic, lead:FILE, exchange:FILE, student:FILE, arbiter:FILE, preference:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, guided-refresh, guided-reuse, guided-seeds, guided-strata, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
-OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR, v6:DIR or v7:DIR.
+OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR, v6:DIR, v7:DIR or v8:DIR.
+V8 requires the release hit_rolls example from probes/search. Example: arena heuristic v8:prior 5 250 386662400 2 trial
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
 Use a fresh OUT. Only a complete run publishes pairs.tsv.
@@ -337,10 +338,14 @@ pub fn run(extra: Option<Box<dyn Agent>>) -> Result<()> {
         "search" => (Rival::Native(Box::new(Search::default())), Search::default().name().to_owned()),
         _ => {
             let (process, fingerprint) = Peer::start(prior, ms)?;
-            let version = if let Some((ver @ ("v3" | "v4" | "v5" | "v6" | "v7"), _)) = prior.split_once(':') {
+            let version = if let Some((ver @ ("v3" | "v4" | "v5" | "v6" | "v7" | "v8"), _)) = prior.split_once(':') {
                 let mut source = porygon::contract::Fnv1a::new();
-                for layer in ["v3", "v4", "v5", "v6", "v7"] {
+                for layer in ["v3", "v4", "v5", "v6", "v7", "v8"] {
                     source.write(&std::fs::read(format!("tools/foul_play_{layer}.py"))?);
+                    if layer == "v8" {
+                        let suffix = std::env::consts::DLL_SUFFIX;
+                        source.write(&std::fs::read(format!("target/search/release/examples/libhit_rolls{suffix}"))?);
+                    }
                     if layer == ver { break; }
                 }
                 format!("fp-{ver}-{}", hex(&source.digest()))

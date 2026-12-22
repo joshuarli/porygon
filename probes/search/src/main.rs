@@ -180,6 +180,7 @@ fn read_clock(clock: libc::clockid_t) -> Option<Duration> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Policy {
     Visits,
+    Visits21k,
     Visits22k,
     Inference(posterior::Model),
     SmallPrior,
@@ -197,7 +198,7 @@ enum Policy {
 impl Policy {
     fn budget(self) -> (usize, u32) {
         match self {
-            Self::Visits | Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback
+            Self::Visits | Self::Visits21k | Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback
             | Self::Values | Self::Stratified | Self::Advice => (5, 4000),
             Self::ExchangeOnly => (0, 0),
             Self::BudgetedVisits(iterations) => (5, iterations),
@@ -209,6 +210,7 @@ impl Policy {
 
     fn iterations(self, index: usize) -> u32 {
         match self {
+            Self::Visits21k if index == 2 => 5000,
             Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback if matches!(index, 1 | 3) => 5000,
             Self::Race if index >= 4 => 4000,
             _ => self.budget().1.div_ceil(1000) * 1000,
@@ -217,7 +219,7 @@ impl Policy {
 
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
-            Self::Visits | Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback
+            Self::Visits | Self::Visits21k | Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback
             | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
                 f64::from(node.visits) / f64::from(iterations.max(1))
             }
@@ -399,7 +401,7 @@ impl Projection {
             if ours.is_empty() || theirs.is_empty() { return None; }
             let work = self.policy.iterations(index);
             let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, work);
-            if matches!(self.policy, Policy::Visits22k | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
+            if matches!(self.policy, Policy::Visits21k | Policy::Visits22k | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
                 assert_eq!(result.iteration_count, work, "donor iteration drift");
                 eprintln!("projection_iterations {}", result.iteration_count);
             }
@@ -485,6 +487,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, advice or paired:MODEL.
 Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1000).
+Use visits-21k for up to five samples of 4000, 4000, 5000, 4000 and 4000 iterations.
 Use visits-22k for up to five samples of 4000, 5000, 4000, 5000 and 4000 iterations.
 Controls for visits-22k: small-prior uses 1024 teams, heuristic-fallback changes unsupported decisions,
 exchange-only skips search and uses Exchange48 on all non-forced decisions.
@@ -536,6 +539,7 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         }
         let policy = match std::env::var("PORYGON_SEARCH").as_deref() {
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
+            Ok("visits-21k") => Policy::Visits21k,
             Ok("visits-22k") => Policy::Visits22k,
             Ok("uniform-sets") => Policy::Inference(posterior::Model::Uniform),
             Ok("calibrated-sets") => Policy::Inference(posterior::Model::Calibrated),

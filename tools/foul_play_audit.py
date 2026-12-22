@@ -13,7 +13,7 @@ from unittest.mock import patch
 from poke_engine import State
 from fp import __file__ as fp_file
 from fp.battle import inference, protocol
-from fp.battle.state import Battle, Battler, LastUsedMove
+from fp.battle.state import Battle, LastUsedMove
 from fp.config import FoulPlayConfig
 from fp.search.poke_engine_helpers import battle_to_poke_engine_state
 from foul_play_match import REVISION, load_prior, preview, revival_target
@@ -22,16 +22,10 @@ from foul_play_v3 import cure_by_identity, end_effect
 import foul_play_v5
 import foul_play_v6
 import foul_play_v7
+import foul_play_v8
+from foul_play_v8 import preceding_hit, slow_start_speed, upstream_speed
 
 upstream_form_change = protocol.form_change
-upstream_speed = Battle.get_effective_speed
-
-
-def slow_start_speed(battle: Battle, battler: Battler) -> int:
-    speed = upstream_speed(battle, battler)
-    if battler is battle.user and "slowstart" in battler.active.volatile_statuses:
-        return speed // 2
-    return speed
 
 
 def shields_down(battle: Battle, fields: list[str]) -> None:
@@ -42,25 +36,6 @@ def shields_down(battle: Battle, fields: list[str]) -> None:
     hp = actor.hp
     upstream_form_change(battle, fields)
     actor.hp = hp
-
-
-def preceding_hit(events: list[str], actor: str) -> str | None:
-    previous = None
-    hit = None
-    for line in events:
-        fields = line.split("|")
-        match fields:
-            case ["", "move", source, move, target, *_]:
-                if source.startswith(actor + "a:") and move == "Avalanche":
-                    return hit if previous and previous[:2] == (target, source) else None
-                previous = (source, target, protocol.normalize_name(move))
-                hit = None
-            case ["", "-damage", victim, _] if previous and previous[1] == victim:
-                hit = previous[2]
-            case ["", "switch" | "drag" | "turn" | "upkeep" | "faint" | "move", *_]:
-                previous = None
-                hit = None
-    return None
 
 
 def avalanche_rolls(helper: Path, state: State, actor: str, hit: str) -> list[int]:
@@ -173,7 +148,7 @@ def main() -> None:
                         help="v7 audit only, preserve event-time HP during own Minior form changes")
     parser.add_argument("--slow-start", action="store_true",
                         help="v7 audit only, halve own speed during the observed Slow Start volatile")
-    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7"), default="v3",
+    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7", "v8"), default="v3",
                         help="replay protocol handling, without invoking search (default v3)")
     args = parser.parse_args()
     root = Path(fp_file).resolve().parent.parent
@@ -191,15 +166,19 @@ def main() -> None:
     audit = Audit(args.avalanche)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
+    if args.adapter == "v8":
+        foul_play_v8.native()
+        audit.original = foul_play_v8.check
+    speed = slow_start_speed if args.slow_start or args.adapter == "v8" else upstream_speed
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
     with patch.object(inference, "_do_check", audit.check), \
-         patch.object(Battle, "get_effective_speed", slow_start_speed if args.slow_start else upstream_speed), \
+         patch.object(Battle, "get_effective_speed", speed), \
          patch.object(protocol, "form_change", shields_down if args.shields_down else protocol.form_change), \
-         patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7"} else protocol.move), \
+         patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7", "v8"} else protocol.move), \
          patch.object(protocol, "curestatus", cure_by_identity), \
          patch.object(protocol, "end_volatile_status", end_effect):
-        replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter in {"v5", "v6", "v7"})
+        replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter in {"v5", "v6", "v7", "v8"})
 
 
 if __name__ == "__main__":

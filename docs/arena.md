@@ -1,5 +1,69 @@
 # Offline Gen 9 OU arena
 
+## V8 live inference
+
+V8 retains v7 and uses a preceding public hit to seed the damage
+history for Avalanche. It also halves own speed during Slow Start.
+The Rust helper runs inside the Foul Play process. Its CPU is charged
+to that process. The adapter identity includes the loaded library's
+bytes. A rebuild on another platform may have a different identity.
+Only pinned poke-engine state strings may cross this C interface.
+An invalid trigger or failed calculation stops the game.
+
+Replay v5 and v7-3750 through both adapters in the pinned CPython
+3.12 environment. Both completed all 1024 games. Empty intersections
+fell from 13 to 11 and from 21 to 18 respectively. All five removed
+rows concerned Avalanche. Every other JSON record was identical after
+compact serialization. The Muk-Alola warning disappeared. This test
+replays fixed choices. It does not demonstrate independent strength,
+qualify other reverse checks or cover all combinations of speed effects.
+
+```sh
+cargo build --release --locked --offline --manifest-path probes/search/Cargo.toml --target-dir target/search --example hit_rolls --example avalanche --bin porygon-search
+cargo build --release --locked --offline -p porygon --bins --example channel
+python3 -m unittest discover -s tools -p 'test_foul_play*.py'
+for v in v5 v7-3750; do
+  target/release/examples/channel blocks "probes/search/evidence/$v" > "$out/$v.channel" || exit 1
+  for a in v7 v8; do
+    python3 tools/foul_play_audit.py --adapter "$a" "$PRIOR" < "$out/$v.channel" > "$out/$v.$a.jsonl" || exit 1
+  done
+  jaq -c 'select(.move!="avalanche")' "$out/$v.v7.jsonl" > "$out/$v.other"
+  jaq -c . "$out/$v.v8.jsonl" > "$out/$v.after"
+  cmp "$out/$v.other" "$out/$v.after" || exit 1
+done
+```
+
+### V8 calibration
+
+Two eight-game smoke runs used seeds 386662400 and 389939200.
+Both replayed and produced no empty intersections. Retire both.
+The second used the final Python callback and spent 7.234 / 6.583
+native / v8 CPU seconds. Then reuse 32 pairs from 393216000 in two
+concurrent 16-pair blocks, keeping the v7 settings for all other
+budgets. Discard these calibration games from scoring.
+
+| Arm | Iterations per full decision | Native / v8 CPU s | Ratio |
+| --- | ---: | ---: | ---: |
+| visits-22k | 22000 | 43.126 / 39.555 | 1.090 |
+| visits:4000 | 20000 | 34.483 / 36.582 | 0.943 |
+| visits-21k | 21000 | 34.358 / 36.120 | 0.951 |
+
+The [archive](../probes/search/evidence/v8-calibration) contains the
+second smoke test and all 192 calibration games. All 200 replayed.
+The cal, low and mid prefixes denote the three rows respectively.
+The low setting lacks returned iteration measurements. Use the
+v7 block procedure below with opponent v8:$PRIOR. The third row
+uses 4000, 4000, 5000, 4000 and 4000 iterations. Wall cutoffs,
+stochastic play and host load can all affect the measured ratio.
+
+Freeze Visits21k at the mid manifest for two fresh windows starting
+396492800 and 399769600. Use eight 16-pair blocks per window, four
+workers, both seats, Sets, 5 ms per rival sample and 250 ms ceilings.
+Keep every outcome. Reject if either ratio leaves 0.95–1.05 or a
+replay fails. Use a paired Hoeffding interval with factor 160 across
+up to four development attempts. This establishes a spending control
+only. Reserve fresh seeds for any claim of improvement.
+
 ## Known Avalanche discrepancy
 
 Both v7 contradictions at 298188926 follow direct hits on Avalugg.

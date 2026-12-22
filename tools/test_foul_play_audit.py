@@ -8,8 +8,9 @@ import poke_engine
 from fp import constants
 from fp.battle.state import Battle, Pokemon
 from fp.config import FoulPlayConfig
-from foul_play_audit import Audit, avalanche_rolls, preceding_hit, replay, selected, shields_down, slow_start_speed
+from foul_play_audit import Audit, avalanche_rolls, replay, selected, shields_down
 from foul_play_v7 import boosted_press
+from foul_play_v8 import library_path, maxima, native, preceding_hit, slow_start_speed
 
 
 class ChannelTests(unittest.TestCase):
@@ -114,6 +115,26 @@ class ChannelTests(unittest.TestCase):
             state = poke_engine.State(side_one=a, side_two=b)
             hit = moves[1] if actor == "user" else moves[0]
             self.assertEqual(avalanche_rolls(helper, state, actor, hit), [54, 81])
+
+    def test_in_process_avalanche_boundary(self):
+        if not library_path().is_file():
+            self.skipTest("build the search probe hit_rolls example")
+        library = native()
+        self.assertEqual(library.porygon_avalanche(0, b"tackle", b""), -1)
+        self.assertEqual(library.porygon_avalanche(1, None, None), -1)
+        self.assertEqual(library.porygon_avalanche(2, b"\xff", b""), -1)
+        for user, hit in [(True, "hornleech"), (False, "thunderbolt")]:
+            moves = ("avalanche", hit) if user else (hit, "avalanche")
+            a, b = [poke_engine.Side(pokemon=[poke_engine.Pokemon(
+                id="mew", types=("psychic", "typeless"), hp=300, maxhp=300,
+                moves=[poke_engine.Move(id=move)],
+            )]) for move in moves]
+            state = poke_engine.State(side_one=a, side_two=b)
+            before = state.to_string()
+            self.assertEqual(maxima(state, user=user, hit=hit), [54, 81])
+            self.assertEqual(state.to_string(), before)
+            with self.assertRaises(ValueError):
+                maxima(state, user=user, hit=hit+"\x00")
 
     def test_pinned_avalanche_rolls_omit_the_preceding_hit(self):
         def side(move):

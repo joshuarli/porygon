@@ -134,13 +134,15 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Target parity at matched process CPU. Preserve v4 through v7.
+1. Target parity at matched process CPU. Preserve v4 through v8.
    [V7](arena.md) resolved three critical Body Press contradictions
    on replay. The [public hit audit](arena.md#public-hit-audit) resolved
-   both Avalanche contradictions at 298188926 offline. Qualify a live
-   implementation separately. Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
-   to test donor roll corrections and the [Slow Start case](arena.md#slow-start-and-choice-scarf)
-   to test live speed inference. Keep unexplained reverse checks open.
+   both Avalanche contradictions at 298188926 offline.
+   [V8](arena.md#v8-live-inference) removed five Avalanche contradictions
+   and the Slow Start warning in 1024 replays. Retire both smoke draws
+   and the calibration schedule. Check the fresh v8 baseline.
+   Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
+   to test donor roll corrections. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.
    Measure Visits label agreement across independent team seeds and
    reserve fresh seeds for evaluating any new generation. Calibrate spending separately

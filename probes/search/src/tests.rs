@@ -11,6 +11,7 @@ fn visits_budget_matches_donor_batch_boundaries() {
         assert_eq!(result.iteration_count, Policy::BudgetedVisits(threshold).iterations(0));
     }
     let schedule = |policy: Policy| (0..policy.budget().0).map(|i| policy.iterations(i)).collect::<Vec<_>>();
+    assert_eq!(schedule(Policy::Visits21k), [4000,4000,5000,4000,4000]);
     assert_eq!(schedule(Policy::Visits22k), [4000,5000,4000,5000,4000]);
     for (policy, teams) in [(Policy::SmallPrior, 1024), (Policy::HeuristicFallback, 4096), (Policy::ExchangeOnly, 0)] {
         let agent = Projection::new(policy).unwrap();
@@ -23,6 +24,7 @@ fn visits_budget_matches_donor_batch_boundaries() {
         }
     }
     assert_eq!(schedule(Policy::Race), [2000,2000,2000,2000,4000,4000,4000]);
+    check_isolation(Policy::Visits21k);
     check_isolation(Policy::Visits22k);
     for model in [posterior::Model::Uniform, posterior::Model::Calibrated] {
         let policy = Policy::Inference(model);

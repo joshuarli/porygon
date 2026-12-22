@@ -1,33 +1,16 @@
-use poke_engine::{
-    choices::{Choices, MOVES},
-    engine::generate_instructions::calculate_both_damage_rolls,
-    state::State,
-};
-use std::{io, str::FromStr};
+#[path = "avalanche/rolls.rs"]
+mod rolls;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut lines = io::stdin().lines();
-    let actor = lines.next().ok_or("missing Avalanche side")??;
-    let prior = lines.next().ok_or("missing preceding move")??;
-    let mut state = State::deserialize(&lines.next().ok_or("missing donor state")??);
-    let hit = MOVES.get(&Choices::from_str(&prior).map_err(|_| "unknown hit")?)
-        .ok_or("missing hit")?.clone();
-    let avalanche = MOVES[&Choices::AVALANCHE].clone();
-    // Avalanche checks only whether the other side dealt positive damage.
-    let rolls = match actor.as_str() {
-        "user" => {
-            state.side_two.damage_dealt.damage = 1;
-            calculate_both_damage_rolls(&state, avalanche, hit, false).0
-        }
-        "opponent" => {
-            state.side_one.damage_dealt.damage = 1;
-            calculate_both_damage_rolls(&state, hit, avalanche, true).1
-        }
+    let mut lines = std::io::stdin().lines();
+    let actor = match lines.next().ok_or("missing Avalanche side")??.as_str() {
+        "user" => rolls::Actor::User,
+        "opponent" => rolls::Actor::Opponent,
         _ => return Err("unknown Avalanche side".into()),
     };
-    let [normal, critical] = rolls.as_deref().ok_or("no damage")? else {
-        return Err("expected ordinary and critical damage".into());
-    };
+    let prior = lines.next().ok_or("missing preceding move")??;
+    let state = lines.next().ok_or("missing donor state")??;
+    let [normal, critical] = rolls::calculate(actor, &prior, &state)?;
     println!("{normal} {critical}");
     Ok(())
 }

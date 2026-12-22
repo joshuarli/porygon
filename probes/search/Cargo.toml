@@ -7,6 +7,10 @@ version = "0.1.0"
 publish = false
 license = "MIT"
 
+[[example]]
+name = "hit_rolls"
+crate-type = ["cdylib"]
+
 [dependencies]
 libc = "0.2"
 porygon = { path = "../../crates/porygon" }
