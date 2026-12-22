@@ -193,9 +193,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    decisions under the same budget. Check the search-only control.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training
-   and test draws at 442368000, 445644800 and 448921600. Compare
-   the selected soft model with confidence alone and the unmodified
-   search at matched CPU. Keep the all-Visits intervention labels for
+   and test draws at 442368000, 445644800 and 448921600. The
+   [allocation trial](paired-search.md#allocation-results) failed
+   on three partial blocks and low spending. Retire calibration
+   at 458752000 and 462028800 and all four trial windows from
+   465305600 through 475136000. Keep the all-Visits intervention labels for
    development. Reserve fresh seeds for every generation. Calibrate spending separately
    from the screen. Require two fresh matched-CPU windows before
    promotion. Only a replicated improvement can teach a second generation.

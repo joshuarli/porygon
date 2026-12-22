@@ -847,6 +847,54 @@ The checker regenerates the roster keys and binds the two seat outcomes
 and clocks to every shard, policy, adapter, budget and seed. A nonzero
 exit after the four comparisons records a failed screen.
 
+### Allocation results
+
+**The screen failed.** At bafa8c5 three blocks stopped early.
+All 18372 completed [games and CPU receipts](../probes/search/evidence/allocation/paired.tar.gz)
+replayed from the extracted archive including the 36 games in partial
+blocks. No replacement games ran. The checker found 15496 distinct
+rosters including prior and retired training draws, then rejected
+the first missing block receipt.
+
+| Block | Games | First failure | Cause |
+| --- | ---: | --- | --- |
+| a14-confidence | 3/32 | 465305825 P2 | [Eiscue assertion](arena.md#v10-and-successive-ice-face-changes) at rival request 31 |
+| b04-base | 16/32 | 468582472 P1 | Native wall cap |
+| b04-distilled | 17/32 | 468582472 P2 | Native wall cap |
+
+The two wall failures occurred in the same second. Last decisions
+used 40.148 and 43.381 ms of process CPU respectively. That does
+not explain the 250 ms wall timeouts. The [block ledger](../probes/search/evidence/allocation/paired.tsv)
+includes all attempted native work. Each `cpu.tsv` and rival clock
+includes completed games only. The [failure ledger](../probes/search/evidence/allocation/failures.tsv)
+separates the unfinished attempts. Across 384 blocks the six-worker
+run took 2500.96 s and used 14515.10 CPU s on a busy M5 Max, with
+peak child RSS 88047616 bytes.
+
+For diagnosis only, exclude a14 and b04 in **all** arms. These
+post hoc counts show no consistent advantage for the learned veto.
+Several v9 CPU ratios also missed the lower spending limit of 0.95.
+All three arms used ten fixed batches.
+
+| Window | Games per arm | Points, Visits / confidence / distilled | Native CPU s, same order | Ratio to v9 |
+| --- | ---: | --- | --- | --- |
+| a | 992 | 466 / 474 / 457 | 668.704 / 657.492 / 655.900 | 0.947 / 0.923 / 0.941 |
+| b | 992 | 469 / 444 / 442 | 654.861 / 642.747 / 664.812 | 0.956 / 0.937 / 0.959 |
+| c | 2048 | 1742 / 1747 / 1743 | 1021.583 / 978.243 / 1009.827 | Simple |
+| d | 2048 | 1700 / 1722 / 1730 | 981.672 / 950.056 / 952.966 | Simple |
+
+```sh
+a=probes/search/evidence/allocation
+mkdir "$TMPDIR/allocation"
+tar -xzf "$a/paired.tar.gz" -C "$TMPDIR/allocation"
+printf '%s\n' "$TMPDIR/allocation/"* | xargs -n1 porygon verify
+target/release/examples/transfer allocation "$TMPDIR/allocation"
+```
+
+Expect the last command to exit nonzero on `a14-confidence`.
+Keep Visits unchanged. Retire all four windows including the
+unplayed tails.
+
 ## Forecasting the Visits outcome
 
 Use the complete self-play traces collected at 1ccbe77. Keep the
