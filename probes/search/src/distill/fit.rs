@@ -17,6 +17,8 @@ pub(super) enum Purpose<'a> {
     #[cfg(porygon_leaf)]
     Series(SideId),
     #[cfg(porygon_leaf)]
+    Duel([u32;2]),
+    #[cfg(porygon_leaf)]
     Generation(Option<&'a Projection>),
 }
 
@@ -56,6 +58,8 @@ enum Votes {
     Teacher,
     #[cfg(porygon_leaf)]
     Filter(bool),
+    #[cfg(porygon_leaf)]
+    Guarded(bool,u32),
 }
 
 impl Votes {
@@ -63,7 +67,7 @@ impl Votes {
         match self {
             Self::Teacher => TEACHER.budget().0,
             #[cfg(porygon_leaf)]
-            Self::Filter(normal) => if normal { 10 } else { 5 },
+            Self::Filter(normal) | Self::Guarded(normal,_) => if normal { 10 } else { 5 },
         }
     }
 
@@ -71,11 +75,13 @@ impl Votes {
         match self {
             Self::Teacher => (TEACHER.iterations(index),1.),
             #[cfg(porygon_leaf)]
-            Self::Filter(false) => (crate::Policy::PacedVisits(10).iterations(index),1.),
+            Self::Filter(false) | Self::Guarded(false,_) => (crate::Policy::PacedVisits(10).iterations(index),1.),
             #[cfg(porygon_leaf)]
-            Self::Filter(true) if index<5 => (1000,1.),
+            Self::Filter(true) | Self::Guarded(true,_) if index<5 => (1000,1.),
             #[cfg(porygon_leaf)]
             Self::Filter(true) => (crate::Policy::PacedVisits(super::series::FOLLOW).iterations(index-5),3.),
+            #[cfg(porygon_leaf)]
+            Self::Guarded(true,n) => (crate::Policy::PacedVisits(n).iterations(index-5),3.),
         }
     }
 }
@@ -84,14 +90,22 @@ fn distribution(text: &str, n: usize, report: &mut Report, votes: Votes) -> Opti
     let mut target = vec![0.; n];
     let mut samples = 0;
     let mut total = 0.;
+    let mut truncated = false;
     if text.is_empty() { return None; }
     for row in text.split(';') {
-        if samples >= votes.count() { return None; }
+        if truncated || samples >= votes.count() { return None; }
         let counts = row.split(',').map(str::parse::<u32>).collect::<std::result::Result<Vec<_>, _>>().ok()?;
         if counts.len() != n { return None; }
         let sum = counts.iter().try_fold(0u32, |x, &y| x.checked_add(y))?;
         let (expected,weight) = votes.batch(samples);
-        if sum == 0 || !sum.is_multiple_of(1000) || (expected != 0 && sum != expected) { return None; }
+        if sum == 0 || !sum.is_multiple_of(100) || (expected != 0 && sum > expected) { return None; }
+        truncated = !sum.is_multiple_of(1000) || (expected != 0 && sum < expected);
+        if truncated {
+            #[cfg(porygon_leaf)]
+            if !matches!(votes,Votes::Guarded(..)) { return None; }
+            #[cfg(not(porygon_leaf))]
+            return None;
+        }
         for (mass, visits) in target.iter_mut().zip(counts) {
             *mass += weight*f64::from(visits) / f64::from(sum);
         }
@@ -101,7 +115,7 @@ fn distribution(text: &str, n: usize, report: &mut Report, votes: Votes) -> Opti
     }
     report.samples += samples;
     for x in &mut target { *x /= total; }
-    if samples < votes.count() { report.partial += 1; }
+    if truncated || samples < votes.count() { report.partial += 1; }
     Some(target)
 }
 
@@ -145,6 +159,8 @@ impl Replay<'_> {
         #[cfg(porygon_leaf)]
         let votes = match self.purpose {
             Purpose::Series(actor) if actor==side => Votes::Filter(legal.request()==Request::Move),
+            Purpose::Duel(follow) => Votes::Guarded(legal.request()==Request::Move,follow[side.index()]),
+            #[cfg(porygon_leaf)]
             Purpose::Generation(_) => Votes::Filter(legal.request()==Request::Move),
             _ => Votes::Teacher,
         };
@@ -174,7 +190,7 @@ impl Replay<'_> {
         match self.purpose {
             Purpose::Check | Purpose::Value(_) => {}
             #[cfg(porygon_leaf)]
-            Purpose::Recover | Purpose::Series(_) | Purpose::Generation(_) => {}
+            Purpose::Recover | Purpose::Series(_) | Purpose::Duel(_) | Purpose::Generation(_) => {}
             Purpose::Learn { soft } => {
                 report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
             }
@@ -199,7 +215,7 @@ impl Agent for Reader<'_> {
         interrupt::checkpoint();
         let mut replay = self.0.lock().ok()?;
         #[cfg(porygon_leaf)]
-        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Generation(_)) {
+        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Duel(_) | Purpose::Generation(_)) {
             let r = &replay.report;
             let before = (r.ns,r.samples,r.iterations,r.forced,r.fallback,r.partial);
             let action = replay.next(v,legal,rng)?;
@@ -448,4 +464,27 @@ fn verify_weighted_reply_batches_and_preview_separately() {
     assert!(votes(preview,Votes::Filter(false)).is_some());
     assert!(votes(preview,Votes::Teacher).is_none());
     assert!(votes(preview,Votes::Filter(true)).is_none());
+}
+
+#[cfg(porygon_leaf)]
+#[test]
+fn accept_guarded_prefixes_only_at_the_final_sample_boundary() {
+    let vote = |text: &str,plan| {
+        let mut report = Report::default();
+        distribution(text,2,&mut report,plan).map(|_| (report.samples,report.partial,report.iterations))
+    };
+    let guarded = Votes::Guarded(true,6);
+    assert_eq!(vote("7,93",guarded),Some((1,1,100)));
+    for bad in ["0,0","10,91","0,1100","400,100;0,1000","250,749"] {
+        assert!(vote(bad,guarded).is_none());
+    }
+    let prefix = "1000,0;0,1000;0,1000;0,1000;0,1000;0,3000";
+    assert_eq!(vote(&format!("{prefix};0,1000"),guarded),Some((7,1,9000)));
+    assert!(vote(&format!("{prefix};0,1000;0,1000"),guarded).is_none());
+    let full = format!("{prefix};0,2000;0,2000;0,2000;0,2000");
+    assert_eq!(vote(&full,guarded),Some((10,0,16000)));
+    assert!(vote(&full,Votes::Guarded(true,5)).is_none());
+    assert!(vote("0,100",Votes::Filter(true)).is_none());
+    assert!(vote("0,100",Votes::Teacher).is_none());
+    assert!(vote("0,100",Votes::Guarded(false,6)).is_some());
 }

@@ -7,15 +7,22 @@ use std::time::Instant;
 pub(crate) const HELP: &str = "Use raw-replies:N or fitted-replies:N to restrict replies on normal moves.
   Five initial 1000-iteration samples precede two timed samples and N fixed batches.
   Prefix paced-visits, raw-replies or fitted-replies with guarded- for a shared 60 ms limit.
+  Use guarded-sampled-replies:N to draw one fitted reply per follow-up world.
   The guard polls every 100 visits. Votes include completed iterations only.
   Example: PORYGON_SEARCH=fitted-replies:5 porygon-search projection simple 5 250 609484800 1 trial";
 const MODEL: &str = include_str!("../../../evidence/replies/model.txt");
 const HEADER: &str = "visits-replies-1 623d40ecf0c18a3e2ab9e9ac7db8a79db5b7ca2b789da3e7f9955c42bc6a53fe";
 const KEEP: f64 = 0.85;
 
+enum ForecastRule {
+    Raw,
+    Fitted(Row),
+    Sampled(Row),
+}
+
 pub(crate) struct Filter {
     follow: Policy,
-    weights: Option<Row>,
+    rule: ForecastRule,
 }
 
 fn decode(text: &str) -> Option<Row> {
@@ -37,9 +44,10 @@ pub(super) fn frozen() -> Option<Row> {
 pub(crate) fn engine(text: &str) -> Result<Projection,String> {
     let (mode,n) = text.split_once(':').ok_or(HELP)?;
     let follow = pace(n)?;
-    let weights = match mode {
-        "raw-replies" => None,
-        "fitted-replies" => Some(frozen().ok_or("invalid reply coefficients")?),
+    let rule = match mode {
+        "raw-replies" => ForecastRule::Raw,
+        "fitted-replies" => ForecastRule::Fitted(frozen().ok_or("invalid reply coefficients")?),
+        "sampled-replies" => ForecastRule::Sampled(frozen().ok_or("invalid reply coefficients")?),
         _ => return Err(HELP.into()),
     };
     let mut engine = Projection::new(Policy::PacedVisits(10))?;
@@ -49,7 +57,7 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
         id.write(input);
     }
     engine.name.push_str(&format!("-{mode}-{n}-{}",hex(&id.digest())));
-    engine.replies = Some(Filter { follow, weights });
+    engine.replies = Some(Filter { follow, rule });
     Ok(engine)
 }
 
@@ -76,14 +84,40 @@ fn inclusion(masses: &[f64], visits: &[u32]) -> Option<Vec<bool>> {
     Some(masses.iter().zip(visits).map(|(&p,n)| p>=threshold || n==max).collect())
 }
 
+fn quantile(masses: &[f64], draw: f64) -> Option<usize> {
+    let total = masses.iter().sum::<f64>();
+    if !(0.0..1.).contains(&draw) || total<=0. || !total.is_finite() || masses.iter().any(|&m| m<0.) {
+        return None;
+    }
+    let mut cumulative = 0.;
+    masses.iter().position(|&m| {
+        cumulative += m;
+        cumulative/total > draw
+    })
+}
+
+fn stratum(offset: u32, world: usize) -> f64 {
+    (f64::from(offset)/4294967296. + world as f64/DRAWS as f64).fract()
+}
+
 impl Forecast {
-    fn condition(&self, probabilities: &[f64], root: &State, result: &MctsResult) -> Option<Vec<Action>> {
-        let mut masses = Vec::new();
-        let mut visits = Vec::new();
+    fn condition(&self, probabilities: &[f64], root: &State, result: &MctsResult, draw: Option<f64>) -> Option<Vec<Action>> {
+        let index = |action| self.actions.binary_search(&projected(&root.side_two,action)?).ok();
+        let mass = |i: usize| probabilities[i]/self.rows[i][2];
+        if let Some(q) = draw {
+            let mut masses = vec![0.;self.actions.len()];
+            let mut actions = vec![None;self.actions.len()];
+            for entry in &result.s2 {
+                let i = index(entry.move_choice)?;
+                if actions[i].replace(entry.move_choice).is_some() { return None; }
+                masses[i] = mass(i);
+            }
+            return Some(vec![actions[quantile(&masses,q)?]?]);
+        }
+        let mut masses = Vec::with_capacity(result.s2.len());
+        let mut visits = Vec::with_capacity(result.s2.len());
         for entry in &result.s2 {
-            let key = projected(&root.side_two,entry.move_choice)?;
-            let i = self.actions.binary_search(&key).ok()?;
-            masses.push(probabilities[i]/self.rows[i][2]);
+            masses.push(mass(index(entry.move_choice)?));
             visits.push(entry.visits);
         }
         let mask = inclusion(&masses,&visits)?;
@@ -127,13 +161,14 @@ impl Filter {
         let mut calls = worlds.len();
         if calls==DRAWS && !expired() {
             let forecast = slate.features()?;
-            let probabilities = match &self.weights {
-                Some(w) => distribution(w,&forecast.rows),
-                None => forecast.rows.iter().map(|r| r[3]).collect(),
+            let probabilities = match &self.rule {
+                ForecastRule::Fitted(w) | ForecastRule::Sampled(w) => distribution(w,&forecast.rows),
+                ForecastRule::Raw => forecast.rows.iter().map(|r| r[3]).collect(),
             };
+            let offset = matches!(self.rule,ForecastRule::Sampled(_)).then(|| rng.next_u32());
             for (i,(mut state,result)) in worlds.into_iter().enumerate() {
                 if expired() { break; }
-                let theirs = forecast.condition(&probabilities,&state,&result)?;
+                let theirs = forecast.condition(&probabilities,&state,&result,offset.map(|n| stratum(n,i)))?;
                 eprintln!("reply_options {} {}",result.s2.len(),theirs.len());
                 let ours = result.s1.iter().map(|node| node.move_choice).collect();
                 let (time,work) = self.follow.limit(i);
@@ -172,12 +207,12 @@ fn only_the_frozen_full_information_fit_can_guide_replies() {
     assert_ne!(raw.name,fitted.name);
     assert_eq!(fitted.policy,Policy::PacedVisits(10));
     assert_eq!(fitted.replies.unwrap().follow,Policy::PacedVisits(5));
-    assert!(raw.replies.unwrap().weights.is_none());
+    assert!(matches!(raw.replies.unwrap().rule,ForecastRule::Raw));
 }
 
 #[test]
 fn guarded_modes_preserve_the_selected_policy_and_bind_the_deadline() {
-    for kind in ["paced-visits:11","raw-replies:5","fitted-replies:5"] {
+    for kind in ["paced-visits:11","raw-replies:5","fitted-replies:5","sampled-replies:6"] {
         let model = guarded(&format!("guarded-{kind}")).unwrap();
         let plain = if let Some(n) = kind.strip_prefix("paced-visits:") {
             Projection::new(pace(n).unwrap()).unwrap()
@@ -193,4 +228,45 @@ fn guarded_modes_preserve_the_selected_policy_and_bind_the_deadline() {
     for text in ["guarded-","guarded-paced-visits:0","raw-replies:5","guarded-joint-visits:9"] {
         assert!(guarded(text).is_err());
     }
+}
+
+#[test]
+fn systematic_draws_skip_zero_mass_and_preserve_marginal_probability() {
+    assert_eq!(quantile(&[0.,0.25,0.75],0.),Some(1));
+    assert_eq!(quantile(&[0.,0.25,0.75],0.25),Some(2));
+    assert!(quantile(&[0.,0.],0.75).is_none());
+    assert!(quantile(&[1.,f64::NAN],0.1).is_none());
+    assert!(quantile(&[-0.1,1.1],0.1).is_none());
+    assert!(quantile(&[1.],1.).is_none());
+    for offset in [0,1,u32::MAX/3,u32::MAX] {
+        let mut hits = [0;4];
+        for i in 0..DRAWS {
+            let action = quantile(&[1.,0.,2.,2.],stratum(offset,i)).unwrap();
+            hits[action]+=1;
+        }
+        assert_eq!(hits,[1,0,2,2]);
+    }
+}
+
+#[test]
+fn sample_the_same_local_reply_after_reordering_the_donor_menu() {
+    use poke_engine::mcts::MctsSideResult;
+    let state = State::default();
+    let a = Action::Move(poke_engine::state::PokemonMoveIndex::M0);
+    let b = Action::MoveTera(poke_engine::state::PokemonMoveIndex::M0);
+    let node = |move_choice| MctsSideResult { move_choice, visits: 500, total_score: 250. };
+    let mut result = MctsResult { s1:vec![], s2:vec![node(a),node(b)], iteration_count:1000 };
+    let actions = [a,b].map(|m| projected(&state.side_two,m).unwrap()).to_vec();
+    let mut rows = vec![[0.;WIDTH];2];
+    rows[0][2] = 1.;
+    rows[1][2] = 0.25;
+    let forecast = Forecast { actions, rows };
+    for _ in 0..2 {
+        let sample = |q| forecast.condition(&[0.8,0.2],&state,&result,Some(q)).unwrap();
+        assert_eq!(sample(0.49),vec![a]);
+        assert_eq!(sample(0.51),vec![b]);
+        result.s2.reverse();
+    }
+    result.s2.pop();
+    assert_eq!(forecast.condition(&[0.001,0.999],&state,&result,Some(0.99)),Some(vec![a]));
 }

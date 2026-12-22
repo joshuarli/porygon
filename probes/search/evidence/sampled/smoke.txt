@@ -1,0 +1,3 @@
+smoke pairs=4 digest=dab31f7a1535de8a1f080be32fa31d911bfef0a43097c7d243b1fbfadc2cd274 matched=true
+fit Meter { ns: 4587995000, peak: 34636000, calls: 194, samples: 1716, iterations: 4448300, partial: 2, forced: 5, fallback: 0 }
+base Meter { ns: 4609636000, peak: 32375000, calls: 192, samples: 1698, iterations: 4264900, partial: 4, forced: 4, fallback: 1 }

@@ -6,7 +6,8 @@ use std::{fmt::Write,fs,io::Write as _,ops::Range,path::Path};
 
 #[path = "../../../../crates/porygon/examples/arena/series.rs"]
 pub(super) mod schedule;
-use schedule::SERIES;
+use schedule::{SERIES,SAMPLED};
+const SAMPLED_BATCHES: u32 = 6;
 pub(super) const SIZE: usize = 32;
 pub(super) const FOLLOW: u32 = 6;
 
@@ -35,18 +36,28 @@ impl Meter {
     }
 }
 
-fn window(name: &str) -> Option<(u64,usize)> {
-    SERIES[..5].iter().find(|item| item.0==name).map(|item| (item.1,item.2))
-}
+#[derive(Clone,Copy)]
+enum Panel { Original, Sampled }
 
-fn block_range(name: &str,block: usize) -> Option<Range<u64>> {
-    let (first,n) = window(name)?;
-    let offset = block.checked_mul(SIZE)?;
-    if offset>=n { return None; }
-    Some(first+offset as u64..first+n.min(offset+SIZE) as u64)
+impl Panel {
+    fn window(self,name: &str) -> Option<(u64,usize)> {
+        let windows = match self {
+            Self::Original => &SERIES[..5],
+            Self::Sampled => &SAMPLED[..],
+        };
+        windows.iter().find(|item| item.0==name).map(|item| (item.1,item.2))
+    }
+
+    fn block_range(self,name: &str,block: usize) -> Option<Range<u64>> {
+        let (first,n) = self.window(name)?;
+        let offset = block.checked_mul(SIZE)?;
+        if offset>=n { return None; }
+        Some(first+offset as u64..first+n.min(offset+SIZE) as u64)
+    }
 }
 
 struct Match {
+    panel: Panel,
     source: Teams,
     filter: Projection,
     teacher: Projection,
@@ -54,9 +65,14 @@ struct Match {
 }
 
 impl Match {
-    fn new() -> Result<Self> {
-        let filter = replies::live::engine(&format!("fitted-replies:{FOLLOW}"))?;
-        let teacher = Projection::new(TEACHER)?;
+    fn new(panel: Panel) -> Result<Self> {
+        let (filter,teacher) = match panel {
+            Panel::Original => (replies::live::engine(&format!("fitted-replies:{FOLLOW}"))?,Projection::new(TEACHER)?),
+            Panel::Sampled => (
+                replies::live::guarded(&format!("guarded-sampled-replies:{SAMPLED_BATCHES}"))?,
+                replies::live::guarded(&format!("guarded-fitted-replies:{FOLLOW}"))?,
+            ),
+        };
         let mut id = Fnv1a::new();
         id.write(include_bytes!("../distill.rs"));
         id.write(include_bytes!("series.rs"));
@@ -64,12 +80,16 @@ impl Match {
         id.write(include_bytes!("../../../../crates/porygon/examples/arena/series.rs"));
         let seats = SideId::BOTH.map(|me| Manifest::gen9ou("pikapro-teams:sets",
             format!("direct-{}-{}-{}-{me:?}",hex(&id.digest()),filter.name(),teacher.name())));
-        Ok(Self { source:Teams::gen9ou_sets()?,filter,teacher,seats })
+        Ok(Self { panel,source:Teams::gen9ou_sets()?,filter,teacher,seats })
     }
 
     fn replay(&self, seed: u64, me: SideId, line: &str) -> Result<fit::Report> {
         let teams = continuations::matchup(&self.source,seed)?;
-        let report = fit::replay(&self.seats[me.index()],teams,seed,line,fit::Purpose::Series(me))?;
+        let purpose = match self.panel {
+            Panel::Original => fit::Purpose::Series(me),
+            Panel::Sampled => fit::Purpose::Duel(SideId::BOTH.map(|side| if me==side { SAMPLED_BATCHES } else { FOLLOW })),
+        };
+        let report = fit::replay(&self.seats[me.index()],teams,seed,line,purpose)?;
         if report.meters.iter().any(|m| m.ns==0) { return Err("missing player CPU".into()); }
         Ok(report)
     }
@@ -83,7 +103,7 @@ impl Match {
 
     fn collect(&self, name: &str,block: usize) -> Result<()> {
         let mut output = String::new();
-        for seed in block_range(name,block).ok_or("invalid direct block")? {
+        for seed in self.panel.block_range(name,block).ok_or("invalid direct block")? {
             for me in SideId::BOTH { writeln!(output,"{}",self.play(seed,me)?)?; }
         }
         std::io::stdout().lock().write_all(output.as_bytes())?;
@@ -91,7 +111,7 @@ impl Match {
     }
 
     fn verify(&self,name: &str,root: &Path,trial: bool) -> Result<bool> {
-        let (_,n) = window(name).ok_or("unknown direct window")?;
+        let (_,n) = self.panel.window(name).ok_or("unknown direct window")?;
         let mut scores = Vec::with_capacity(n);
         let mut fit = Meter::default();
         let mut base = Meter::default();
@@ -100,7 +120,7 @@ impl Match {
             let text = fs::read_to_string(root.join(format!("{name}-{block:02}.tsv")))?;
             id.write(text.as_bytes());
             let mut lines = text.lines();
-            for seed in block_range(name,block).ok_or("invalid direct window")? {
+            for seed in self.panel.block_range(name,block).ok_or("invalid direct window")? {
                 let mut points = 0.;
                 for me in SideId::BOTH {
                     let report = self.replay(seed,me,lines.next().ok_or("missing seat")?)?;
@@ -121,7 +141,8 @@ impl Match {
         let matched = matched(fit.ns,base.ns);
         println!("{name} pairs={n} digest={} matched={matched}\nfit {fit:?}\nbase {base:?}",hex(&id.digest()));
         if !trial { return Ok(name=="smoke" || matched); }
-        let low = (1.+lower_at(&scores,200.))/2.;
+        let threshold = match self.panel { Panel::Original => 200., Panel::Sampled => 400. };
+        let low = (1.+lower_at(&scores,threshold))/2.;
         let points = scores.iter().sum::<f64>()+n as f64;
         let mut histogram = [0;5];
         for score in scores { histogram[((1.+score)*2.) as usize] += 1; }
@@ -136,12 +157,16 @@ fn matched(fit: u64,base: u64) -> bool {
 }
 
 pub(super) fn run(args: &[String]) -> Result<()> {
+    let (panel,args) = match args {
+        [kind,rest @ ..] if kind=="sampled" => (Panel::Sampled,rest),
+        _ => (Panel::Original,args),
+    };
     let [cmd,name,argument] = args else { return Err(super::HELP.into()) };
     match cmd.as_str() {
-        "play" => Match::new()?.collect(name,argument.parse()?),
+        "play" => Match::new(panel)?.collect(name,argument.parse()?),
         "verify" => {
             let root = Path::new(argument);
-            let game = Match::new()?;
+            let game = Match::new(panel)?;
             let passed = match name.as_str() {
                 "trial" => game.verify("a",root,true)? & game.verify("b",root,true)?,
                 "smoke"|"calibration"|"confirmation" => game.verify(name,root,false)?,
@@ -156,6 +181,10 @@ pub(super) fn run(args: &[String]) -> Result<()> {
 
 #[test]
 fn direct_blocks_do_not_cross_windows_or_enter_training() {
+    let block_range = |name,index| Panel::Original.block_range(name,index);
+    assert_eq!(Panel::Sampled.block_range("smoke",0),Some(907673600..907673604));
+    assert_eq!(Panel::Sampled.block_range("b",31),Some(920781792..920781824));
+    for name in ["train","test","a","b"] { assert!(Panel::Sampled.block_range(name,32).is_none()); }
     assert_eq!(block_range("smoke",0),Some(809369600..809369604));
     assert!(block_range("calibration",8).is_none());
     assert_eq!(block_range("a",31),Some(819200992..819201024));

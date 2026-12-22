@@ -1904,3 +1904,62 @@ these six primary endpoints. Together with the two v10 attempts
 this spends at most 0.0175. Other score limits are descriptive.
 Retire every used window and preserve failures. These rules test
 one opponent, budget and team generator.
+
+## Sampling predicted replies
+
+Test a change to the follow-up searches with the same frozen
+coefficients in both arms. In every case run five unrestricted
+preliminary searches observing only our own side and public evidence.
+As in the original filter, divide each predicted probability by
+the fraction of worlds offering the action. Normalize over the
+actions in the current world.
+
+For the new policy, order these actions by the common reply keys,
+independent of their order in the donor. Draw a uniform offset
+from the player's private random stream. In world *i* use the
+fractional part of offset + *i*/5 in the local cumulative distribution.
+Give the donor only that one opposing action at the root for the
+follow-up. Five identical distributions would receive evenly
+spaced draws. With differing legal choices each world still gets
+its own distribution. The opponent has its ordinary menu again in
+deeper positions. Keep the original 1 to 3 weights on preliminary
+and follow-up searches. This tests whether the predicted frequency
+matters beyond exclusion of unlikely replies.
+
+Use `guarded-sampled-replies:6` against `guarded-fitted-replies:6`.
+Both use the same 60 ms wall stop and 250 ms per-call CPU cap. On
+guarded traces only the final sample can terminate at a fraction
+of a thousand. It must still contain a positive multiple of 100
+visits and respect its fixed budget if applicable. Reject incomplete
+games and changed vote winners. `fit` denotes the sampler and
+`base` denotes the parent in these reports.
+
+```sh
+transfer reserve-sampled windows.tsv
+"$engine" distill series sampled play smoke 0 > smoke-00.tsv
+"$engine" distill series sampled verify smoke .
+```
+
+All [eight smoke games](../probes/search/evidence/sampled/smoke.tar.gz)
+replayed from the extracted traces. Both substitution of the older
+schedule and swapping the seats within a seed were rejected. Six
+batches stopped early with positive work. The
+[report](../probes/search/evidence/sampled/smoke.txt) records
+4.588 CPU s for the sampler and 4.610 s for its parent. The run
+on one shared M5 Max worker took 11.94 s elapsed with 23707648
+bytes peak RSS. The staged SHA-256 was
+`35e4798101ec411958e6ac6b22ccc6b1f7a0c4c7fe54cd4137eadbb0c4d88c0a`.
+
+Use the [reserved draws](../probes/search/evidence/sampled/windows.tsv)
+with the [same direct protocol](#direct-comparison-with-the-teacher).
+The extended check retained the exact v11 prefix and reached
+4931511 distinct displayed rosters in 271.11 CPU s with 724860928
+bytes peak RSS. Use `calibration` on one worker at 910950400 for spending and `confirmation` at
+914227200 if needed. Each uses eight blocks of 32 pairs. Only
+spending may change the fixed batch count before confirmation.
+The score windows `a` at 917504000 and `b` at 920780800 each use
+32 blocks of 32 pairs. Run `distill series sampled verify trial DIR`
+on the extracted files together. Require matched CPU within 5%
+and a paired lower bound above 50% in each window. Use threshold
+400 for these two tests, spending 0.005. The learning and independent
+opponent requirements still apply.

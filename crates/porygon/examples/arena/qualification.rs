@@ -120,7 +120,7 @@ const V11: [(&str,u64,usize);4] = [
 ];
 
 #[derive(Clone,Copy)]
-pub(super) enum Through { Replies, Series, Guard, V11 }
+pub(super) enum Through { Replies, Series, Guard, V11, Sampled }
 
 pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
     let (mut schedule,_) = reserved()?;
@@ -130,11 +130,12 @@ pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
     let direct = series::SERIES.into_iter().filter(|_| !matches!(through,Through::Replies));
     let guard = std::iter::once(("guard-smoke",855244800,4))
         .chain(GUARDED.map(|(name,first,blocks)| (name,first,blocks*32)))
-        .filter(|_| matches!(through,Through::Guard|Through::V11));
+        .filter(|_| !matches!(through,Through::Replies|Through::Series));
     let v11 = std::iter::once(("v11-smoke",891289600,4))
         .chain(V11.map(|(name,first,blocks)| (name,first,blocks*32)))
-        .filter(|_| matches!(through,Through::V11));
-    for (window,first,n) in prior.chain(direct).chain(guard).chain(v11) {
+        .filter(|_| matches!(through,Through::V11|Through::Sampled));
+    let sampled = series::SAMPLED.into_iter().filter(|_| matches!(through,Through::Sampled));
+    for (window,first,n) in prior.chain(direct).chain(guard).chain(v11).chain(sampled) {
         let draws = schedule.reserve(first,"sets",n,true)?;
         if !draws.into_iter().eq(first..first+n as u64) { return Err("replication seed drift".into()); }
         text.push_str(&format!("{window}\t{first}\t{n}\t{}\n",schedule.seen.len()));
@@ -325,10 +326,10 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     let mut insert = |first,n| {
         for seed in first..first+n as u64 { assert!(used.insert(seed),"duplicate draw {seed}"); }
     };
-    for (_,first,n) in series::SERIES { insert(first,n); }
+    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED) { insert(first,n); }
     for first in [855244800,891289600] { insert(first,4); }
     for windows in [REPEAT,GUARDED,V11] {
         for (_,first,blocks) in windows { insert(first,32*blocks); }
     }
-    assert_eq!(used.len(),3*(2*256+2*2048)+4+2*256+2*1024+4096+1024+8);
+    assert_eq!(used.len(),3*(2*256+2*2048)+2*(4+2*256+2*1024)+4096+1024+8);
 }

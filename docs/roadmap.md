@@ -239,8 +239,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    60.84%). Retire the smoke through both direct windows beginning
    at 809369600 through 822476800. [Refit and test both predictors](paired-search.md#predicting-the-next-generation)
    on the parent's own choices and outcomes at 825753600 and
-   829030400. Keep the independent
-   opponent requirement for general promotion.
+   829030400. Test [sampling predicted replies](paired-search.md#sampling-predicted-replies)
+   against the original fitted shortlist, holding the weights fixed.
+   Retire the four smoke pairs at 907673600. Use 910950400 and if
+   needed 914227200 for spending, 917504000 and 920780800 for scoring.
+   Keep the independent opponent requirement for general promotion.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training
    and test draws at 442368000, 445644800 and 448921600. The

@@ -43,6 +43,12 @@ porygon-search distill series play smoke|calibration|confirmation|a|b BLOCK
 porygon-search distill series verify smoke|calibration|confirmation|trial DIRECTORY
   Replay all selected blocks, check both search schedules and compare actual process CPU.
   Example: porygon-search distill series verify smoke traces
+porygon-search distill series sampled play smoke|calibration|confirmation|a|b BLOCK
+  Play sampled replies against the fitted filter with guarded work on both sides.
+  Example: porygon-search distill series sampled play smoke 0 > smoke-00.tsv
+porygon-search distill series sampled verify smoke|calibration|confirmation|trial DIRECTORY
+  Check and score a complete sampled-reply panel.
+  Example: porygon-search distill series sampled verify smoke traces
 porygon-search distill generation play train|test BLOCK
   Record 32 games of the six-batch reply filter in both seats in the staged build.
   Example: porygon-search distill generation play train 0 > train-000.tsv
