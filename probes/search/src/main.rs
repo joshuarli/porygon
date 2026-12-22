@@ -512,6 +512,9 @@ fn visit_budget(text: &str) -> Result<Policy, &'static str> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
+porygon-search guided-reuse|guided-seeds OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
+  Meter guided strategies in process CPU nanoseconds per request, including waits and retries.
+  Example: porygon-search guided-seeds simple 5 250 422707200 2 trial
 Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, advice or paired:MODEL.
 Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1000).
 Use paced-visits:N for five samples. Samples 1 and 3 each use 5 ms.
@@ -573,7 +576,7 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             id.write(judge.name().as_bytes());
             agent.name.push_str(&format!("-paired-{}", hex(&id.digest())));
             agent.judge = Some(judge);
-            return arena::run(Some(Box::new(agent)));
+            return arena::run(Some(Box::new(agent)), None);
         }
         let policy = match std::env::var("PORYGON_SEARCH").as_deref() {
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
@@ -594,6 +597,8 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok("advice") => Policy::Advice,
             _ => return Err("invalid PORYGON_SEARCH (see --help)".into()),
         };
-        arena::run(Some(Box::new(Projection::new(policy)?)))
+        arena::run(Some(Box::new(Projection::new(policy)?)), None)
+    } else if std::env::args().skip(1).take(2).any(|s| matches!(s.as_str(), "guided-reuse" | "guided-seeds")) {
+        arena::run(None, Some(|| read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)))
     } else { arena::main() }
 }

@@ -101,6 +101,60 @@ preview pool. This says nothing about the 161 games with no survivors
 or about equal-compute playing strength. The same arena test above
 prints the count-matched control.
 
+## Separating cached random seeds and teams
+
+Freeze a paired development screen of guided-reuse versus guided-seeds.
+Both retain a fork seed that reproduced each observation. Reuse also
+uses the last accepted synthetic team for the first refill attempt
+when the particle set is empty. Both use the same conditional replay
+checks, 48 attempts per transition proposal and six-request rollouts.
+These policies are separate from the Visits projection.
+
+On [calibration draws](../probes/search/evidence/reuse) of 16 Sets
+pairs starting at 422707200 against Simple, Reuse and Seeds spent
+1.663 and 1.666 decision CPU seconds. Against v9 at 425984000 they
+spent 2.149 and 2.298 seconds. The latter ratio of 0.935 is outside
+tolerance. Keep both calibration samples out of the analysis. All
+128 games replayed. Keep the identical work limits for both arms.
+
+| Window | Opponent | First seed | Blocks | Pairs per block |
+| --- | --- | ---: | ---: | ---: |
+| a | Simple | 429260800 | 32 | 128 |
+| b | Simple | 432537600 | 32 | 128 |
+| c | v9 | 435814400 | 16 | 16 |
+| d | v9 | 439091200 | 16 | 16 |
+
+For each window, block and team pair run both strategies in both
+seats. Alternate the order of the two strategies between blocks.
+Use four workers. Charge process CPU from the start of each strategy
+step through retries, including updates while waiting. Rendering,
+adjudication, rival decisions and tape verification are excluded.
+Require Reuse / Seeds native CPU in [0.95, 1.05] in every window.
+The gate compares the two guided strategies. Simple's rival_us is
+elapsed time. V9's is child process CPU. Neither rival sets the
+spending target.
+
+Use every scheduled score with half for draws. Check distinct
+species rosters against the prior, calibration and all four windows.
+For each opponent pool its two windows and take the difference of
+seat-averaged scores within each seed. Require both one-sided
+[mixture bounds](transfer.md) to be positive at threshold 40 for
+family error at most 5%. Use the 250 ms cap, 5 ms v9 samples
+and previous [arena setup](arena.md). For each block choose the
+first seed and size above, a zero-based two-digit block index
+and either simple or v9:$PRIOR. The measured probe takes the place
+of the arena executable.
+
+```sh
+d="$raw/$window$index-$policy"
+"$s" "$policy" "$peer" 5 250 "$((first+i*size))" "$size" "$d" 2>"$d.log"
+porygon verify "$d"
+awk 'BEGIN{OFS="\t";print "seed","seat","winner","native_ns","rival_us"}
+/^strategy_cpu_ns /{cpu+=$2}
+/ turns native_wall_us=/{split($7,t,"=");print $1,$2,tolower($3),cpu,t[2];cpu=0}' "$d.log" >"$d/cpu.tsv"
+target/release/examples/transfer guided "$raw"
+```
+
 ## Calibrating the active opponent's set
 
 The pinned Sets generator draws uniformly among eligible set rows for

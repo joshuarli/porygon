@@ -17,7 +17,7 @@ use tree::{Method, Role};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use pikapro::{Battle, BattleOptions, Format, Request, Seed, SideId, Team};
 use pikapro_protocol::{Perspective, Renderer, format_choice, parse_choice_for};
@@ -120,7 +120,22 @@ enum Rival {
     Native(Box<dyn Agent>),
 }
 
+type CpuClock = fn() -> Option<Duration>;
+
+fn charged_since(read: CpuClock, start: Duration) -> Result<Duration> {
+    read().and_then(|now| now.checked_sub(start)).ok_or_else(|| "invalid process CPU clock".into())
+}
+
+#[test]
+fn cpu_meter_rejects_missing_or_decreasing_time() {
+    let start = Duration::from_nanos(12);
+    assert!(charged_since(|| None, start).is_err());
+    assert!(charged_since(|| Some(Duration::ZERO), start).is_err());
+    assert_eq!(charged_since(|| Some(Duration::from_nanos(27)), start).unwrap().as_nanos(), 15);
+}
+
 struct Challenger<'a> {
+    clock: Option<CpuClock>,
     cap: u64,
     baseline: Box<dyn Agent>,
     strategy: Option<(Prior, Method<'a>)>,
@@ -167,6 +182,10 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
             let mut own = OwnOverlay::from_request(&battle.request_data(me));
             let shown = pikapro::legal::shown_actions(&battle, me, &own.revealed());
             let start = Instant::now();
+            let meter = match agent.clock {
+                Some(read) => Some((read, read().ok_or("missing process CPU clock")?)),
+                None => None,
+            };
             let mut planned = s.step(&PlayerView::new(me, &tracker, &own), log, &shown, &mut rng);
             while let Some(c) = planned {
                 let offered = pikapro::legal::shown_actions(&battle, me, &own.revealed());
@@ -178,6 +197,9 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
                 planned = s.retry(&PlayerView::new(me, &tracker, &own), &updated, &mut rng);
             }
             let cost = start.elapsed();
+            if let Some((read, began)) = meter {
+                eprintln!("strategy_cpu_ns {}", charged_since(read, began)?.as_nanos());
+            }
             if cap != 0 && cost.as_nanos() > cap as u128 { return Err("strategy exceeded cap".into()); }
             elapsed += cost;
             planned
@@ -257,10 +279,10 @@ fn publish_model(inputs: &[String], destination: &Path) -> Result<()> {
 }
 
 pub fn main() -> Result<()> {
-    run(None)
+    run(None, None)
 }
 
-pub fn run(extra: Option<Box<dyn Agent>>) -> Result<()> {
+pub fn run(extra: Option<Box<dyn Agent>>, clock: Option<CpuClock>) -> Result<()> {
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
     let identify = args.first().is_some_and(|s| s == "identify");
     if identify { args.remove(0); }
@@ -333,7 +355,8 @@ pub fn run(extra: Option<Box<dyn Agent>>) -> Result<()> {
         if m == Method::Strata { pool.group(); }
         (pool, m)
     })).transpose()?;
-    let agent = Challenger { baseline, strategy, cap };
+    if clock.is_some() && strategy.is_none() { return Err("expected a metered strategy".into()); }
+    let agent = Challenger { clock, baseline, strategy, cap };
     let (mut peer, opponent) = match prior.as_str() {
         "simple" => (Rival::Native(Box::new(Simple)), Simple.name().to_owned()),
         "heuristic" => (Rival::Native(Box::new(Heuristic)), Heuristic.name().to_owned()),
@@ -357,6 +380,7 @@ pub fn run(extra: Option<Box<dyn Agent>>) -> Result<()> {
     };
     let mut code = porygon::contract::Fnv1a::new();
     code.write(include_bytes!("arena.rs"));
+    if clock.is_some() { code.write(b"strategy-process-cpu-1"); }
     code.write(include_bytes!("arena/belief.rs"));
     code.write(include_bytes!("arena/strata.rs"));
     code.write(include_bytes!("arena/simple.rs"));

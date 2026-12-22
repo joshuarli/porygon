@@ -78,13 +78,19 @@ fn read_measured(dir: &Path, first: u64, size: usize, policy: &str, rival: &str,
     Ok(scores)
 }
 
+fn roster(t: &Team) -> Vec<pikapro::data::SpeciesId> {
+    let mut ids = t.sets.iter().map(|s| s.species).collect::<Vec<_>>();
+    ids.sort();
+    ids
+}
+
+fn pair(source: &Teams, seed: u64) -> Result<[Team; 2], String> {
+    Ok([source.generate(stream_seed(seed, Stream::Teams))?,
+        source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?])
+}
+
 fn audit(replication: bool) -> Result<Vec<bool>, String> {
     let source = Teams::gen9ou_sets()?;
-    let roster = |t: &Team| {
-        let mut ids: Vec<_> = t.sets.iter().map(|s| s.species).collect();
-        ids.sort();
-        ids
-    };
     let mut seen = HashSet::new();
     for seed in 72000..76096 { seen.insert(roster(&source.generate(seed)?)); }
     let mut fast = Vec::new();
@@ -269,17 +275,8 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     }
     let sets = Teams::gen9ou_sets()?;
     let uniform = Teams::gen9ou_uniform()?;
-    let roster = |t: &Team| {
-        let mut ids = t.sets.iter().map(|s| s.species).collect::<Vec<_>>();
-        ids.sort();
-        ids
-    };
     let mut seen = HashSet::new();
     for seed in 72000..76096 { seen.insert(roster(&sets.generate(seed)?)); }
-    let pair = |source: &Teams, seed| -> Result<_,String> {
-        Ok([source.generate(stream_seed(seed, Stream::Teams))?,
-            source.generate(stream_seed(seed ^ OPPONENT_MASK, Stream::Teams))?])
-    };
     for (start, count) in [(32768000,4235), (68812800,128), (98304000,128),
                            (134348800,2100), (134381568,2087), (134414336,2116)] {
         for seed in start..start+count {
@@ -521,6 +518,62 @@ fn posterior_screen(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn matched_challengers(reuse: u128, seeds: u128) -> bool {
+    seeds > 0 && (95*seeds..=105*seeds).contains(&(100*reuse))
+}
+
+fn guided_screen(root: &Path) -> Result<(), String> {
+    const BUILD: &str = "14fba62e3a04bc7055fe60abd669fbdd18cf36eea2f9077fb95f7566599f97c4";
+    const V9: &str = "fp-v9-6ed2ae50217ee9e4a20bc42ba8803cb170776badc0de8ee6eac53da96b85440a-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
+    let source = Teams::gen9ou_sets()?;
+    let mut seen = HashSet::new();
+    for seed in 72000..76096 { seen.insert(roster(&source.generate(seed)?)); }
+    for first in [422707200, 425984000] {
+        for seed in first..first+16 {
+            for t in pair(&source, seed)? { seen.insert(roster(&t)); }
+        }
+    }
+    let mut matched = true;
+    let mut improved = true;
+    for (label, rival, starts, blocks, size) in [
+        ("simple", SIMPLE, [("a",429260800), ("b",432537600)], 32, 128),
+        ("v9", V9, [("c",435814400), ("d",439091200)], 16, 16),
+    ] {
+        let mut scores = [Vec::new(), Vec::new()];
+        for (window,first) in starts {
+            let mut costs = [Cost::default(), Cost::default()];
+            for i in 0..blocks {
+                let start = first + (i*size) as u64;
+                for seed in start..start + size as u64 {
+                    for t in pair(&source, seed)? {
+                        if !seen.insert(roster(&t)) { return Err(format!("repeated roster {seed}")); }
+                    }
+                }
+                for (j, policy) in ["guided-reuse", "guided-seeds"].iter().enumerate() {
+                    let path = root.join(format!("{window}{i:02}-{policy}"));
+                    scores[j].extend(read_measured(&path, start, size, policy, rival, BUILD, Some(&mut costs[j]))?);
+                }
+            }
+            let [reuse, seeds] = costs.map(|c| c.native_ns);
+            let pass = matched_challengers(reuse, seeds);
+            println!("{label} {first} reuse_ns={reuse} seeds_ns={seeds} matched={pass}");
+            matched &= pass;
+        }
+        let [reuse, seeds] = scores;
+        improved &= report(label, &reuse, &seeds, |_| true, 0., 40.);
+    }
+    println!("distinct rosters including prior and calibration={}", seen.len());
+    if !matched || !improved { return Err(format!("reuse screen failed: matched={matched} improved={improved}")); }
+    Ok(())
+}
+
+#[test]
+fn matched_spending_compares_the_two_native_totals() {
+    for cost in [95, 100, 105] { assert!(matched_challengers(cost, 100)); }
+    for cost in [0, 94, 106] { assert!(!matched_challengers(cost, 100)); }
+    assert!(!matched_challengers(0, 0));
+}
+
 fn main() -> Result<(), String> {
     if std::env::args_os().skip(1).any(|s| s == "-h" || s == "--help") {
         println!("transfer DIRECTORY [replicas]
@@ -528,6 +581,7 @@ transfer student|mixed|frozen|hybrid|leads MODEL
 transfer screen|exchange|tuned|order MODEL
 transfer controls DIRECTORY
 transfer posterior DIRECTORY
+transfer guided DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
 the matching checkpoint and exit nonzero on an unmet gate. Screen uses
@@ -535,6 +589,8 @@ a student, exchange uses its initial tactical head and tuned uses a
 trained exchange checkpoint. Order isolates reserve sorting on Lead48. See docs/exchange.md for budgets.
 Controls checks the eight extracted projection arms and prints paired differences.
 Posterior checks all 72 held-out blocks, the v7 spending limits and the positive primary bound.
+Guided checks four matched Reuse and Seeds windows and two paired score bounds.
+Example: transfer guided retained
 Example: transfer posterior priors
 Example: transfer controls controls
 Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
@@ -544,6 +600,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
         let trial = match mode.to_str() {
             Some("controls") => return projection_controls(Path::new(model)),
             Some("posterior") => return posterior_screen(Path::new(model)),
+            Some("guided") => return guided_screen(Path::new(model)),
             Some("student") => Some(Trial::Student),
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),
