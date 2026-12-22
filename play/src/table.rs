@@ -54,6 +54,8 @@ const MAX_FOE_REFUSALS: u32 = 16;
 const QUEUE: usize = 32;
 /// Battles left behind whose opponent may still be finishing a thought.
 const MAX_RETIRED: usize = 4;
+/// All the player learns about a failure: the details can name the opponent's private choice.
+const BATTLE_FAILED: &str = "the battle stopped unexpectedly; the terminal shows why";
 
 /// How the battles of one table are played.
 #[derive(Clone, Debug)]
@@ -162,22 +164,23 @@ impl Table {
         let next = start_battle(&self.config, &self.policy, &self.format, &self.feed, battle.clone(), seed)
             .map_err(failed)?;
         battles.retired.retain(|battle| !battle.has_stopped());
-        if battles.retired.len() == MAX_RETIRED {
-            battles.retired.remove(0);
-        }
+        let oldest = (battles.retired.len() == MAX_RETIRED).then(|| battles.retired.remove(0));
         if let Some(left) = battles.current.replace(next) {
             left.abandon();
             battles.retired.push(left);
         }
+        drop(battles);
+        drop(oldest);
         Ok(battle)
     }
 
     /// Stops every battle and event stream. A record being written is finished first.
     pub fn close(&self) {
-        if let Ok(mut battles) = self.battles.lock() {
-            battles.current = None;
-            battles.retired.clear();
-        }
+        let stopped = self
+            .battles
+            .lock()
+            .map(|mut battles| (battles.current.take(), std::mem::take(&mut battles.retired)));
+        drop(stopped);
         self.feed.close();
     }
 }
@@ -206,7 +209,6 @@ fn start_battle(
         .name("opponent".into())
         .spawn(move || play_foe(agent, &agent_lines, &agent_commands))
         .map_err(|error| error.to_string())?;
-    feed.switch_to(battle.clone());
     let referee = Referee {
         battle: battle.clone(),
         started_unix: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs()),
@@ -224,10 +226,17 @@ fn start_battle(
         foe_refusals: 0,
     };
     let format = format.clone();
+    let (begin, begun) = mpsc::channel();
     let referee = thread::Builder::new()
         .name("referee".into())
-        .spawn(move || referee.run(format, first, inbox))
+        .spawn(move || {
+            if begun.recv().is_ok() {
+                referee.run(format, first, inbox);
+            }
+        })
         .map_err(|error| error.to_string())?;
+    feed.switch_to(battle.clone());
+    begin.send(()).map_err(|error| error.to_string())?;
     Ok(Battle { id: battle, commands, referee: Some(referee) })
 }
 
@@ -258,6 +267,13 @@ fn play_foe(mut agent: SeatedAgent, lines: &Receiver<Vec<String>>, commands: &Sy
     }
 }
 
+/// Why the player's choice was not played.
+enum Unplayed {
+    Refused(ApiError),
+    /// The engine broke. The details are for the terminal only.
+    Failed(String),
+}
+
 struct Referee {
     battle: String,
     started_unix: u64,
@@ -280,7 +296,7 @@ struct Referee {
 impl Drop for Referee {
     fn drop(&mut self) {
         if thread::panicking() {
-            self.publish(ServerEvent::BattleFailed { message: "the battle engine stopped unexpectedly".into() });
+            self.publish(ServerEvent::BattleFailed { message: BATTLE_FAILED.into() });
         }
         self.to_agent = None;
         if let Some(agent) = self.agent.take() {
@@ -303,9 +319,12 @@ impl Referee {
             let played = match command {
                 Command::Choose { request, choice, reply } => {
                     let answer = self.choose(request, &choice);
-                    let engine_failure = match &answer {
-                        Err(error) if error.code == ApiErrorCode::Unavailable => Err(error.message.clone()),
-                        _ => Ok(()),
+                    let (answer, engine_failure) = match answer {
+                        Err(Unplayed::Refused(error)) => (Err(error), Ok(())),
+                        Err(Unplayed::Failed(details)) => {
+                            (Err(ApiError::new(ApiErrorCode::Unavailable, BATTLE_FAILED)), Err(details))
+                        }
+                        Ok(()) => (Ok(()), Ok(())),
                     };
                     // The player may have disconnected; the choice still stands.
                     let _ = reply.send(answer);
@@ -315,9 +334,9 @@ impl Referee {
                 Command::FoeStopped(reason) => Err(reason),
                 Command::Abandon => return,
             };
-            if let Err(message) = played {
-                eprintln!("battle {} failed: {message}", self.battle);
-                self.publish(ServerEvent::BattleFailed { message });
+            if let Err(details) = played {
+                eprintln!("battle {} failed: {details}", self.battle);
+                self.publish(ServerEvent::BattleFailed { message: BATTLE_FAILED.into() });
                 return;
             }
             if self.finish() {
@@ -326,12 +345,13 @@ impl Referee {
         }
     }
 
-    fn choose(&mut self, request: u32, choice: &str) -> Result<(), ApiError> {
+    fn choose(&mut self, request: u32, choice: &str) -> Result<(), Unplayed> {
+        let refused = |code, message: String| Err(Unplayed::Refused(ApiError::new(code, message)));
         if request != self.request {
-            return Err(ApiError::new(ApiErrorCode::StaleRequest, "that request is no longer open"));
+            return refused(ApiErrorCode::StaleRequest, "that request is no longer open".into());
         }
         if self.answered {
-            return Err(ApiError::new(ApiErrorCode::AlreadyAnswered, "that request needs no further choice"));
+            return refused(ApiErrorCode::AlreadyAnswered, "that request needs no further choice".into());
         }
         match self.session.submit(HUMAN, choice) {
             Ok(step) => {
@@ -342,12 +362,12 @@ impl Referee {
             }
             Err(SubmitError::Refused { message, step }) => {
                 self.deliver(step);
-                Err(ApiError::new(ApiErrorCode::IllegalChoice, message))
+                refused(ApiErrorCode::IllegalChoice, message)
             }
             Err(SubmitError::Malformed) => {
-                Err(ApiError::new(ApiErrorCode::BadRequest, SubmitError::Malformed.to_string()))
+                refused(ApiErrorCode::BadRequest, SubmitError::Malformed.to_string())
             }
-            Err(SubmitError::Engine(message)) => Err(ApiError::new(ApiErrorCode::Unavailable, message)),
+            Err(SubmitError::Engine(details)) => Err(Unplayed::Failed(details)),
         }
     }
 
@@ -465,4 +485,39 @@ fn stale_battle() -> ApiError {
 
 fn battle_over() -> ApiError {
     ApiError::new(ApiErrorCode::BattleOver, "the battle is over")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_battle_does_not_show_the_opponents_choice() {
+        let config = TableConfig {
+            format: "gen9randomdoublesbattle".into(),
+            agent: AgentKind::Random,
+            budget: Duration::from_millis(1),
+            records: PathBuf::from("unused"),
+        };
+        let table = Table::open(config, MatchSeed(7)).expect("the table opens");
+        {
+            let battles = table.battles.lock().expect("the lock is free");
+            let current = battles.current.as_ref().expect("a battle is running");
+            current.commands.send(Command::FoeChose("private\nchoice".into())).expect("the referee listens");
+        }
+        let mut position = None;
+        let message = loop {
+            let batch = table.feed().read(position.as_ref(), Duration::from_secs(10));
+            assert!(!batch.envelopes.is_empty(), "the battle reports its failure");
+            let failed = batch.envelopes.iter().find_map(|envelope| match &envelope.event {
+                ServerEvent::BattleFailed { message } => Some(message.clone()),
+                _ => None,
+            });
+            if let Some(message) = failed {
+                break message;
+            }
+            position = Some(batch.position);
+        };
+        assert_eq!(message, BATTLE_FAILED);
+    }
 }

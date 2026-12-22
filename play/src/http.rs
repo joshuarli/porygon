@@ -100,9 +100,11 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         self.stopping.store(true, Ordering::Release);
-        // Wakes the acceptor. If this fails, the listener is already gone.
-        let _ = TcpStream::connect(self.address);
         if let Some(acceptor) = self.acceptor.take() {
+            // A connection wakes the acceptor. It can fail while the host is out of descriptors.
+            while !acceptor.is_finished() && TcpStream::connect(self.address).is_err() {
+                thread::sleep(Duration::from_millis(50));
+            }
             let _ = acceptor.join();
         }
     }

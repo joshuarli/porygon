@@ -1,12 +1,12 @@
 use std::env;
 use std::path::Path;
 use std::path::PathBuf;
+use std::process::Child;
 use std::process::Command;
 use std::process::ExitCode;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::thread;
 
 use porygon_play::cli;
 use porygon_play::cli::Invocation;
@@ -71,13 +71,15 @@ fn play(options: PlayOptions) -> Result<(), String> {
     let server = Server::start(options.port, ASSETS, Arc::clone(&table))
         .map_err(|error| format!("cannot listen on port {}: {error}", options.port))?;
     println!("Porygon Play: {}\nPress Ctrl-C to stop.", server.url());
-    if options.open_browser {
-        open_browser(&server.url());
-    }
+    let opener = if options.open_browser { open_browser(&server.url()) } else { None };
     let signal = signals.forever().next();
     eprintln!("\nStopping.");
     drop(server);
     table.close();
+    if let Some(mut opener) = opener {
+        // Reaps the opener. One that is still running has become the player's browser: leave it open.
+        let _ = opener.try_wait();
+    }
     match signal {
         Some(signal) => low_level::emulate_default_handler(signal).map_err(|error| error.to_string()),
         None => Ok(()),
@@ -110,13 +112,12 @@ fn default_records() -> Result<PathBuf, String> {
 }
 
 /// A missing browser is normal on a headless host: the URL is already printed.
-fn open_browser(url: &str) {
+fn open_browser(url: &str) -> Option<Child> {
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let started =
         Command::new(opener).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-    match started {
-        // The opener hands the URL to a browser and exits; this only reaps it.
-        Ok(mut child) => drop(thread::spawn(move || child.wait())),
-        Err(_) => println!("No browser was opened; visit the URL above."),
+    if started.is_err() {
+        println!("No browser was opened; visit the URL above.");
     }
+    started.ok()
 }

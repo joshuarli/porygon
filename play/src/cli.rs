@@ -207,7 +207,8 @@ pub fn help() -> String {
            porygon-play --seed 42 --no-open\n  \
            porygon-play replay battle.json\n\n\
          Ctrl-C stops the service and abandons an unfinished battle; the process then dies by that\n\
-         signal. Press it again to stop without waiting. Completed battles are already saved.\n",
+         signal, which a shell reports as status 130. Press it again to stop without waiting.\n\
+         Completed battles are already saved.\n",
     );
     text
 }
