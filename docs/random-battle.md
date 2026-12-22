@@ -734,3 +734,71 @@ kept 6766948 of 20883828 reply options. The longest charge was
 elapsed, 32563.94 CPU s and 94175232 bytes peak process RSS.
 Single-worker replay took 952.01 s, 445.24 CPU s and 71860224
 bytes peak RSS.
+
+### Which replies survive search
+
+Review the original [calibration games](#full-battle-calibration)
+played by the fitted search and the 1024-game development split of
+[fitted self-play](paired-search.md#self-play-archive). The first
+sample includes every successfully searched normal turn. The OU
+sample follows the prior diagnostic schedule of turns 1, 5, 9 and
+so on with at least two choices. It rebuilt 13573 of 13838 requests.
+Treat these as development data. Differences between populations
+can include differences in which decisions were sampled.
+
+Rebuild the five projected worlds with the actor's own stream. For
+Random Battle the projections, selected actions and terminal tapes
+must match the archived rows. Use a deterministic thousand-visit
+pilot in each world, with the draw from the original decision
+stream as key. These can differ from the stochastic live visits.
+For OU, reuse the [capacity experiment](paired-search.md#fixed-capacity-ranking-result)
+and its request keys. Its aggregate menu counts reproduced exactly
+at 632389 offered and 166853 retained. Only join the actual response
+after computing the menus. Use the accepted attempt on a retry.
+
+| Rival | Decisions | Tera expected / actual | Offered / kept | Switch expected / actual | Offered / kept |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fitted teacher, OU | 13573 | 409.7 / 633 | 622 / 333 | 1169.3 / 1937 | 1935 / 1091 |
+| Simple | 4773 | 63.8 / 239 | 238 / 31 | 487.7 / 82 | 10 / 8 |
+| Exchange48 | 5302 | 56.9 / 245 | 241 / 40 | 628.1 / 513 | 138 / 47 |
+| Student32 | 6242 | 274.7 / 197 | 190 / 73 | 691.1 / 340 | 101 / 52 |
+
+Expected counts sum the predicted probability for the whole class.
+Offered counts the actual response in at least one world. Kept
+requires it to survive the follow-up filter in at least one. Match
+a Tera response by move and Tera flag and a switch by species.
+The [Random Battle ledger](../probes/search/evidence/pressure/random.tsv.gz)
+shows that many actual switches are absent from every hypothesis.
+For the [OU teacher](../probes/search/evidence/pressure/ou.tsv.gz),
+the follow-up rule removes many available switches. The direction
+of the forecast error reverses between opponents. The observations
+do not determine which options merit more search. Estimate that
+effect by changing the search in complete games.
+
+Use a staged build with SHA-256
+`9285e8079c469b73c4a85cc5c71f2db92e4d82e9fad7cd154ac9ec5cd906842d`
+on the M5 Max. Set `dir` to a fresh extraction of the three
+calibration blocks and use the decompressed test split from the
+original fitted self-play run. The output class codes 0 through
+3 denote ordinary moves, Tera moves, switches and idle actions.
+Support and retained count the exact action across worlds.
+The remaining columns give each class's probability, total menu
+slots and retained slots.
+
+```sh
+"$engine" random-match replies "$dir" > random.tsv
+"$engine" distill generation pressure test test.tsv > ou.tsv
+for f in random.tsv ou.tsv; do
+    jaq -sc --from tsv 'def col($j): map(.[$j]) | add;
+.[1:] | group_by(.[0]/3276800|floor)[] |
+[.[0][0],length, [range(1;3) as $i | (7+3*$i) as $j |
+  [col($j), (map(select(.[3]==$i))|length),
+   (map(select(.[3]==$i and .[5]>0))|length),
+   (map(select(.[3]==$i and .[6]>0))|length)]]]' "$f"
+done
+```
+
+One worker on the shared M5 Max used 147.83 CPU s over 247.99 s
+for the Random Battle pass, with 82444288 bytes peak RSS. A second
+reconstruction produced identical rows. The OU pass used 106.12
+CPU s over 178.64 s and 21872640 bytes peak RSS.

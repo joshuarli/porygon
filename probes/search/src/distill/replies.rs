@@ -10,6 +10,7 @@ pub(crate) mod live;
 pub(super) mod allocation;
 pub(super) mod marginal;
 pub(super) mod capacity;
+pub(crate) mod pressure;
 mod report;
 pub(super) use report::{refit,run};
 
@@ -142,6 +143,15 @@ struct Forecast {
     rows: Vec<Row>,
 }
 
+fn pilot(full: &State, legal: &LegalActions, key: u64, i: usize) -> Option<(MctsResult,Option<u64>)> {
+    let seed = Some(splitmix64(key ^ 0x5e9ff3d36f8ef130 ^ i as u64));
+    let (mut mine,other) = full.root_get_all_options();
+    mine.retain(|&m| crate::map(m,legal).is_some());
+    if mine.is_empty() || other.is_empty() { return None; }
+    let result = perform_mcts_with_eval(&mut full.clone(),mine,other,Duration::ZERO,WORK,&evaluate,seed,None);
+    Some((result,seed))
+}
+
 fn preliminary(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, key: u64,
     mut observe: impl FnMut(&State,&MctsResult,Option<u64>,&mut Slate) -> Option<()>) -> Option<Forecast> {
     if legal.request()!=Request::Move || !matches!(v.own.active[0]?.moves,OwnMoves::Moves(_)) { return None; }
@@ -150,11 +160,7 @@ fn preliminary(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, ke
     for i in 0..DRAWS {
         interrupt::checkpoint();
         let full = engine.sample(v,legal,&mut worlds,&mut [0;6],i)?;
-        let seed = Some(splitmix64(key ^ 0x5e9ff3d36f8ef130 ^ i as u64));
-        let (mut mine,other) = full.root_get_all_options();
-        mine.retain(|&m| crate::map(m,legal).is_some());
-        if mine.is_empty() || other.is_empty() { return None; }
-        let result = perform_mcts_with_eval(&mut full.clone(),mine,other,Duration::ZERO,WORK,&evaluate,seed,None);
+        let (result,seed) = pilot(&full,legal,key,i)?;
         slate.record(&full.side_two,&result,0)?;
         observe(&full,&result,seed,&mut slate)?;
     }

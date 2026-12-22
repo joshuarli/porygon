@@ -4,6 +4,8 @@ use super::{Agent,BattleRng,CAP,Choice,Cost,Fnv1a,PlayerView,Projection,Result,S
 use crate::{Format,LegalActions,MonView,OwnMoves,PARTY,Request,SpeciesId,compatible,enemy,restrict_replies};
 use std::{collections::HashMap,fmt::Write as _,io::{self,Write},path::Path,sync::Mutex};
 
+mod audit;
+
 pub(crate) const HELP: &str = "porygon-search random-match reserve
   Check prior and full-game rosters against all earlier Random Battle trials.
 porygon-search random-match play STAGE BATCHES BLOCK
@@ -11,7 +13,10 @@ porygon-search random-match play STAGE BATCHES BLOCK
   STAGE is smoke (0), calibration or confirmation (0..2), or trial (0..191).
 porygon-search random-match verify STAGE BATCHES DIRECTORY
   Replay NNN.tsv files and check paired gains, CPU and coverage in every window.
-  Example: porygon-search random-match play smoke 6 0 > 000.tsv";
+  Example: porygon-search random-match play smoke 6 0 > 000.tsv
+porygon-search random-match replies DIRECTORY
+  Rebuild reply menus on the three archived six-batch calibration blocks.
+  Write the forecast and the actual action's support after each verified game.";
 
 const WINDOWS: [(&str,u64,usize);13] = [
     ("smoke",956825600,8),
@@ -369,6 +374,9 @@ impl Screen<Pool> {
 }
 
 pub(crate) fn run(args: &[String]) -> Result<()> {
+    if let [cmd,dir] = args && cmd=="replies" {
+        return audit::run(Path::new(dir));
+    }
     if matches!(args,[cmd] if cmd=="reserve") {
         let mut windows = prior::FOLLOW.map(|start|(start,prior::FOLLOW_PAIRS)).to_vec();
         windows.extend(super::WINDOWS.map(|(_,start,n)|(start,n)));

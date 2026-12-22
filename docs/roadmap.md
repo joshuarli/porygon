@@ -452,8 +452,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    spending and coverage checks on 73728 games. Both gains over
    Visits passed against Exchange48. Neither passed against Simple
    or Student32. Retire both panels from 979763200 through
-   996147200. Measure the reply filter's coverage of rival choices
-   on the calibration games before another transfer trial.
+   996147200. The [reply audit](random-battle.md#which-replies-survive-search)
+   found 238 of Simple's 239 Tera moves in sampled worlds. Only
+   31 survived pruning. OU self-play and Simple had opposite
+   switch forecast errors. Test changes against the teacher
+   before a fresh cross-format transfer trial.
 
 ## North star and constraints
 
