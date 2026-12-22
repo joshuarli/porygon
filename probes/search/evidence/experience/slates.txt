@@ -1,0 +1,44 @@
+source_keys=1015808 source_rosters=1015808
+unique_rosters=1458203
+roster-1 weights=3aeb818d6d1689878e16dd5870bf6ceb1ddc94d901645d933a7c3347b17cb720 workers=3 arms=["first", "stat", "shuffled", "learned", "shuffled_lead", "learned_lead"]
+first=632422400 rival=heuristic-v2
+draws=8192 half_points=[16490, 19926, 16144, 22358, 16706, 16778] turns=3999892 decisions=10557708
+learned vs first gain=0.17907715 se=0.00670794 lower=0.15111411 hist=[892, 0, 118, 0, 4649, 0, 230, 0, 2303]
+learned vs stat gain=0.07421875 se=0.00558814 lower=0.05112853 hist=[750, 0, 94, 0, 5867, 0, 152, 0, 1329]
+learned vs shuffled gain=0.18963623 se=0.00672332 lower=0.16161636 hist=[864, 0, 138, 0, 4589, 0, 229, 0, 2372]
+learned_lead vs first gain=0.00878906 se=0.00487221 lower=-0.01129829 hist=[742, 0, 83, 0, 6462, 0, 99, 0, 806]
+learned_lead vs shuffled_lead gain=0.00219727 se=0.00592292 lower=-0.02250244 hist=[1131, 0, 141, 0, 5637, 0, 127, 0, 1156]
+first=635699200 rival=pikapro-simple-setup-tera
+draws=8192 half_points=[15322, 18520, 15068, 20806, 15708, 15346] turns=3833049 decisions=10136356
+learned vs first gain=0.16735840 se=0.00558638 lower=0.14432321 hist=[357, 0, 985, 0, 3629, 0, 2001, 0, 1220]
+learned vs stat gain=0.06976318 se=0.00468114 lower=0.05063274 hist=[309, 0, 865, 0, 5049, 0, 1312, 0, 657]
+learned vs shuffled gain=0.17510986 se=0.00565795 lower=0.15177397 hist=[331, 0, 1090, 0, 3431, 0, 2059, 0, 1281]
+learned_lead vs first gain=0.00073242 se=0.00367755 lower=-0.01420007 hist=[229, 0, 904, 0, 5903, 0, 938, 0, 218]
+learned_lead vs shuffled_lead gain=-0.01104736 se=0.00458117 lower=-0.02989476 hist=[407, 0, 1343, 0, 4811, 0, 1286, 0, 345]
+first=638976000 rival=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7
+draws=8192 half_points=[11868, 14840, 10926, 17424, 11890, 12034] turns=3683221 decisions=9812988
+learned vs first gain=0.16955566 se=0.00676457 lower=0.14133072 hist=[941, 0, 113, 0, 4652, 0, 199, 0, 2287]
+learned vs stat gain=0.07885742 se=0.00592179 lower=0.05429275 hist=[861, 0, 93, 0, 5617, 0, 135, 0, 1486]
+learned vs shuffled gain=0.19830322 se=0.00677021 lower=0.17007894 hist=[870, 0, 115, 0, 4549, 0, 212, 0, 2446]
+learned_lead vs first gain=0.00506592 se=0.00471707 lower=-0.01435054 hist=[702, 0, 86, 0, 6584, 0, 67, 0, 753]
+learned_lead vs shuffled_lead gain=0.00439453 se=0.00578273 lower=-0.01968431 hist=[1072, 0, 120, 0, 5780, 0, 104, 0, 1116]
+verified=688128 digest=756e8729958df07a09af7df3ee71c15a2294653ea7a4f1351f0841ad76faf82c roster=true lead=false
+Error: "incomplete roster or lead gain"
+      102.49 real       198.29 user         0.42 sys
+            61374464  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                4937  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               92521  involuntary context switches
+       2351597555524  instructions retired
+        723693294104  cycles elapsed
+            58753384  peak memory footprint

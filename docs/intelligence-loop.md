@@ -403,3 +403,37 @@ team used in battle. Check support for every displayed species before
 playing. Retire all three original windows and exclude all 27 test
 rosters. Repeat the frozen protocol starting at 632422400, 635699200
 and 638976000 respectively.
+
+#### Roster and lead results
+
+**All nine team comparisons passed. None of the six fixed-team lead
+comparisons passed.** At 16fe7cb the member estimates selected stronger
+teams against all three opponents. These differences measure the
+benefit of choosing from eight legal Sets rosters for heuristic-v2.
+They give no evidence of better play on an assigned team or of a
+change in the Foul Play benchmark.
+
+| Rival | First | Base stats | Shuffled | Learned | Gain over first (lower) | Gain over stats (lower) | Gain over shuffled (lower) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Heuristic | 50.323% | 60.809% | 49.268% | 68.231% | +17.91 (+15.11) | +7.42 (+5.11) | +18.96 (+16.16) |
+| Simple | 46.759% | 56.519% | 45.984% | 63.495% | +16.74 (+14.43) | +6.98 (+5.06) | +17.51 (+15.18) |
+| Exchange48 | 36.218% | 45.288% | 33.344% | 53.174% | +16.96 (+14.13) | +7.89 (+5.43) | +19.83 (+17.01) |
+
+Gains and simultaneous lower bounds are in percentage points. Choosing
+a lead on the first team gained 0.88, 0.07 and 0.51 points respectively
+over the original fastest lead. The learned lead lost 1.10 points to
+shuffling against Simple. Keep the two decisions separate.
+
+The [report](../probes/search/evidence/experience/slates.txt) includes
+all paired histograms. Across the [complete payoff tables](../probes/search/evidence/experience/slates.tsv.gz)
+preflight counted 1458203 distinct displayed rosters including 1015808
+source rosters, 221184 retired and 27 test rosters. The trial replayed
+688128 games, used 198.71 CPU s in 102.49 wall s on the busy M5 Max
+and peaked at 61374464 bytes RSS. The executable SHA-256 was
+`819d4b8e3c94b97474e48f445bf6c022fde9d61c0cc462911fbe56dd17d9b0e7`.
+Run the [trial](#roster-and-lead-interventions) at 16fe7cb. Expect
+exit 1 after verification because the lead gate failed. Compare the
+decompressed table and the report through the verification digest.
+Recomputing all 18 arm totals from the tables reproduced the report.
+For each of 24576 draws both forced fastest-lead scores matched their
+respective baseline seats.

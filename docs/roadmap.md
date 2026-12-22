@@ -248,7 +248,16 @@ target/release/examples/transfer leads "$f/lead48.txt"
    entries at seven events including 419430433 P2 request 18.
    Qualify remaining checks including 419430486 P1 request 15.
    Compare fixed work, matched CPU and deadlines separately.
-5. The [Metamon sample](metamon.md) has 103 missing live actions and
+5. The [rebuildable catalog](intelligence-loop.md#million-game-catalog)
+   contains two million accepted opening selections from 507904
+   matchup groups. Its [roster estimates](intelligence-loop.md#roster-and-lead-results)
+   passed all nine team-selection contrasts. All six fixed-team
+   lead contrasts failed. Keep the experimental team effect separate
+   from in-battle strength. Retire the aborted windows at 619315200,
+   622592000 and 625868800, the tests at 629145600 and all three
+   windows from 632422400 through 638976000. Replicate on a new
+   population and test counterfactual lead values on identical teams.
+   The [Metamon sample](metamon.md) has 103 missing live actions and
    1024 observed live labels within parser candidate masks. Recover
    exact request masks and revelation history. Verify rights and tokenizer mapping
    before training or loading pretrained weights.
