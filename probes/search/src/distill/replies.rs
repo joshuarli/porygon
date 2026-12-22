@@ -154,7 +154,7 @@ fn predict(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, key: u
             let (mut mine,other) = state.root_get_all_options();
             if mode==0 { mine.retain(|&m| crate::map(m,legal).is_some()); }
             if mine.is_empty() || other.is_empty() { return None; }
-            let result = perform_mcts_with_eval(&mut state,mine,other,Duration::ZERO,WORK,&evaluate,seed);
+            let result = perform_mcts_with_eval(&mut state,mine,other,Duration::ZERO,WORK,&evaluate,seed,None);
             slate.record(&side,&result,mode)?;
         }
     }

@@ -27,7 +27,7 @@ git -C "${manifest%/*}" archive "$pin" Cargo.toml LICENSE src > "$dst/donor.tar"
 tar -xf "$dst/donor.tar" -C "$dst/poke-engine"
 cmp "$dst/poke-engine/LICENSE" probes/search/LICENSE.poke-engine
 patch -s -F 0 -d "$dst/poke-engine" -p1 < probes/search/leaf/engine.patch
-if test "$(git hash-object --no-filters "$dst/poke-engine/src/mcts.rs")" != 9fae2231368d5dbcee2296c52c9976e7d1824c17; then
+if test "$(git hash-object --no-filters "$dst/poke-engine/src/mcts.rs")" != 877dba4e3f0428bcaa8945370f60975dd4e98749; then
     printf '%s\n' 'Patched MCTS source differs from the reviewed blob' >&2
     exit 1
 fi

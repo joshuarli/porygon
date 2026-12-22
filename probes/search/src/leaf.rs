@@ -58,7 +58,7 @@ impl Evaluator {
 
     pub(super) fn search(&self, state: &mut State, ours: Vec<Action>, theirs: Vec<Action>,
                          time: Duration, work: u32) -> MctsResult {
-        perform_mcts_with_eval(state,ours,theirs,time,work,&|s| self.score(s),None)
+        perform_mcts_with_eval(state,ours,theirs,time,work,&|s| self.score(s),None,None)
     }
 }
 
@@ -111,7 +111,7 @@ fn seeded_search_restores_the_root_and_counts_both_sides() {
         let result = perform_mcts_with_eval(s,ours,theirs,Duration::ZERO,3000,&|position| {
             calls.set(calls.get()+1);
             model.score(position)
-        },Some(15));
+        },Some(15),None);
         assert!(calls.get() > 1 && calls.get() <= 3001);
         assert_eq!(result.iteration_count,3000);
         for side in [&result.s1,&result.s2] {

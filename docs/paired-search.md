@@ -1116,10 +1116,12 @@ evaluator changes search when every simulation uses it.
 The optional [patch](../probes/search/leaf/engine.patch) applies only
 to the MIT [poke-engine](../probes/search/LICENSE.poke-engine)
 source at bcf13823abc162a608e187b26bbf683f759f385e. Its added entry
-point accepts an evaluator and an optional test seed. Selection,
-expansion, terminal scores, visit updates, backup, batch boundaries
-and the stopping rule are upstream. The ordinary entry point still
-uses the original evaluator. Only tests set the search RNG seed.
+point accepts an evaluator, an optional reproducibility seed and
+an optional stop signal. Selection, expansion, terminal scores,
+visit updates and backup remain upstream. The ordinary entry point
+still uses the original evaluator and 1000-iteration stopping rule.
+Only the [guarded modes](#interrupting-a-long-batch) supply a stop
+signal.
 Live games retain stochastic tree sampling and replay the selected
 actions. The build verifies the license and exact patched source
 blob, and includes that source and the revision in the probe identity.
@@ -1629,3 +1631,61 @@ took 384.56 s, 730.34 CPU s and 35176448 bytes peak process RSS.
 Freeze that build for the direct test. Use two workers across
 1024 pairs at 819200000 and 1024 at 822476800 with the two
 score and spending gates above.
+
+## Interrupting a long batch
+
+The [v10 replication](#matched-v10-replication) is ineligible.
+At 806093116 P1 request 23 the baseline exceeded the 250 ms wall
+limit. The [native call trace](../probes/search/evidence/guard/failure.tsv)
+ends at call 22 because a player can wait. That decision took
+457.592 ms process CPU and 460.655 ms wall. The first timed sample
+completed 1000 iterations. The next started before the cumulative
+60 ms check could stop it. The donor only checks the fixed count
+at multiples of 1000 and runs all 4000 without a clock check.
+The trace identifies a missing stopping opportunity. It cannot
+reconstruct the private tree or attribute the work to a specific
+move. Keep both windows excluded.
+
+The staged evaluator now accepts a final optional callback. The
+ordinary entry point and all historical modes leave it unset.
+For `guarded-paced-visits:N`, `guarded-raw-replies:N` and
+`guarded-fitted-replies:N` check the original shared 60 ms wall
+budget every 100 complete iterations, including at zero. Keep
+the original 5 ms sample and fixed-count tests at 1000-iteration
+boundaries. Never interrupt state mutation or backup. Weight by
+the actual nonzero visits. A short first pass contributes visits
+but cannot fit a reply distribution. An empty call adds no vote.
+The external 250 ms ceiling still disqualifies a run. Time inside
+one chunk, cleanup and scheduling delays can exceed the soft stop.
+
+Build with the [staged procedure](#evaluation-inside-the-tree).
+The patched blob before adding the shared module is
+`877dba4e3f0428bcaa8945370f60975dd4e98749`. Tests compare both
+players' visits and score bits under identical seeded sampling and
+an inactive callback. Stop at 0, 100, 700, 1000, 1600, 2900 and
+3000 visits and check conservation and root restoration. The direct
+smoke receipt test runs the real executable in its own process so
+a concurrent test cannot consume the same CPU allowance.
+
+Use the release with SHA-256
+`e7f8f6e42caea78b0f610c16764020f76dfd06bef9c29439fbac5d26a7bab537`
+on the shared M5 Max. With `guarded-paced-visits:11`,
+`guarded-raw-replies:5` and `guarded-fitted-replies:5`, play four
+Simple pairs at 855244800 in each arm. All 24 [smoke games](../probes/search/evidence/guard/smoke.tar.gz)
+replayed. The [ledger](../probes/search/evidence/guard/smoke.tsv)
+and [call counts](../probes/search/evidence/guard/smoke-latency.tsv)
+show no stops. One worker took 14.67 s elapsed, 14.03 CPU s and
+19972096 bytes peak RSS.
+
+Repeat the **retired** draw with the guarded baseline eight times.
+This checks the limits under renewed stochastic sampling. It does
+not replace the lost trajectory. All [16 games](../probes/search/evidence/guard/retired.tar.gz)
+replayed with [24 stops](../probes/search/evidence/guard/retired-latency.tsv)
+among 460 calls, four timed and twenty fixed. The fixed calls omitted
+40800 iterations. Maximum CPU was 64.95 ms. The [ledger](../probes/search/evidence/guard/retired.tsv)
+covers 36.23 s elapsed, 34.13 CPU s and 80887808 bytes peak RSS.
+
+```sh
+PORYGON_SEARCH=guarded-paced-visits:11 "$engine" projection "v10:$PRIOR" 5 250 806093116 1 retired
+porygon verify retired
+```

@@ -1,0 +1,9 @@
+block	calls	cutoffs	empty	max_cpu_ns	distinct_items
+r00-base	64	4	0	62440000	0
+r01-base	46	10	0	64950000	0
+r02-base	66	1	0	61014000	0
+r03-base	57	1	0	60545000	0
+r04-base	48	5	0	60586000	0
+r05-base	54	1	0	60603000	0
+r06-base	59	1	0	60495000	0
+r07-base	66	1	0	60610000	0

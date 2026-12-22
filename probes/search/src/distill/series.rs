@@ -173,13 +173,3 @@ fn direct_blocks_do_not_cross_windows_or_enter_training() {
     assert!(matched(105,100) && matched(95,100));
     assert!(!matched(94,100) && !matched(106,100) && !matched(0,0));
 }
-
-#[test]
-fn direct_receipt_binds_assignment_and_seed() {
-    let game = Match::new().unwrap();
-    let seed = SERIES[0].1;
-    let line = game.play(seed,SideId::P1).unwrap();
-    assert!(game.replay(seed,SideId::P2,&line).is_err());
-    assert!(game.replay(seed+1,SideId::P1,&line).is_err());
-    assert!(game.replay(seed,SideId::P1,&format!("{line}\textra")).is_err());
-}

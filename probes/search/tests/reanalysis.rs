@@ -23,3 +23,36 @@ fn interrupt_during_first_search_discards_block() {
         assert!(log.lines().any(|line| line.unwrap().starts_with("interrupted,")));
     }
 }
+
+#[cfg(porygon_leaf)]
+#[test]
+fn direct_receipt_binds_assignment_and_seed() {
+    use std::{fs,path::Path};
+
+    let bin = env!("CARGO_BIN_EXE_porygon-search");
+    let block = Command::new(bin).args(["distill","series","play","smoke","0"]).output().unwrap();
+    assert!(block.status.success(),"{}",String::from_utf8_lossy(&block.stderr));
+    let rows = String::from_utf8(block.stdout).unwrap().lines().map(String::from).collect::<Vec<_>>();
+    assert_eq!(rows.len(),8);
+    let scratch = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.work/tmp");
+    fs::create_dir_all(&scratch).unwrap();
+    let dir = scratch.join(format!("direct-test-{}",std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("smoke-00.tsv");
+    let verify = |lines: &[String]| {
+        fs::write(&path,lines.join("\n")+"\n").unwrap();
+        let output = Command::new(bin).args(["distill","series","verify","smoke"]).arg(&dir).output().unwrap();
+        output.status.code()
+    };
+    assert_eq!(verify(&rows),Some(0));
+    for i in [1,2] {
+        let mut changed = rows.clone();
+        changed.swap(0,i);
+        assert_eq!(verify(&changed),Some(1));
+    }
+    let mut changed = rows;
+    changed[0].push_str("\textra");
+    assert_eq!(verify(&changed),Some(1));
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
+}

@@ -87,6 +87,34 @@ mod tests {
     }
 
     #[test]
+    fn interruption_only_returns_complete_donor_iterations() {
+        for preview in [true,false] {
+            let mut state = State::default();
+            state.team_preview = preview;
+            let original = state.serialize();
+            let (a,b) = state.root_get_all_options();
+            let mut run = |stop: Option<&dyn Fn()->bool>| {
+                let r = perform_mcts_with_eval(&mut state,a.clone(),b.clone(),Duration::ZERO,
+                    3000,&evaluate,Some(19),stop);
+                assert_eq!(state.serialize(),original);
+                for side in [&r.s1,&r.s2] {
+                    assert_eq!(side.iter().map(|m| m.visits).sum::<u32>(),r.iteration_count);
+                }
+                (r.iteration_count,signature(&r.s1),signature(&r.s2))
+            };
+            let reference = run(None);
+            assert_eq!(run(Some(&|| false)),reference);
+            for n in [0,1,7,10,16,29,30] {
+                let polls = std::cell::Cell::new(0);
+                let result = run(Some(&|| polls.replace(polls.get()+1)>=n));
+                assert_eq!(result.0,n*100);
+                assert_eq!(polls.get(),(n+1).min(30));
+                if n==30 { assert_eq!(result,reference); }
+            }
+        }
+    }
+
+    #[test]
     fn a_single_world_is_bit_identical_to_the_frozen_search() {
         for preview in [false,true] {
             let mut state = State::default();
@@ -94,7 +122,7 @@ mod tests {
             let original = state.serialize();
             let (ours,theirs) = state.root_get_all_options();
             let expected = perform_mcts_with_eval(&mut state,ours.clone(),theirs.clone(),
-                Duration::ZERO,3000,&evaluate,Some(19));
+                Duration::ZERO,3000,&evaluate,Some(19),None);
             let mut worlds = [(state,theirs)];
             let result = search(&mut worlds,&ours,None,3,Duration::ZERO,Some(19)).unwrap();
             assert_eq!(signature(&expected.s1),signature(&result.actions));

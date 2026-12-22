@@ -1,11 +1,13 @@
 use super::{Action, BattleRng, DRAWS, Duration, FULL, Forecast, LegalActions, MctsResult, PlayerView,
             Projection, Row, Slate, State, WIDTH, WORK, distribution, projected};
 use crate::{Fnv1a, Policy, hex, map, pace};
-use poke_engine::mcts::perform_mcts;
+use crate::SEARCH_BUDGET;
 use std::time::Instant;
 
 pub(crate) const HELP: &str = "Use raw-replies:N or fitted-replies:N to restrict replies on normal moves.
   Five initial 1000-iteration samples precede two timed samples and N fixed batches.
+  Prefix paced-visits, raw-replies or fitted-replies with guarded- for a shared 60 ms limit.
+  The guard polls every 100 visits. Votes include completed iterations only.
   Example: PORYGON_SEARCH=fitted-replies:5 porygon-search projection simple 5 250 609484800 1 trial";
 const MODEL: &str = include_str!("../../../evidence/replies/model.txt");
 const HEADER: &str = "visits-replies-1 623d40ecf0c18a3e2ab9e9ac7db8a79db5b7ca2b789da3e7f9955c42bc6a53fe";
@@ -44,6 +46,16 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
     }
     engine.name.push_str(&format!("-{mode}-{n}-{}",hex(&id.digest())));
     engine.replies = Some(Filter { follow, weights });
+    Ok(engine)
+}
+
+pub(crate) fn guarded(text: &str) -> Result<Projection,String> {
+    let mode = text.strip_prefix("guarded-").ok_or(HELP)?;
+    let mut engine = if let Some(n) = mode.strip_prefix("paced-visits:") {
+        Projection::new(pace(n)?)?
+    } else { engine(mode)? };
+    engine.guarded = true;
+    engine.name.push_str("-guarded");
     Ok(engine)
 }
 
@@ -90,7 +102,7 @@ impl Filter {
     pub(crate) fn rank(&self, engine: &Projection, view: &PlayerView<'_>, legal: &LegalActions,
                        rng: &mut BattleRng, mut observe: impl FnMut(&MctsResult)) -> Option<Vec<(Action,f64)>> {
         let start = Instant::now();
-        let expired = || start.elapsed()>=Duration::from_millis(60);
+        let expired = || start.elapsed()>=SEARCH_BUDGET;
         let mut worlds = Vec::with_capacity(DRAWS);
         let mut slate = Slate::default();
         let mut scores = Vec::new();
@@ -100,15 +112,15 @@ impl Filter {
             let (mut ours,theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a,legal).is_some());
             if ours.is_empty() || theirs.is_empty() { return None; }
-            let result = perform_mcts(&mut state.clone(),ours,theirs,Duration::ZERO,WORK);
-            eprintln!("projection_iterations {}",result.iteration_count);
-            slate.record(&state.side_two,&result,0)?;
+            let result = engine.search(&mut state.clone(),ours,theirs,Duration::ZERO,WORK,start);
+            if !engine.counted(result.iteration_count,WORK,start) { break; }
+            if result.iteration_count==WORK { slate.record(&state.side_two,&result,0)?; }
             observe(&result);
             add(&mut scores,&result,1.);
             worlds.push((state,result));
         }
         let mut calls = worlds.len();
-        if calls==DRAWS {
+        if calls==DRAWS && !expired() {
             let forecast = slate.features()?;
             let probabilities = match &self.weights {
                 Some(w) => distribution(w,&forecast.rows),
@@ -120,10 +132,8 @@ impl Filter {
                 eprintln!("reply_options {} {}",result.s2.len(),theirs.len());
                 let ours = result.s1.iter().map(|node| node.move_choice).collect();
                 let (time,work) = self.follow.limit(i);
-                let update = perform_mcts(&mut state,ours,theirs,time,work);
-                eprintln!("projection_iterations {}",update.iteration_count);
-                if update.iteration_count==0 || !update.iteration_count.is_multiple_of(1000)
-                    || (work!=0 && update.iteration_count!=work) { return None; }
+                let update = engine.search(&mut state,ours,theirs,time,work,start);
+                if !engine.counted(update.iteration_count,work,start) { break; }
                 observe(&update);
                 add(&mut scores,&update,3.);
                 calls += 1;
@@ -158,4 +168,24 @@ fn only_the_frozen_full_information_fit_can_guide_replies() {
     assert_eq!(fitted.policy,Policy::PacedVisits(10));
     assert_eq!(fitted.replies.unwrap().follow,Policy::PacedVisits(5));
     assert!(raw.replies.unwrap().weights.is_none());
+}
+
+#[test]
+fn guarded_modes_preserve_the_selected_policy_and_bind_the_deadline() {
+    for kind in ["paced-visits:11","raw-replies:5","fitted-replies:5"] {
+        let model = guarded(&format!("guarded-{kind}")).unwrap();
+        let plain = if let Some(n) = kind.strip_prefix("paced-visits:") {
+            Projection::new(pace(n).unwrap()).unwrap()
+        } else { engine(kind).unwrap() };
+        assert_eq!(model.policy,plain.policy);
+        assert!(model.guarded && !plain.guarded);
+        assert_eq!(model.name,format!("{}-guarded",plain.name));
+        let expired = Instant::now()-SEARCH_BUDGET;
+        assert!(!model.counted(0,4000,expired));
+        assert!(model.counted(100,4000,expired));
+        assert!(model.counted(1300,0,expired));
+    }
+    for text in ["guarded-","guarded-paced-visits:0","raw-replies:5","guarded-joint-visits:9"] {
+        assert!(guarded(text).is_err());
+    }
 }

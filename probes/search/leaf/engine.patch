@@ -10,31 +10,41 @@
 @@ -259 +264 @@
 -    let rollout_result = unsafe { (*new_node).rollout(state, root_eval) };
 +    let rollout_result = unsafe { (*new_node).rollout_with(state, root_eval, evaluate) };
-@@ -273,0 +279,2 @@
+@@ -273,0 +279,3 @@
++    stop: Option<&dyn Fn() -> bool>,
 +    evaluate: &impl Fn(&State) -> f32,
 +    rng: &mut impl Rng,
-@@ -275 +281,0 @@
+@@ -275 +282,0 @@
 -    let mut rng = rng();
-@@ -279 +285 @@
+@@ -278,2 +285,7 @@
+-        for _ in 0..1000 {
 -            mcts_iteration(root_node, state, root_eval, children, &mut rng);
-+            mcts_iteration(root_node, state, root_eval, children, rng, evaluate);
-@@ -299,0 +306,12 @@
++        for _ in 0..10 {
++            if stop.is_some_and(|expired| expired()) {
++                return;
++            }
++            for _ in 0..100 {
++                mcts_iteration(root_node, state, root_eval, children, rng, evaluate);
++            }
+@@ -299,0 +312,13 @@
 +    state: &mut State,
 +    side_one_options: Vec<MoveChoice>,
 +    side_two_options: Vec<MoveChoice>,
 +    max_time: Duration,
 +    max_iterations: u32,
 +) -> MctsResult {
-+    perform_mcts_with_eval(state, side_one_options, side_two_options, max_time, max_iterations, &evaluate, None)
++    perform_mcts_with_eval(state, side_one_options, side_two_options, max_time, max_iterations, &evaluate, None, None)
 +}
 +
 +/// Use the same scalar evaluator at the root and nonterminal leaves.
 +/// A test seed replaces only the sampling RNG for this search.
++/// Poll the optional stop signal at 100-visit boundaries, including zero.
 +pub fn perform_mcts_with_eval(
-@@ -304,0 +323,2 @@
+@@ -304,0 +330,3 @@
 +    evaluate: &impl Fn(&State) -> f32,
 +    seed: Option<u64>,
-@@ -319,7 +339,7 @@
++    stop: Option<&dyn Fn() -> bool>,
+@@ -319,7 +347,7 @@
 -    run_mcts_loop(
 -        &mut root_node,
 -        state,
@@ -44,8 +54,8 @@
 -    );
 +    if let Some(seed) = seed {
 +        run_mcts_loop(&mut root_node, state, &root_eval, &mut children, search_limit,
-+                      evaluate, &mut StdRng::seed_from_u64(seed));
++                      stop, evaluate, &mut StdRng::seed_from_u64(seed));
 +    } else {
 +        run_mcts_loop(&mut root_node, state, &root_eval, &mut children, search_limit,
-+                      evaluate, &mut rng());
++                      stop, evaluate, &mut rng());
 +    }

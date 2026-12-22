@@ -251,8 +251,12 @@ fn systematic(size: usize, count: usize, offset: usize, draw: usize) -> usize {
     (offset + draw * size) % (count * size) / count
 }
 
+const SEARCH_BUDGET: Duration = Duration::from_millis(60);
+
 struct Projection {
     policy: Policy,
+    #[cfg(porygon_leaf)]
+    guarded: bool,
     allocation: Option<allocation::Allocation>,
     forecast: Option<distill::value::Forecast>,
     #[cfg(porygon_leaf)]
@@ -310,6 +314,8 @@ impl Projection {
             (posterior::Pool::new(&prior),model)
         });
         Ok(Self { policy, prior, posterior, fallback, reserve: None, judge: None, allocation: None, forecast: None,
+            #[cfg(porygon_leaf)]
+            guarded: false,
             #[cfg(porygon_leaf)]
             leaf: None,
             #[cfg(porygon_leaf)]
@@ -452,7 +458,7 @@ impl Projection {
         let count = self.policy.budget().0 + plan.as_ref().map_or(0, allocation::Plan::extra);
         let mut offsets = [0; 6];
         for index in 0..count {
-            if samples > 0 && start.elapsed() >= Duration::from_millis(60) { break; }
+            if samples > 0 && start.elapsed() >= SEARCH_BUDGET { break; }
             let mut state = self.sample(v, legal, rng, &mut offsets, index)?;
             let (mut ours, theirs) = state.root_get_all_options();
             ours.retain(|&a| map(a, legal).is_some());
@@ -467,18 +473,13 @@ impl Projection {
             #[cfg(porygon_leaf)]
             let work = work + self.leaf.as_ref().map_or(0,|model| model.extra(v.public.turn,slot));
             let root = record.as_ref().map(|_| state.clone());
-            let result = self.search(&mut state, ours, theirs, time, work);
+            let result = self.search(&mut state, ours, theirs, time, work, start);
             if let (Some(root), Some(rows)) = (root, record.as_deref_mut()) {
                 rows.push(forecast::Sample::new(root, &result));
             }
             if matches!(self.policy, Policy::Visits21k | Policy::Visits22k | Policy::PacedVisits(_)
                 | Policy::Wide(_) | Policy::Systematic(_) | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
-                if work > 0 {
-                    assert_eq!(result.iteration_count, work, "donor iteration drift");
-                } else if result.iteration_count == 0 || !result.iteration_count.is_multiple_of(1000) {
-                    return None;
-                }
-                eprintln!("projection_iterations {}", result.iteration_count);
+                if !self.counted(result.iteration_count,work,start) { break; }
             }
             samples += 1;
             observe(&result);
@@ -495,8 +496,29 @@ impl Projection {
         Some(scores)
     }
 
+    fn counted(&self, actual: u32, work: u32, _start: Instant) -> bool {
+        #[cfg(porygon_leaf)]
+        let expired = self.guarded && _start.elapsed()>=SEARCH_BUDGET;
+        #[cfg(not(porygon_leaf))]
+        let expired = false;
+        if expired {
+            assert!(actual.is_multiple_of(100) && (work==0 || actual<=work), "invalid guarded batch");
+            eprintln!("projection_cutoff {actual} {work}");
+            if actual==0 { return false; }
+        } else {
+            assert!(actual>0 && actual.is_multiple_of(1000) && (work==0 || actual==work), "donor iteration drift");
+        }
+        eprintln!("projection_iterations {actual}");
+        true
+    }
+
     fn search(&self, state: &mut State, ours: Vec<Action>, theirs: Vec<Action>,
-              time: Duration, work: u32) -> poke_engine::mcts::MctsResult {
+              time: Duration, work: u32, _start: Instant) -> poke_engine::mcts::MctsResult {
+        #[cfg(porygon_leaf)]
+        if self.guarded {
+            return poke_engine::mcts::perform_mcts_with_eval(state,ours,theirs,time,work,
+                &poke_engine::engine::evaluate::evaluate,None,Some(&|| _start.elapsed()>=SEARCH_BUDGET));
+        }
         #[cfg(porygon_leaf)]
         if let Some(model) = &self.leaf {
             return model.search(state, ours, theirs, time, work);
@@ -691,6 +713,10 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             }
             Ok(mode) if matches!(mode.split(':').next(), Some("forecast-visits" | "static-visits")) => {
                 return arena::run(Some(Box::new(forecast::engine(mode)?)), None);
+            }
+            #[cfg(porygon_leaf)]
+            Ok(mode) if mode.starts_with("guarded-") => {
+                return arena::run(Some(Box::new(distill::replies::live::guarded(mode)?)), None);
             }
             #[cfg(porygon_leaf)]
             Ok(mode) if matches!(mode.split(':').next(),Some("raw-replies" | "fitted-replies")) => {
