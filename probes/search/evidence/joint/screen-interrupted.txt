@@ -1,0 +1,10 @@
+checker=transfer joint
+distinct rosters including prior, calibration and distillation=127352
+Error: "\"./a10-prior\": No such file or directory (os error 2)"
+archive
+   1 verified 52 unique records, replayed 52 samples
+ 383 verified 64 unique records, replayed 64 samples
+failed_requests
+./a10-prior.log:Error: "seed 711065946, challenger P1: request 11 P1: native exceeded cap (257984584ns wall)"
+    11575.13 real     22354.39 user       198.11 sys
+            90341376  maximum resident set size

@@ -179,3 +179,23 @@ can take other paths, so the repeat alone cannot establish that
 the stop prevented either failure. Seeded tests verify equality
 with the donor for an interrupted single world, conservation of
 visits and restoration of all five states with a prior.
+
+## Frozen comparison outcome
+
+The [e1dda3b archive](../probes/search/evidence/joint/screen-interrupted.tar.gz)
+retains all 24564 completed games, including the 52 in a10-prior.
+After extracting into an empty directory, run `porygon verify` on
+each block. All 384 blocks [replayed](../probes/search/evidence/joint/screen-interrupted.txt).
+The scoring command above rejects the missing `pairs.tsv` for
+a10-prior. Leave the window incomplete. The guarded follow-up
+cannot fill any of its missing games.
+
+In the [block ledger](../probes/search/evidence/joint/screen-interrupted.tsv),
+`p1wins` and `p2wins` count wins by the challenger in each seat.
+Native counters include the interrupted decision. The a10-prior
+row includes 30.710727 CPU s for complete games and 1.352104 CPU s
+for the failed game. The per-game CPU rows stop before the failure.
+Across the run there were 43 incompatible shared menus and 12181
+fallbacks. Two workers on the shared M5 Max used 22552.50 CPU s in
+11575.13 s elapsed, with peak process RSS 90341376 bytes. No score
+or promotion follows from the completed subset.

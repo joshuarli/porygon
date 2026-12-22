@@ -222,6 +222,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    792985600. The prior exceeded the cap at 711065946. Retire all
    four windows at 711065600 through 720896000. Both deadline
    regressions [passed on repeat](joint-search.md#stopping-between-shared-updates).
+   The [incomplete screen](joint-search.md#frozen-comparison-outcome)
+   retained and replayed 24564 games. The scoring command refused it.
    The [reply fits](paired-search.md#reply-prediction-results)
    reduced Brier loss against v10. The extra gain from concealing
    our sets failed the external bound. The [live reply screen](paired-search.md#reply-screen-results)
