@@ -34,6 +34,31 @@ fn visits_budget_matches_donor_batch_boundaries() {
 }
 
 #[test]
+fn paced_visits_keeps_timed_and_fixed_work_separate() {
+    for text in ["", "2", "31", "10k", "4.5"] { assert!(pace(text).is_err()); }
+    for batches in 3..=30 {
+        let arm = pace(&batches.to_string()).unwrap();
+        assert_eq!((0..5).map(|i| arm.iterations(i)).sum::<u32>(), batches * 1000);
+    }
+    let policy = Policy::PacedVisits(11);
+    assert_eq!(policy.budget().0, 5);
+    for index in 0..5 {
+        let (duration, work) = policy.limit(index);
+        let timed = index == 0 || index == 2;
+        assert_eq!((duration, work), if timed { (Duration::from_millis(5), 0) }
+            else { (Duration::ZERO, if index == 4 { 3000 } else { 4000 }) });
+        let mut state = State::default();
+        let (ours, theirs) = state.root_get_all_options();
+        let result = perform_mcts(&mut state, ours, theirs, duration, work);
+        assert!(result.iteration_count > 0 && result.iteration_count.is_multiple_of(1000));
+        if !timed { assert_eq!(result.iteration_count, work); }
+        let total = result.s1.iter().map(|node| policy.weight(node, result.iteration_count)).sum::<f64>();
+        assert!((total - 1.).abs() < 1e-9);
+    }
+    check_isolation(policy);
+}
+
+#[test]
 fn calibrated_visits_preserves_sample_count_and_observation_isolation() {
     let policy = visit_budget("4100").unwrap();
     assert_eq!(policy.budget(), (5, 4100));

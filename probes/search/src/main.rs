@@ -184,6 +184,7 @@ enum Policy {
     Visits,
     Visits21k,
     Visits22k,
+    PacedVisits(u32),
     Inference(posterior::Model),
     SmallPrior,
     HeuristicFallback,
@@ -204,6 +205,7 @@ impl Policy {
             | Self::Values | Self::Stratified | Self::Advice => (5, 4000),
             Self::ExchangeOnly => (0, 0),
             Self::BudgetedVisits(iterations) => (5, iterations),
+            Self::PacedVisits(batches) => (5, batches / 3 * 1000),
             Self::Deep => (2, 10000),
             Self::Race => (7, 2000),
             Self::Broad => (10, 2000),
@@ -213,16 +215,27 @@ impl Policy {
     fn iterations(self, index: usize) -> u32 {
         match self {
             Self::Visits21k if index == 2 => 5000,
+            Self::PacedVisits(batches) => {
+                let slot = match index { 1 => 0, 3 => 1, 4 => 2, _ => return 0 };
+                (batches / 3 + u32::from(slot < batches % 3)) * 1000
+            }
             Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback if matches!(index, 1 | 3) => 5000,
             Self::Race if index >= 4 => 4000,
             _ => self.budget().1.div_ceil(1000) * 1000,
         }
     }
 
+    fn limit(self, index: usize) -> (Duration, u32) {
+        match self.iterations(index) {
+            0 => (Duration::from_millis(5), 0),
+            n => (Duration::ZERO, n),
+        }
+    }
+
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
             Self::Visits | Self::Visits21k | Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback
-            | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
+            | Self::PacedVisits(_) | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
                 f64::from(node.visits) / f64::from(iterations.max(1))
             }
             Self::Values | Self::Race | Self::Broad => f64::from(node.average_score()),
@@ -401,10 +414,15 @@ impl Projection {
                 ours.retain(|a| scores.iter().any(|(b, _)| a == b));
             }
             if ours.is_empty() || theirs.is_empty() { return None; }
-            let work = self.policy.iterations(index);
-            let result = perform_mcts(&mut state, ours, theirs, Duration::ZERO, work);
-            if matches!(self.policy, Policy::Visits21k | Policy::Visits22k | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
-                assert_eq!(result.iteration_count, work, "donor iteration drift");
+            let (time, work) = self.policy.limit(index);
+            let result = perform_mcts(&mut state, ours, theirs, time, work);
+            if matches!(self.policy, Policy::Visits21k | Policy::Visits22k | Policy::PacedVisits(_)
+                | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
+                if work > 0 {
+                    assert_eq!(result.iteration_count, work, "donor iteration drift");
+                } else if result.iteration_count == 0 || !result.iteration_count.is_multiple_of(1000) {
+                    return None;
+                }
                 eprintln!("projection_iterations {}", result.iteration_count);
             }
             samples += 1;
@@ -477,6 +495,13 @@ impl Agent for Projection {
     }
 }
 
+fn pace(text: &str) -> Result<Policy, &'static str> {
+    match text.parse() {
+        Ok(n @ 3..=30) => Ok(Policy::PacedVisits(n)),
+        _ => Err("paced-visits requires 3 to 30 fixed batches"),
+    }
+}
+
 fn visit_budget(text: &str) -> Result<Policy, &'static str> {
     match text.parse::<u32>() {
         Ok(iterations @ 1..=10000) => Ok(Policy::BudgetedVisits(iterations)),
@@ -489,6 +514,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, advice or paired:MODEL.
 Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1000).
+Use paced-visits:N for five samples. Samples 1 and 3 each use 5 ms.
+Split N fixed batches (3 to 30, each 1000 iterations) evenly over samples 2, 4 and 5, earlier first.
 Use visits-21k for up to five samples of 4000, 4000, 5000, 4000 and 4000 iterations.
 Use visits-22k for up to five samples of 4000, 5000, 4000, 5000 and 4000 iterations.
 Controls for visits-22k: small-prior uses 1024 teams, heuristic-fallback changes unsupported decisions,
@@ -551,6 +578,7 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         let policy = match std::env::var("PORYGON_SEARCH").as_deref() {
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
             Ok("visits-21k") => Policy::Visits21k,
+            Ok(text) if text.starts_with("paced-visits:") => pace(&text[13..])?,
             Ok("visits-22k") => Policy::Visits22k,
             Ok("uniform-sets") => Policy::Inference(posterior::Model::Uniform),
             Ok("calibrated-sets") => Policy::Inference(posterior::Model::Calibrated),

@@ -77,6 +77,45 @@ busy host. There is no controlled attribution to the rebuild. Fixed
 work did not reliably match process CPU. Keep all three runs out of
 the competitive score.
 
+### V9 mixed-budget calibration
+
+The rival uses one or two time-limited samples plus Python work
+that can vary with CPU throughput. To retain the five-hypothesis
+Visits policy without reading any rival timing, run the first and
+third searches with a 5 ms wall limit. Divide N fixed batches of
+1000 iterations over searches two, four and five, earlier first.
+Use the donor's batch boundary for both stopping policies. Normalize
+visits by actual returned iterations within each hypothesis. Keep
+the 60 ms sample-start cutoff and charge process CPU across the
+whole decision including cleanup and fallback.
+
+Reuse only the calibration seeds starting at 412876800. Four workers
+ran eight pairs each. The initial implementation hardcoded nine
+batches. The next two accepted N explicitly. All 192 games in
+[paced.tar.gz](../probes/search/evidence/v9-calibration) replayed.
+
+| N | Prefix | Native / v9 CPU seconds | Ratio | Empty intersections |
+| ---: | --- | --- | ---: | ---: |
+| 9 | paced | 48.145 / 53.845 | 0.894 | 1 |
+| 11 | eleven | 57.076 / 54.883 | 1.040 | 2 |
+| 10 | ten | 48.452 / 50.987 | 0.9503 | 0 |
+
+Freeze the closest ratio, N=11, for the v9-paced spending control
+with manifest `d0ba656464c1fdef1f99c7447db92945d584f38d0c4b51a076af513da9bcdd1c`.
+Use Sets and both seats. Alternate 16-pair blocks from 416153600 and
+419430400 with four concurrent workers. Run all eight blocks per
+window. Require 512 complete replays, distinct registered species
+rosters in the verifier and aggregate native / v9 decision CPU in
+[0.95, 1.05] **in each window**. Report the pooled paired Hoeffding
+interval with factor 160 for up to four development attempts. This
+is a baseline only. No score from calibration enters the estimate.
+
+```sh
+PORYGON_SEARCH=paced-visits:11 "$s" projection "v9:$PRIOR" 5 250 "$((first+16*i))" 16 "$out" 2>"$out.log"
+porygon verify "$out"
+target/release/examples/v4 v9-paced pack "$raw" "$new"
+```
+
 ## V8 live inference
 
 V8 retains v7 and uses a preceding public hit to seed the damage
