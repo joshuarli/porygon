@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Provision the pinned, simulator-only Showdown oracle for the M0 donor probe.
 #
 # The blocker this resolves: the donor's tools/showdown-oracle pins
@@ -37,18 +37,25 @@
 #     --manifest-path probes/pikapro/Cargo.toml -- compare SEED showdown.trace
 # The oracle must exit 0; a non-zero exit (2 = choice error, 3 = team
 # rejected, 4 = Showdown threw) invalidates the capture.
-set -euo pipefail
+set -eu
 
 DEST="${1:-.probe-cache/showdown-oracle}"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 # Cargo names the checkout directory after the commit's first 7 hex digits.
-DONOR="$(ls -d "$ROOT/.probe-cache/cargo/git/checkouts/pikapro-engine-"*/bd86e07 2>/dev/null | head -1 || true)"
+for DONOR in "${CARGO_HOME:-$ROOT/.probe-cache/cargo}"/git/checkouts/pikapro-engine-*/bd86e07; do
+  [ -f "$DONOR/tools/showdown-oracle/package-lock.json" ] && break
+done
 ORACLE_DIR="$DONOR/tools/showdown-oracle"
 
 if [ -z "$DONOR" ] || [ ! -f "$ORACLE_DIR/package-lock.json" ]; then
   echo "provision-oracle: pinned donor checkout not found; run" >&2
   echo "  cargo fetch --locked --manifest-path probes/pikapro/Cargo.toml" >&2
   echo "first" >&2
+  exit 1
+fi
+if [ "$(git -C "$DONOR" rev-parse HEAD)" != bd86e0728a719207e564e6a3e05baf08c35d5f27 ] ||
+   ! git -C "$DONOR" diff --quiet HEAD -- tools/showdown-oracle; then
+  echo "provision-oracle: expected clean pinned donor files" >&2
   exit 1
 fi
 

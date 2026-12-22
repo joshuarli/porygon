@@ -13,6 +13,12 @@ struct Trial {
     factor: f64,
 }
 
+impl Trial {
+    fn header(&self) -> String {
+        format!("experimental-pairs-1\t{}\t{}\t{}", self.id, self.policy, self.benchmark.rival())
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Benchmark {
     V4Score,
@@ -123,7 +129,7 @@ fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<
             let dir = root.join(format!("{window}{i}"));
             let text = std::fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| format!("{dir:?}: {e}"))?;
             let mut lines = text.lines();
-            let header = format!("experimental-pairs-1\t{}\t{}\t{}", trial.id, trial.policy, trial.benchmark.rival());
+            let header = trial.header();
             if lines.next() != Some(header.as_str()) || lines.next() != Some("seed\tA_as_p1\tA_as_p2") {
                 return Err(format!("unexpected receipt {dir:?}"));
             }
@@ -152,8 +158,8 @@ fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<
             }
         }
     }
+    std::fs::write(out.join("pairs.tsv"), receipt).map_err(|e| e.to_string())?;
     if matches!(trial.benchmark, Benchmark::Cpu(_)) {
-        std::fs::write(out.join("pairs.tsv"), receipt).map_err(|e| e.to_string())?;
         std::fs::copy(root.join("cpu.tsv"), out.join("cpu.tsv")).map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -246,6 +252,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
     let mut total = 0.;
     let mut pass = true;
     let mut keys = HashSet::new();
+    let mut expected = format!("{}\nseed\tA_as_p1\tA_as_p2\n", trial.header());
     let ledger = if matches!(trial.benchmark, Benchmark::Cpu(_)) {
         Some(std::fs::read_to_string(dir.join("cpu.tsv")).map_err(|e| e.to_string())?)
     } else { None };
@@ -267,6 +274,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
                 teams.push(team);
             }
             let mut sum = 0.;
+            expected.push_str(&seed.to_string());
             for side in SideId::BOTH {
                 let m = &seats[side.index()];
                 let key = match_id(m,seed,false);
@@ -276,6 +284,8 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
                     return Err(format!("replay mismatch {seed} {side:?}"));
                 }
                 let score = points(g.outcome, side)?;
+                expected.push('\t');
+                expected.push_str(g.outcome.as_str());
                 if let Some(lines) = &mut rows {
                     cost.record(lines.next().ok_or("missing CPU row")?, seed, side, g.outcome)?;
                 }
@@ -283,6 +293,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
                 scores[side.index()] += score;
             }
             hist[(sum*2.) as usize] += 1;
+            expected.push('\n');
         }
         let points = scores[0] + scores[1];
         let score = points/(2*pairs) as f64;
@@ -297,6 +308,12 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
         println!("first={first} seats={scores:?} pair_histogram={hist:?} score={score:.6}");
     }
     if !games.is_empty() { return Err("unexpected games".into()); }
+    let path = dir.join("pairs.tsv");
+    let legacy = [PILOT.first, DEEP.first].contains(&trial.first);
+    if (!legacy || path.try_exists().map_err(|e| e.to_string())?)
+        && std::fs::read_to_string(&path).map_err(|e| format!("{path:?}: {e}"))? != expected {
+        return Err("paired receipt differs from replay".into());
+    }
     if rows.is_some_and(|mut lines| lines.next().is_some()) { return Err("extra CPU rows".into()); }
     let n = (pairs*2) as f64;
     let radius = (trial.factor.ln()/(2.*n)).sqrt();

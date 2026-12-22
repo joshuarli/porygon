@@ -174,9 +174,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    filtering reduced loss by 0.017331 on surviving games. Test guided-seeds
    against guided-reuse on common draws with matched spending. The fresh
    v3 pilots improved coverage but left score differences unresolved.
-4. Qualify v4 against Showdown requests for hidden trapping, locked moves,
-   revival, Illusion and recharge. Trace Choice item and Substitute warnings
-   and check internal switch and Tera availability. Start the 33 reverse
+4. The [archived differential](qualification.md#archived-arena-decisions)
+   matched all 3072 bounded v4, v5 and v8 games including trapped,
+   locked, revival, Illusion and recharge events on recorded paths.
+   Exercise rejected hidden-trap switches separately. Trace Choice item
+   and Substitute warnings and check internal switch and Tera availability.
+   Start the 33 reverse
    damage discrepancies with 68812810 P1 request 27 and the 12 Avalanche
    cases. Replay all 512 reference games before new independent gates.
    Compare fixed work, matched CPU and deadlines separately.

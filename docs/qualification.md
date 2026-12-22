@@ -83,3 +83,67 @@ threw no generator errors. The macOS random battle run used one job.
 This starts Random Battle qualification at the simulator boundary.
 No Porygon agent support is claimed for a format without preview.
 Exhaustive interactions and competitive strength remain open.
+
+## Archived arena decisions
+
+All 3072 games in three Sets archives matched pinned Showdown on
+macOS arm64 with Node 26.14.0. The [per-game receipts](../probes/search/evidence/oracle)
+identify the exact replays. They include 303765 random words, 192396
+requests including waits and 168105 recorded choices across both players.
+The bounded v4 paired receipt was rebuilt from the original outcome
+ledger and checked against every replay. The verifier also checks the
+paired receipt for the CPU trials.
+
+| Trial | Games | Draws | Requests | Choices | Trapped | Maybe | Locked | Recharge | Reviving | Tera offered | Replace lines |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bounded v4 | 2048 | 202615 | 128676 | 112409 | 755 | 39 | 476 | 72 | 4 | 58502 | 52 |
+| v5 | 512 | 50965 | 31666 | 27671 | 184 | 5 | 94 | 28 | 0 | 14627 | 10 |
+| v8-21k | 512 | 50185 | 32054 | 28025 | 177 | 11 | 130 | 20 | 0 | 14179 | 9 |
+
+The native replayer reconstructs the fast generator from the recorded
+battle seed and verifies each word against its bounded result. After
+Showdown creates the battle and before either player joins, a preload
+supplies those words to the underlying PRNG. Showdown still determines
+the number, bounds and placement of draws. The pinned conformance
+library compares normalized mechanics, draw sites, requests and all four
+visibility channels. The preload rejects missing and surplus words.
+An extra word and a modified preview flag both failed the check.
+
+Counts from Trapped through Tera describe requests that led to choices.
+Replace counts protocol lines associated with Illusion. This covers
+the recorded actions and observations. Hidden-trap rejections on
+alternative actions, the agents' internal models and unobserved
+interactions need separate checks. Prescribing draws tests mechanics
+under controlled chance and says nothing about equivalence of generators.
+
+Run from the repository root with a fresh writable scratch directory
+and the pin above. Set CARGO_HOME to the Cargo cache containing the
+donor. The example uses the same pinned MIT conformance library as
+the M0 probe. It adds one development package to the search lock.
+The production runner uses neither that library nor Node.
+
+```sh
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export PIKAPRO_ORACLE_TRACE=1 PIKAPRO_ORACLE_REQUESTS=1
+export ORACLE="$TMPDIR/showdown-oracle/oracle.mjs" PRELOAD="$PWD/tools/oracle_draws.mjs"
+probes/pikapro/scripts/provision-oracle.sh "$TMPDIR/showdown-oracle"
+cargo build --locked --offline --release -p porygon --example v4
+cargo build --locked --offline --release --manifest-path probes/search/Cargo.toml --target-dir target/search --example oracle
+o=target/search/release/examples/oracle
+e=probes/search/evidence
+for trial in bounded v5 v8-21k; do
+  case "$trial" in bounded) tag=v4;; v5) tag=v5;; v8-21k) tag=v8;; esac
+  dir="$TMPDIR/cases-$tag"
+  target/release/examples/v4 "$trial" verify "$e/$trial" || exit 1
+  "$o" emit "$e/$trial" "$dir" || exit 1
+  (cd "$dir" && printf '%s\n' *.json | xargs -P 4 -n 1 sh -c '
+    nice -n 10 node --import "$PRELOAD" "$ORACLE" "$1" > "${1%.json}.partial" 2>"${1%.json}.log" &&
+    mv "${1%.json}.partial" "${1%.json}.trace"' worker) || exit 1
+  "$o" check "$e/$trial" "$dir" > "$dir/results.tsv" || exit 1
+  cmp "$dir/results.tsv" "$e/oracle/$tag.tsv" || exit 1
+done
+```
+
+Four workers on a busy M5 Max used 1052.48, 212.77 and 183.21
+combined user and system CPU seconds for the respective Node runs.
+Peak child RSS was 232652800 bytes. Export and comparison are separate.
