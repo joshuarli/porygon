@@ -1,0 +1,9 @@
+seed	draws	requests	choices	moves	trapped	maybe_trapped	locked	recharge	reviving	tera	replace	switch_accepted	switch_trapped	probe_side	probe_accepted	probe_trapped	probes
+7000	74	48	38	26	0	0	0	0	0	15	0	0	0	P1	0	0	-
+7001	76	50	41	30	0	0	0	0	0	30	0	0	0	P1	0	0	-
+7002	83	48	39	28	0	0	0	0	0	28	0	0	0	P1	0	0	-
+7003	93	40	33	24	0	0	0	0	0	24	0	0	0	P1	0	0	-
+7004	101	48	39	26	0	0	0	0	0	26	0	0	0	P1	0	0	-
+7005	60	40	34	22	0	0	0	0	0	22	0	0	0	P1	0	0	-
+7006	69	44	35	24	0	0	0	0	0	13	0	0	0	P1	0	0	-
+7007	72	52	41	28	0	0	0	0	0	28	0	0	0	P1	0	0	-

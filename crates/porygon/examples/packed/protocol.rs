@@ -89,6 +89,10 @@ impl Session {
     }
 
     pub(super) fn apply(&mut self,script:&str) -> Result<()> {
+        self.submit(script,|_,_|{})
+    }
+
+    pub(super) fn submit(&mut self, script:&str, mut record:impl FnMut(SideId,pikapro::Choice)) -> Result<()> {
         for line in script.lines() {
             let (request,side) = self.pending().ok_or("trailing commands after battle end")?;
             let prefix = if side==SideId::P1 { ">p1 " } else { ">p2 " };
@@ -101,6 +105,7 @@ impl Session {
             }
             let step = self.battle.submit(side,choice).map_err(|e| format!("request {request} {side:?}: {e:?}"))?;
             self.decisions.push(Decision { request,side,choice:text.into() });
+            record(side,choice);
             match step {
                 Progress::Waiting => self.next = Some(side.foe()),
                 Progress::Resolved => self.advance()?,

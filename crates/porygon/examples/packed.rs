@@ -2,8 +2,12 @@
 mod protocol;
 #[path = "packed/checkpoint.rs"]
 mod checkpoint;
+#[cfg(test)]
+#[path = "packed/moves.rs"]
+mod moves;
 
-use pikapro::Format;
+use pikapro::{BattleRng,Choice,Format,LegalActions};
+use pikapro_view::PlayerView;
 use pikapro_protocol::{export_sheet, import_sheet, pack_team};
 use porygon::{Runner, Search, agent::Agent, agents::{Heuristic,Random}, contract::DONOR_REV,
               engine::RecordedBattle, play_verified};
@@ -17,13 +21,14 @@ Usage:
   packed pack gen9ou SHEET
   packed unpack gen9ou PACKED
   packed play gen9ou SEED P1_TEAM P2_TEAM P1_AGENT P2_AGENT
-  packed commands gen9ou SEED P1_TEAM P2_TEAM P1_AGENT P2_AGENT
+  packed commands gen9ou SEED P1_TEAM P2_TEAM P1_AGENT P2_AGENT [COMMAND_PREFIX]
   packed replay gen9ou SEED P1_TEAM P2_TEAM COMMANDS
   packed save gen9ou SEED P1_TEAM P2_TEAM COMMAND_PREFIX
   packed resume gen9ou SNAPSHOT COMMAND_SUFFIX
 Use canonical Showdown exports for pack and one packed line per team file for play.
 Agents are random, heuristic or search. Play and replay print only the spectator log.
 Commands writes both sides' private submitted choices for offline reproduction.
+With a prefix, validate and force its choices first. Agent draws start after each seat's last scripted choice.
 Save accepts an unfinished prefix ending at any submitted choice, including mid-turn.
 Keep snapshots private. Resume consumes the remaining choices and prints the spectator log.
 Example:
@@ -61,6 +66,34 @@ fn commands(game: &RecordedBattle) -> String {
     script
 }
 
+struct Scripted<'a> {
+    first: std::sync::Mutex<std::vec::IntoIter<Choice>>,
+    next: &'a dyn Agent,
+}
+
+impl Agent for Scripted<'_> {
+    fn name(&self) -> &str { "submitted-prefix" }
+
+    fn decide(&self, view:&PlayerView<'_>, legal:&LegalActions, rng:&mut BattleRng) -> Option<Choice> {
+        let forced = self.first.lock().ok()?.next();
+        forced.or_else(||self.next.decide(view,legal,rng))
+    }
+}
+
+fn continue_game(teams:&[Registration;2], seed:u64, players:[&dyn Agent;2], prefix:&str) -> Result<RecordedBattle> {
+    let mut choices = [Vec::new(),Vec::new()];
+    protocol::Session::start(teams,seed)?.submit(prefix,|side,action|choices[side.index()].push(action))?;
+    let [left,right] = choices;
+    let script = |first:Vec<Choice>,next| Scripted {first:std::sync::Mutex::new(first.into_iter()),next};
+    let one = script(left,players[0]);
+    let two = script(right,players[1]);
+    let game = play_verified(&Runner::new([&one,&two]),teams.each_ref().map(|t|t.played.clone()),seed)?;
+    if !commands(&game).lines().take(prefix.lines().count()).eq(prefix.lines()) {
+        return Err("submitted prefix diverged".into());
+    }
+    Ok(game)
+}
+
 fn run(args: &[String]) -> Result<String> {
     let [op,format,args @ ..] = args else { return Err(HELP.into()) };
     if format!="gen9ou" { return Err(format!("unsupported format {format}")); }
@@ -82,10 +115,14 @@ fn run(args: &[String]) -> Result<String> {
             match (op.as_str(),rest) {
                 ("replay",[file]) => replay(&teams,seed,&read(file,SCRIPT_LIMIT)?).map(|(_,log)| log),
                 ("save",[file]) => checkpoint::save(&teams,seed,&read(file,SCRIPT_LIMIT)?),
-                ("play"|"commands",[first,second]) => {
-                    let players = [player(first)?,player(second)?];
-                    let runner = Runner::new(players.each_ref().map(Box::as_ref));
-                    let game = play_verified(&runner,teams.each_ref().map(|t| t.played.clone()),seed)?;
+                ("play"|"commands",[first,second,rest @ ..]) => {
+                    let agents = [player(first)?,player(second)?];
+                    let players = agents.each_ref().map(Box::as_ref);
+                    let game = match rest {
+                        [] => play_verified(&Runner::new(players),teams.each_ref().map(|t| t.played.clone()),seed)?,
+                        [file] if op=="commands" => continue_game(&teams,seed,players,&read(file,SCRIPT_LIMIT)?)?,
+                        _ => return Err(HELP.into()),
+                    };
                     let script = commands(&game);
                     let (restored,log) = replay(&teams,seed,&script)?;
                     if game!=restored { return Err("spectator replay diverged".into()); }
@@ -170,6 +207,22 @@ mod tests {
         }
         assert!(run(&["play".into(),"gen8ou".into()]).unwrap_err().contains("unsupported format"));
         assert!(player("opaque").is_err());
+    }
+
+    #[test]
+    fn finish_a_controlled_opening_without_changing_either_submission() {
+        let teams = [register(ONE),register(TWO)];
+        let play = |prefix:&str| continue_game(&teams,42,[&Heuristic,&Random],prefix);
+        let partial = ">p1 team 213456\n>p2 team 341256\n>p1 move 1";
+        let game = play(partial).unwrap();
+        let all = commands(&game);
+        assert!(all.starts_with(&format!("{partial}\n")));
+        assert_eq!(game,play(&partial.replace('\n',"\r\n")).unwrap());
+        assert_eq!(game,play(&all).unwrap());
+        assert_eq!(game,replay(&teams,42,&all).unwrap().0);
+        assert!(play(">p2 team 123456").is_err());
+        assert!(play(&format!("{partial}\n>p2 move 9")).is_err());
+        assert!(play(&format!("{all}>p1 move 1")).is_err());
     }
 
     #[test]

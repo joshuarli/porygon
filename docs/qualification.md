@@ -820,3 +820,54 @@ Tailwind were registered but never announced. Illusion has only
 a registration row despite 30268 visible replacements. Treat these
 gaps as targets for controlled fixtures. More games from the same
 population cannot establish general mechanics coverage.
+
+## Playing the eleven missing moves
+
+Eight [controlled openings](../crates/porygon/tests/fixtures/moves-v1)
+exercised all 11 moves absent from the million recorded games.
+The [eight complete games](../probes/search/evidence/packed/targets.tsv)
+agreed with pinned Showdown on the raw log, requests, channels and
+explicit draws. Totals were 628 draws, 370 requests and 300 choices.
+Keep these fixtures separate from the original inventory. Even
+together these data do not cover every target, ability or interaction.
+
+| Seed | Scripted submissions | Checked interaction |
+|---|---:|---|
+| 7000 | 6 | Tailwind activated Wind Rider. Belly Drum maximized Attack and consumed Sitrus Berry. Eiscue used Tera Water before Ice Face broke. |
+| 7001 | 6 | Court Change transferred Sticky Web. It slowed Shiftry on entry. |
+| 7002 | 6 | Luvdisc used Endeavor after Substitute. Kingdra's second Rain Dance failed. |
+| 7003 | 9 | Healing Wish left Espeon without a target and restored the incoming Iron Moth to full HP. |
+| 7004 | 6 | Morning Sun healed both leads, capping Iron Moth at full HP. |
+| 7005 | 4 | Mirror Coat returned damage from Energy Ball. |
+| 7006 | 4 | Court Change failed on an empty field. Tera Fire Entei knocked out Cinderace with Sacred Fire. |
+| 7007 | 4 | Switcheroo exchanged Life Orb and Choice Band. Only Sunny Day remained enabled and repeating it failed. |
+
+Regenerate the teams with the pinned Sets generator. The
+[fixture tests](../crates/porygon/examples/packed/moves.rs) give
+each generator seed and one-based slot in registration order.
+Use `porygon gen-teams 6000 512 DIR` to export the source sets.
+Join the six indicated set paragraphs for each player in order,
+with a blank line between sets. Use `packed pack` on these sheets.
+The SHA-256 values including the final newline are
+`b52af24a3971283c01bde0fc7ed48627634f2dadfc121c9b4d5513bbe06983ca`
+and `0c6314f67964a4c0021802a7f7d886a1961762523053501639409fc1bcc6db4e`.
+Both native and Showdown validators accepted the registrations.
+
+Use the [registration commands](#registered-teams-and-submitted-commands)
+with those two teams. For example, recreate the action stream for
+7003 before running the same packed emit and check with seed 7003.
+
+```sh
+cargo test --locked --offline -p porygon --example packed
+src=crates/porygon/tests/fixtures/moves-v1
+head -n 9 "$src/7003.commands" > "$out/opening"
+"$p" commands gen9ou 7003 "$out/1.team" "$out/2.team" heuristic heuristic "$out/opening" > "$out/commands"
+cmp "$out/commands" "$src/7003.commands"
+```
+
+Repeat for the other seeds with the prefix lengths above. The eight
+single-worker reference invocations took 2.54 s elapsed and 2.72 CPU s
+with 203800576 bytes peak process RSS. The release oracle SHA-256 was
+`cf2ba97bc1295bfd3992bfa1ee1acb81f4a56d0ef510b4c2e8b2e2039cdceef1`.
+The native tests also reject the attempt to select Power Whip after
+Switcheroo. The Showdown request marked all three alternatives disabled.
