@@ -58,6 +58,30 @@ Golden Showdown fixtures; native adapter round trips; legality, phase and observ
 
 Benchmark raw simulation, search branching and agent-in-loop separately with identical workloads and output modes. Publish version, hardware, compiler, policy, team distribution, turn cap/adjudication, trials, wall time, CPU/RSS, allocations and I/O. Validate strength via held-out paired tournaments under equal compute and confidence intervals.
 
+## Porygon Play sessions
+
+[Porygon Play](play.md) serves one battle at a time to a browser on the same machine.
+`play/src/contract.rs` defines the envelope, and the TypeScript types are generated from it. Battle
+content stays standard Showdown text: the player's own protocol lines, `|request|` JSON and choices.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/events` | Server-sent events of the current battle, in order. Reconnecting resumes after the last event received |
+| `POST /api/choice` | Answers one request with one joint choice, such as `move 1 +2, switch 4` |
+| `POST /api/new` | Leaves the named battle and starts another |
+
+A choice names its battle and request number. The service refuses stale, repeated and illegal
+choices. When a hidden trap or disable makes a shown choice illegal, the player receives Showdown's
+corrected request and nothing else. The opponent's choice stays private until both sides have
+chosen, and the match seed until the battle ends.
+
+The service listens on 127.0.0.1 only. It refuses a foreign `Host`, any `Origin` other than its
+own, and API requests that the browser marks as coming from another site. Commands need a JSON body. These rules stop other websites. They do not stop other programs run by
+users of the same machine.
+
+One match seed gives independent seeds for each team, the battle and the opponent. Records use
+schema 1 and the population `human-play`, described in [the Play guide](play.md#records).
+
 ## Gen 9 OU interchange v1
 
 The [packed example](qualification.md#registered-teams-and-submitted-commands)

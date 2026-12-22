@@ -1,7 +1,7 @@
 # Porygon
 
-Porygon is an experimental, headless decision engine for competitive
-Pokémon battles. Its native Gen 9 OU runner matched pinned Showdown
+Porygon is an experimental decision engine for competitive Pokémon
+battles, with a local game to play against it. Its native Gen 9 OU runner matched pinned Showdown
 on a [million experimental games](docs/qualification.md#million-game-differential-results)
 from a frozen synthetic population. The [evaluation record](docs/intelligence-loop.md)
 covers replay, observation-only decisions and a learned model tested on
@@ -13,6 +13,18 @@ transfer comparisons. The [learned reply filter](docs/paired-search.md#v11-compe
 subsequently scored 57.54% and 57.25% against v11 at matched CPU,
 with both adjusted lower bounds above 50%. Gold remains open after
 eight of twelve [Random Battle comparisons](docs/random-battle.md#full-battle-result) passed.
+
+## Play a battle
+
+```sh
+make play
+```
+
+This opens a Gen 9 Random Doubles battle against Porygon in your browser. The service runs on your
+machine and gives both sides new teams every battle. Building needs Rust, Node 22.12 or later, and
+pnpm 12. See [the Play guide](docs/play.md) for options, opponents and saved battles.
+
+## Research
 
 See [format support](docs/qualification.md#format-and-backend-support)
 and [play or replay a local battle](docs/qualification.md#registered-teams-and-submitted-commands)

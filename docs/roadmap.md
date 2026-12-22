@@ -20,6 +20,22 @@ For each lane set `lane` to its name after the date and `dir` to an empty direct
 
 The unrelated local `repomod/fix/3167c9895db4bbdbf8c7978bb6a2f41a` at `d7f1c67` predates this campaign. Leave it to its toolchain owner.
 
+## Porygon Play
+
+An independent Tier 3 lane. It does not change the paused campaign above, its seeds or its
+evidence. `make play` runs a local Random Doubles battle against a search opponent. The
+[Play guide](play.md) describes it.
+
+Next milestone: a stronger Random Doubles opponent, offered beside the current ones.
+
+- [ ] Beat `search` in at least 1000 mirrored games, with the lower bound of the 95% interval above
+  50%, at a p95 decision time under 500 ms. Measure with `play/tests/strength.rs` on seeds other
+  than 31.
+- [ ] Explain the `gen9singles` [page difference](qualification.md#porygon-play-compatibility) at
+  seed 3000948, then fix the vendored observer or record the reason.
+- [ ] Test what a second interrupt does while shutdown is still running.
+- [ ] Build the page with xts once it can compile `pkmn/ps`, and drop Node from the build.
+
 ## Competitive Pokémon intelligence
 
 The Tier 3 campaign remains open. One million **experimental**

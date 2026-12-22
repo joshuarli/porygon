@@ -170,3 +170,36 @@ before every submitted choice. Use an empty prefix for the first.
 All 1482 continuations reproduced the previously captured logs.
 The rebuilt `oracle packed` commands also reproduced the same
 scenario bytes and comparisons with the saved Showdown traces.
+
+## Porygon Play
+
+Measured on 2026-12-22 with rustc 1.100.1. The Linux programs were built on macOS and executed in
+Alpine 3.23.8 containers with `--network none`.
+
+| Target | Program | Tests | Service |
+| --- | ---: | --- | --- |
+| `aarch64-apple-darwin` | 6820416 bytes | Passed, with four whole browser battles | Served offline |
+| `aarch64-unknown-linux-musl` | 6728408 bytes | Passed | Served offline |
+| `x86_64-unknown-linux-musl` | 7596784 bytes | Passed on Threadripper | Served offline |
+
+On Linux the service listened on 127.0.0.1 only, sent page files identical to the build and exited
+with status 143 on SIGTERM. The Linux programs predate `e670339`, which changed only page styles,
+page wording and the page build script. No browser was run on Linux.
+
+To repeat this, set the linkers as above, build the page with `make play-build`, then run:
+
+```sh
+cargo build --release --locked --manifest-path play/Cargo.toml --target-dir play/target --target "$target"
+cargo test --release --locked --manifest-path play/Cargo.toml --target-dir play/target --target "$target" --no-run
+```
+
+These macOS figures come from a busy host, so they are upper estimates.
+
+| Measurement | Value |
+| --- | ---: |
+| Build from a fresh clone, sources already downloaded, network blocked | 10.0 s |
+| Repeated `make play-build` | 0.41 s |
+| `search` decision in Random Doubles, median | 62 ms |
+| `search` decision in Random Doubles, p95 | 133 ms |
+| `search` decision in Random Doubles, longest | 265 ms |
+| Page script, plain and gzip | 1408445 and 311702 bytes |

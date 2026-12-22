@@ -21,6 +21,7 @@ base.
 | Gen 9 OU singles | Pinned Showdown 7aa073fb | Offline validator, channels, choices and draw sites | Reference |
 | Gen 9 OU singles | poke-engine | [Observation-conditioned search](projection.md) with disclosed exclusions | Experimental policy only |
 | Gen 9 Random Battle | Native Pikapro bd86e07 | [Sampled battles](#native-differential-runs-and-random-battle), [agent replay](#random-battle-search-differential), [transfer](random-battle.md) | Experimental probe |
+| Gen 9 Random Doubles | Native Pikapro bd86e07 | [Porygon Play](#porygon-play-compatibility): engine, page and Showdown agree on 1000 battles | Playable |
 | Other combinations | All | No Porygon qualification | Unsupported |
 
 The counts below qualify the recorded cases. Production use remains
@@ -44,6 +45,56 @@ for the distinction between agent inputs and privileged replay data.
 was found, so no failure was minimized — there is nothing to
 minimize. First divergence, if any, is the next thing to record
 here with its saved scenario JSON from `target/conformance/`.
+
+## Porygon Play compatibility
+
+[Porygon Play](play.md) shows the native engine's battles through vendored `pkmn/ps` code. The
+check in `play/tests/conformance.rs` plays whole battles with random legal choices and compares
+three programs after every request: the engine, the page's own observer and choice code, and
+Showdown 7aa073fb. It compares the protocol text, both sides' visible state, and the list of
+choices the page can build with the engine's legal choices.
+
+Each format was measured over 1000 battles on 2026-12-22, on macOS arm64.
+
+| Format | Engine against Showdown | Requests | Joint choices compared | Page state | Opponent | Offered |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `gen9randomdoublesbattle` | Agrees | 38705 | 3685221 | Agrees | Search | Yes, default |
+| `gen9randombattle` | Agrees | 78741 | 505792 | Agrees | Search | Yes |
+| `gen9doubles` | Agrees | 53322 | 2962252 | 30 fields differ | Untested | No |
+| `gen9singles` | Agrees | 105334 | 560554 | 63 fields differ | Untested | No |
+| `gen9vgc` | Agrees | 37148 | 2189949 | 17 fields differ | Untested | No |
+| `gen9ou` | Agrees | 87743 | 456595 | 6 fields differ | Not in Play | No |
+| `championsvgc` | Agrees | 38247 | Not compared | No data in the page | Untested | No |
+| `championsbss` | Agrees | 54457 | Not compared | No data in the page | Untested | No |
+
+Every choice list that was compared matched. The known limits are these:
+
+- The page state differs only in formats with free team building. The table counts differing fields.
+  Most are the species or types of a Pokémon with Illusion or a changed form. Examples are
+  `gen9doubles` seed 2000259 with Zorua, `gen9singles` seeds 3000122 and 3000599, `gen9vgc` seed
+  4000145 and `gen9ou` seed 5000410 with Morpeko.
+- In five `gen9singles` fields the page shows a living foe as fainted. The first is seed 3000948 on
+  turn 71. The cause is not known.
+- Visible state is not compared for a side whose Illusion stands beside the Pokémon it copies,
+  because the log alone does not tell the two apart. Random Doubles had 8 such sides.
+- The vendored data has no Champions formats, so the page was not run for them.
+
+Random teams were compared with Showdown's generator separately. All 20000 `sodium` seeds and all
+20000 `gen5` seeds gave the same teams for `gen9randomdoublesbattle`. To repeat this, run the
+first command below in a Pikapro checkout with its oracle provisioned, with and without `--sodium`.
+The second command passed 1000 of 1000 battles against Showdown's full trace.
+
+```sh
+cargo run --release -p pikapro-conformance --bin random_teams -- --format gen9randomdoublesbattle --seeds 20000 --sodium
+cargo conformance --format gen9randomdoublesbattle --legal sets --battles 1000 --trace --seed 1
+```
+
+`make play-conformance` runs 25 battles per format and every battle that once failed. Set
+`PLAY_CONFORMANCE_BATTLES=1000` to repeat the table. That run ends in failure because it reports the
+known differences above. `PLAY_CONFORMANCE_FIRST=5000410` goes straight to a reported seed.
+
+Hidden information has its own test, `play/tests/isolation.rs`. It changes the opponent's unused
+moves, Tera types and reserves, and requires the player's channel to stay identical.
 
 ## Gen 9 OU target matrix
 
