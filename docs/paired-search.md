@@ -3492,3 +3492,37 @@ in aggregate, with peak process RSS 30605312 bytes. The replay
 counted 13759774000 iterations, 17652 fallbacks and 10065 pairs
 of verified continuations. Fitting and verification took 18.04 s
 elapsed and 10.63 CPU s with peak RSS 60735488 bytes.
+
+### Marginal reply result
+
+Every probe completed, 19150 in training and 4838 in the
+diagnostic split. The three searches disagreed on 3695 and 874
+decisions respectively. All 7521 training and 1785 diagnostic
+continuations replayed under the frozen parent. The
+[archive and model](../probes/search/evidence/direct/marginal)
+include the decisions for each arm and the paired outcome of
+every distinct choice.
+
+Use the 8b806dc staged executable. Decompress the two files
+ending in `-branches.tsv.gz` and pass them to `distill marginal
+fit` with the original parent streams as [above](#what-one-opponent-reply-is-worth).
+The [results](../probes/search/evidence/direct/marginal/results.txt)
+below use 1024 diagnostic games and report change from the
+unchanged search in percentage points.
+
+| Edit | Offers | Changed | Better | Worse | Mean | SE | Lower |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Restore | 4831 | 518 | 60 | 70 | −0.488 | 0.574 | −2.843 |
+| Drop | 3481 | 455 | 56 | 65 | −0.439 | 0.550 | −2.678 |
+| Learned | 2393 | 255 | 41 | 24 | +0.830 | 0.393 | −0.699 |
+
+Neither constant edit helped on average. The learned choice
+estimates a gain but its lower bound crosses zero. Keep the
+registered full-game test separate. This development sample
+cannot establish an improvement over the parent.
+
+The 160 blocks used 18627.40 worker seconds and 10524.87 CPU s
+in aggregate with peak process RSS 35536896 bytes. They recorded
+1015230000 intervention iterations, 7668837400 continuation
+iterations and 7652 fallbacks. Verification and fitting used
+1483.30 CPU s over 2549.50 s with peak RSS 48332800 bytes.

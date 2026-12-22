@@ -1,0 +1,11 @@
+train source=f9193ffc58f245a61db431719a66eef1a301b95202281c8a3d038d0e5a92860a parent=projection-PacedVisits(10)-1cdf078a6281bb38f88a52f769737a8efb0a54b3671d7d064c7281c1e9096ef4-fitted-replies-6-0b9585825c92cbca214769eb6cbc4b1f53661a7d9c2d475a3b453941697168d1-guarded games=4096 attempted=19150 complete=19150 changed=3695 continuations=7521 iterations=810164000
+Meter { ns: 7094536418000, peak: 60533000, calls: 307672, samples: 2589326, iterations: 6132336300, partial: 66114, forced: 10797, fallback: 6044 }
+Restore offers=19109 changed=2271 better=269 worse=319 mean=-0.00610352 se=0.00292340 lower=-0.01798014
+Drop offers=13737 changed=1869 better=244 worse=269 mean=-0.00305176 se=0.00276476 lower=-0.01417269
+Learned offers=9180 changed=1134 better=163 worse=124 mean=0.00476074 se=0.00210974 lower=-0.00349117
+test source=f9193ffc58f245a61db431719a66eef1a301b95202281c8a3d038d0e5a92860a parent=projection-PacedVisits(10)-1cdf078a6281bb38f88a52f769737a8efb0a54b3671d7d064c7281c1e9096ef4-fitted-replies-6-0b9585825c92cbca214769eb6cbc4b1f53661a7d9c2d475a3b453941697168d1-guarded games=1024 attempted=4838 complete=4838 changed=874 continuations=1785 iterations=205066000
+Meter { ns: 1761702198000, peak: 54186000, calls: 76322, samples: 649751, iterations: 1536501100, partial: 14333, forced: 2597, fallback: 1608 }
+Restore offers=4831 changed=518 better=60 worse=70 mean=-0.00488281 se=0.00573678 lower=-0.02843103
+Drop offers=3481 changed=455 better=56 worse=65 mean=-0.00439453 se=0.00550362 lower=-0.02678085
+Learned offers=2393 changed=255 better=41 worse=24 mean=0.00830078 se=0.00393001 lower=-0.00698678
+diagnostic=f20cb22523ec4e2eadb2d5a1eea08021768f53c761c04b7bf60bcd45683f03b7

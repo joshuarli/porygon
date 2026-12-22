@@ -207,6 +207,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    1127219200 and retain the conditional six-batch calibration.
    [Estimate what each reply is worth](paired-search.md#what-one-opponent-reply-is-worth)
    by playing every distinct move the three searches choose.
+   The [learned intervention](paired-search.md#marginal-reply-result)
+   improved 41 diagnostic choices and worsened 24. Its lower bound
+   crossed zero.
    [Measure when to spend Tera](paired-search.md#what-spending-tera-changes)
    with paired continuations on the same move and target. Compare
    [early and full decisions](paired-search.md#the-value-of-a-second-pass)
