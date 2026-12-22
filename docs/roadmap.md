@@ -324,9 +324,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    decisions. All six support checks passed. The [completion panels](challenger.md#transfer-with-completed-teams)
    reserve 1015808000 through 1028915200 for the two filtered
    players, completed Visits and Lead48. All [192 smoke games](challenger.md#playing-the-four-controllers)
-   replayed. Calibrate the completed players across all three
-   sources before scoring both panels. Preserve independent
-   opponent holdouts.
+   replayed and [calibration](challenger.md#completed-team-calibration)
+   matched on each source. Keep six batches through both panels.
+   Preserve independent opponent holdouts.
 3. The [first-turn benchmark](reconstruction.md#first-observed-turn)
    retained proposals in 351/512 games without refills. Matched Tera
    Brier loss rose from 0.610109 to 0.679830. Fresh proposals recovered

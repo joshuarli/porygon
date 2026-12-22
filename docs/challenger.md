@@ -435,3 +435,25 @@ reproduced the prior completion schedule and reached 5048319 distinct
 rosters on the shared M5 Max in 301.26 s elapsed and 285.51 CPU s,
 with peak RSS 724434944 bytes. The updated checker reproduced the
 previous Silver and matched v11 reports byte for byte.
+
+### Completed-team calibration
+
+The 3762ead [calibration](../probes/search/evidence/completion/calibration.tar.gz)
+[replayed](../probes/search/evidence/completion/calibration.txt)
+all 6144 games. Coverage passed in each of the six cells. Spending
+uses the recorded search CPU for both rivals together per source.
+
+| Source | Completed filter CPU s | Completed Visits CPU s | Difference |
+|---|---:|---:|---:|
+| Sets | 285.742 | 278.902 | +2.45% |
+| Uniform | 449.151 | 430.281 | +4.39% |
+| Hybrid | 292.386 | 290.659 | +0.59% |
+
+Two workers took 1284.53 s elapsed, 2372.48 CPU s and peak
+process RSS 45891584 bytes. Across all three policies the
+[work ledger](../probes/search/evidence/completion/calibration-work.tsv)
+records 86204 searched decisions, 23623 fallbacks, 1935035900
+iterations and 92 stops. One interrupted sample produced no votes.
+Keep six fixed batches and retire the confirmation draws unused.
+Run the first eight blocks per cell in both panels on two workers,
+then complete the remaining 56 per cell with up to eight workers.
