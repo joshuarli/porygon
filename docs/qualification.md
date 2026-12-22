@@ -513,6 +513,27 @@ and 113 Illusion replacements. Both engines accepted 175 and refused
 rival side. Two workers on the shared M5 Max took 53.57 s elapsed and
 138.34 CPU s with 285769728 bytes peak process RSS.
 
+### Interrupted reply differential
+
+Independent comparison covered all 24512 completed games in
+the [failed v10 repeat](paired-search.md#incomplete-v10-comparison).
+Use the procedure for the [reply screen](#reply-screen-differential)
+on the [382 complete blocks](../probes/search/evidence/oracle/repeat.tsv.gz).
+For the [other 64 games](../probes/search/evidence/oracle/repeat-prefix.tsv.gz)
+use separate directories. Copy the shards of b09-base and b28-fit
+and supply **only the first line** of `pairs.tsv` from b00-base and
+b00-fit respectively in each copy. This line identifies the actors.
+The paired oracle checks the manifest and match ID in each shard
+and requires both seats per seed. No outcomes or missing games are
+reconstructed. Keep the original blocks unchanged.
+
+All 24512 match IDs were distinct. Both engines agreed over 2446021
+draws, 1572538 requests, 1379169 decisions and 616 Illusion
+replacement events. They accepted 1427 alternative switches and
+refused 933, including 539 and 471 respectively on the rival side.
+One worker on the shared M5 Max used 714.20 s elapsed, 862.57 CPU s
+including the Node process and 296583168 bytes peak process RSS.
+
 ## Taunt before a pivot replacement
 
 In the interrupted v10 trial the adapter aborted on the ninth game

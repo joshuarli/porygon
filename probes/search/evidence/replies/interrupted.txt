@@ -1,0 +1,21 @@
+checker=transfer repeat
+first=802816000 pairs=2048 matched=true
+base native_ns=2891715785000 rival_us=2815628939 vs_v10=true
+points=1923 score=0.46948242 lower=0.44128704 upper=0.49753228
+raw native_ns=2762868755000 rival_us=2790733108 vs_v10=true
+points=1865 score=0.45532227 lower=0.42664832 upper=0.48380564
+fit native_ns=2805322278000 rival_us=2896314637 vs_v10=true
+points=2344 score=0.57226562 lower=0.54306501 upper=0.60171310
+a/fit-base n=2048 points=2344 vs 1923 delta=0.10278 lower=0.06498 Hoeffding=[0.04276,0.16280] [35, 0, 318, 0, 1012, 0, 557, 0, 126]
+a/fit-raw n=2048 points=2344 vs 1865 delta=0.11694 lower=0.07894 Hoeffding=[0.05692,0.17696] [43, 0, 287, 0, 984, 0, 616, 0, 118]
+Error: "\"./b09-base\": No such file or directory (os error 2)"
+archive
+   1 verified 56 unique records, replayed 56 samples
+ 382 verified 64 unique records, replayed 64 samples
+   1 verified 8 unique records, replayed 8 samples
+failed_requests
+./b09-base.log:Error: "seed 806093116, challenger P1: request 23 P1: native exceeded cap (460655208ns wall)"
+./b28-fit.log:Error: "seed 806093700, challenger P1: request 39 P2: peer closed or exceeded 255 bytes"
+./b28-fit.log:pyo3_runtime.PanicException: Taunt duration cannot be 3 when taunt volatile is active
+     7022.67 real     34001.87 user       358.57 sys
+            89571328  maximum resident set size

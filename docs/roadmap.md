@@ -228,7 +228,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    both Simple contrasts. Retire smoke at 609484800, calibrations at
    612761600 and 616038400 and all four windows at 642252800 through
    652083200. The [v10 replication](paired-search.md#interrupting-a-long-batch)
-   failed the wall ceiling at 806093116. Retire both windows and
+   failed the wall ceiling at 806093116 and the adapter at 806093700.
+   [24512 completed games](paired-search.md#incomplete-v10-comparison)
+   replayed. Retire both windows and
    both reserved calibrations at 796262400 through 806092800 and
    the four guarded smoke pairs at 855244800. [Guarded calibration](paired-search.md#guarded-calibration)
    passed all six cost checks. Retire both reserved calibrations

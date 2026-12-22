@@ -1659,6 +1659,29 @@ on fresh Sets. It supplies a parent for a separate self-play
 experiment. Keep the direct matches out of training and require
 independent opponent tests before replacing the general champion.
 
+## Incomplete v10 comparison
+
+The [frozen comparison](../probes/search/evidence/replies/interrupted.tar.gz)
+stopped short of 24576 games. The [checker](../probes/search/evidence/replies/interrupted.txt)
+rejects the first missing `pairs.tsv`, in b09-base. This block
+completed 56 games before the [deadline failure](#interrupting-a-long-batch).
+Block b28-fit completed eight before the [Taunt exception](qualification.md#taunt-before-a-pivot-replacement)
+at 806093700. Leave both directories incomplete. All **24512**
+committed games replayed after extraction, including both prefixes.
+The [block ledger](../probes/search/evidence/replies/interrupted.tsv)
+includes work on abandoned decisions. Across five workers the run
+took 7022.67 s elapsed and 34360.44 CPU s with peak process RSS
+89571328 bytes.
+
+Window a alone passed all spending checks. For diagnosis, the fit
+scored 2344/4096 (57.23%, lower 54.31%) against v10 versus 1923
+for unrestricted and 1865 for raw. Its paired margins were +10.28
+and +11.69 points with lower bounds +6.50 and +7.89 respectively.
+Window b was incomplete. Neither window qualifies. To reproduce,
+run `porygon verify` on every extracted directory, then
+`transfer repeat` on their parent. Expect rejection. See the
+[independent mechanics check](qualification.md#interrupted-reply-differential).
+
 ## Interrupting a long batch
 
 The [v10 replication](#matched-v10-replication) is ineligible.
