@@ -1,0 +1,92 @@
+reserved 72 blocks prior=2444784 distinct=4214256
+verified 688128000 sets pikapro-simple-setup-tera
+verified 688160768 sets pikapro-simple-setup-tera
+verified 688193536 sets pikapro-simple-setup-tera
+verified 688226304 sets pikapro-simple-setup-tera
+verified 688259072 sets pikapro-simple-setup-tera
+verified 688291840 sets pikapro-simple-setup-tera
+verified 688324608 sets search-duel-v1
+verified 688357376 sets search-duel-v1
+verified 688390144 sets search-duel-v1
+verified 688422912 sets search-duel-v1
+verified 688455680 sets search-duel-v1
+verified 688488448 sets search-duel-v1
+verified 688521216 uniform pikapro-simple-setup-tera
+verified 688553984 uniform pikapro-simple-setup-tera
+verified 688586752 uniform pikapro-simple-setup-tera
+verified 688619520 uniform pikapro-simple-setup-tera
+verified 688652288 uniform pikapro-simple-setup-tera
+verified 688685056 uniform pikapro-simple-setup-tera
+verified 688717824 uniform search-duel-v1
+verified 688750592 uniform search-duel-v1
+verified 688783360 uniform search-duel-v1
+verified 688816128 uniform search-duel-v1
+verified 688848896 uniform search-duel-v1
+verified 688881664 uniform search-duel-v1
+verified 688914432 hybrid pikapro-simple-setup-tera
+verified 688947200 hybrid pikapro-simple-setup-tera
+verified 688979968 hybrid pikapro-simple-setup-tera
+verified 689012736 hybrid pikapro-simple-setup-tera
+verified 689045504 hybrid pikapro-simple-setup-tera
+verified 689078272 hybrid pikapro-simple-setup-tera
+verified 689111040 hybrid search-duel-v1
+verified 689143808 hybrid search-duel-v1
+verified 689176576 hybrid search-duel-v1
+verified 689209344 hybrid search-duel-v1
+verified 689242112 hybrid search-duel-v1
+verified 689274880 hybrid search-duel-v1
+verified 689307648 sets pikapro-simple-setup-tera
+verified 689340416 sets pikapro-simple-setup-tera
+verified 689373184 sets pikapro-simple-setup-tera
+verified 689405952 sets pikapro-simple-setup-tera
+verified 689438720 sets pikapro-simple-setup-tera
+verified 689471488 sets pikapro-simple-setup-tera
+verified 689504256 sets search-duel-v1
+verified 689537024 sets search-duel-v1
+verified 689569792 sets search-duel-v1
+verified 689602560 sets search-duel-v1
+verified 689635328 sets search-duel-v1
+verified 689668096 sets search-duel-v1
+verified 689700864 uniform pikapro-simple-setup-tera
+verified 689733632 uniform pikapro-simple-setup-tera
+verified 689766400 uniform pikapro-simple-setup-tera
+verified 689799168 uniform pikapro-simple-setup-tera
+verified 689831936 uniform pikapro-simple-setup-tera
+verified 689864704 uniform pikapro-simple-setup-tera
+verified 689897472 uniform search-duel-v1
+verified 689930240 uniform search-duel-v1
+verified 689963008 uniform search-duel-v1
+verified 689995776 uniform search-duel-v1
+verified 690028544 uniform search-duel-v1
+verified 690061312 uniform search-duel-v1
+verified 690094080 hybrid pikapro-simple-setup-tera
+verified 690126848 hybrid pikapro-simple-setup-tera
+verified 690159616 hybrid pikapro-simple-setup-tera
+verified 690192384 hybrid pikapro-simple-setup-tera
+verified 690225152 hybrid pikapro-simple-setup-tera
+verified 690257920 hybrid pikapro-simple-setup-tera
+verified 690290688 hybrid search-duel-v1
+verified 690323456 hybrid search-duel-v1
+verified 690356224 hybrid search-duel-v1
+verified 690388992 hybrid search-duel-v1
+verified 690421760 hybrid search-duel-v1
+verified 690454528 hybrid search-duel-v1
+Error: "replication gate failed"
+      958.98 real      2626.65 user         4.65 sys
+           405291008  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               34178  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+             1068248  involuntary context switches
+      32588948505855  instructions retired
+       9757567425471  cycles elapsed
+           387760776  peak memory footprint

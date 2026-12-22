@@ -43,8 +43,14 @@ the cost of matching incumbent strength at one tenth of its CPU.
 
 ## Grandmaster campaign status
 
-**The [35% offline v4 score gate](projection.md) passed. Bronze and
-Silver remain open.** The bounded projection probe scored 919/2048
+**The [35% offline v4 score gate](projection.md) and [native transfer
+against epoch 64 and Student32](exchange.md#replicated-transfer-results)
+passed in separate experiments.** Lead48 cleared both opponents
+and all three team sources twice against each older checkpoint.
+It failed two of twelve comparisons against Exchange48. Silver's
+components have evidence for different agents. A single frozen
+challenger has yet to demonstrate both. The bounded projection
+probe scored 919/2048
 (44.87%, adjusted paired interval 40.04–49.71%) on fresh Sets.
 Retain 46eef5c as the search benchmark for this configuration.
 The challenger shares poke-engine with Foul Play. Actual CPU budgets
@@ -227,7 +233,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    frozen. Retire all four training and 24 evaluation windows at
    478412800 and 481689600. Diagnose why switching contributes less
    on Uniform and test a more selective policy against both controls.
-   Require replication on fresh archetypes and independent opponents.
+   The [two Lead48 panels](exchange.md#replicated-transfer-results)
+   passed 34/36 paired comparisons on 7077888 verified games. Retire
+   all three schedules starting at 668467200, 671744000 and 688128000
+   and the five test pairs at 665190400. Keep both interrupted runs
+   out of scoring. Test transfer with the competitive search controller
+   and require replication on fresh archetypes and independent opponents.
 3. The [first-turn benchmark](reconstruction.md#first-observed-turn)
    retained proposals in 351/512 games without refills. Matched Tera
    Brier loss rose from 0.610109 to 0.679830. Fresh proposals recovered

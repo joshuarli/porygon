@@ -531,3 +531,43 @@ the selected pairs reserve rosters. Keep both seats and all four
 agents on every selected draw. Require threshold 2160 for the same
 36 contrasts, covering all three attempts. Do not pool outcomes
 from different attempts.
+
+### Replicated transfer results
+
+**Lead48 replicated against epoch 64 and Student32.** Against Exchange48
+it passed ten of twelve comparisons. Both Sets panels against Simple
+fell short. The experiment at 8a5983e exited 1 after publishing all
+results. In the table each entry gives gain in percentage points
+and simultaneous lower bound, first panel then second panel.
+
+| Teams · opponent | Epoch 64 | Student32 | Exchange48 |
+| --- | ---: | ---: | ---: |
+| Sets · Simple | 7.171 (6.411) / 7.209 (6.443) | 1.794 (1.036) / 1.648 (0.891) | 0.450 (−0.196) / 0.448 (−0.200) |
+| Sets · Duel | 4.411 (3.725) / 4.539 (3.854) | 1.230 (0.551) / 1.118 (0.440) | 2.620 (2.023) / 2.799 (2.200) |
+| Uniform · Simple | 5.148 (4.520) / 5.300 (4.672) | 8.948 (8.322) / 9.280 (8.650) | 0.674 (0.159) / 0.837 (0.320) |
+| Uniform · Duel | 5.429 (4.826) / 5.425 (4.823) | 10.274 (9.667) / 10.286 (9.681) | 2.283 (1.782) / 2.260 (1.759) |
+| Hybrid · Simple | 5.844 (5.106) / 5.850 (5.110) | 2.064 (1.329) / 1.967 (1.231) | 0.943 (0.346) / 1.095 (0.496) |
+| Hybrid · Duel | 3.265 (2.579) / 3.392 (2.709) | 2.101 (1.422) / 2.220 (1.542) | 2.473 (1.903) / 2.485 (1.919) |
+
+The [two panels](../probes/search/evidence/replication/panels.txt)
+completed 7,077,888 verified games with 141,108,692 turns and
+355,313,001 decisions. All 1,769,472 new rosters were distinct
+against 2,444,784 earlier rosters. No replacement pair was needed
+for overlap. The [72 blocks](../probes/search/evidence/replication/blocks.tsv)
+cover [884,736 scored draws](../probes/search/evidence/replication/pairs.tsv.gz).
+Recounting the scores and histograms and independently inverting
+the 99-bet tests reproduced all [36 bounds](../probes/search/evidence/replication/bounds.txt)
+at the precision printed. For each draw take the two digits per
+agent as half points, sum and divide by four. In each contiguous
+73,728-row cell compare the first column of scores with each of
+the next three. Use threshold 2160 for the mixture. The separate
+Hoeffding intervals are unadjusted.
+
+The four-worker run on the shared M5 Max used 958.98 s wall,
+2631.30 s CPU and 405291008 bytes peak RSS. The binary SHA-256
+was `c9130d1196bbce39a3faca907da49d373cd81a92b80dc1af026aa65449086fba`.
+Use [the replication command](#frozen-lead48-replication) at 8a5983e.
+Compare the two TSV files and bounds byte for byte. The score
+evidence concerns the frozen native agents on three synthetic
+team sources and two opponents, without CPU matching or a
+competitive search controller.
