@@ -158,3 +158,77 @@ took 2818.71 s elapsed and 5561.19 CPU s, with 90505216 bytes peak
 process RSS. Extract the archive to a new directory and run
 `transfer challenger DIRECTORY`. Both the frozen and current checker
 produced identical reports.
+
+## Silver qualification
+
+**Passed.** The same 691762f challenger cleared both [external
+windows](#external-gate) and all 24 required native comparisons.
+Every simultaneous lower bound over epoch 64 and Student32 was
+positive. The narrowest was +1.427 percentage points against
+Student32 on the second hybrid Duel panel. The native policies had
+different compute budgets. Keep Gold open.
+
+Each cell links to its 64 blocks. Score is the challenger's score
+against Simple or Duel. Other columns show paired gains in percentage
+points over each control against the same opponent, with the one-sided
+lower bound in parentheses. Use the [full results](../probes/search/evidence/champion/native-results.txt)
+for raw half-points, work and paired histograms.
+
+| Panel / source / opponent | Score | Epoch 64 | Student32 | Lead48 |
+| --- | ---: | ---: | ---: | ---: |
+| [a/sets/simple](../probes/search/evidence/champion/native-a-sets-simple.tar.gz) | 83.84% | +29.248 (+25.742) | +22.974 (+19.397) | +22.168 (+18.610) |
+| [a/sets/duel](../probes/search/evidence/champion/native-a-sets-duel.tar.gz) | 87.21% | +18.945 (+15.597) | +14.746 (+11.550) | +14.404 (+11.207) |
+| [a/uniform/simple](../probes/search/evidence/champion/native-a-uniform-simple.tar.gz) | 56.89% | +5.391 (+4.513) | +9.090 (+8.207) | -0.050 (-0.152) |
+| [a/uniform/duel](../probes/search/evidence/champion/native-a-uniform-duel.tar.gz) | 61.71% | +5.315 (+4.472) | +9.825 (+8.982) | -0.052 (-0.162) |
+| [a/hybrid/simple](../probes/search/evidence/champion/native-a-hybrid-simple.tar.gz) | 60.38% | +6.995 (+5.946) | +2.771 (+1.734) | +0.870 (+0.503) |
+| [a/hybrid/duel](../probes/search/evidence/champion/native-a-hybrid-duel.tar.gz) | 68.64% | +4.028 (+3.066) | +2.502 (+1.550) | +0.414 (+0.051) |
+| [b/sets/simple](../probes/search/evidence/champion/native-b-sets-simple.tar.gz) | 85.35% | +31.250 (+27.699) | +24.707 (+21.259) | +22.803 (+19.312) |
+| [b/sets/duel](../probes/search/evidence/champion/native-b-sets-duel.tar.gz) | 87.33% | +17.896 (+14.610) | +15.332 (+12.091) | +14.380 (+11.235) |
+| [b/uniform/simple](../probes/search/evidence/champion/native-b-uniform-simple.tar.gz) | 56.85% | +5.106 (+4.224) | +9.108 (+8.223) | -0.052 (-0.155) |
+| [b/uniform/duel](../probes/search/evidence/champion/native-b-uniform-duel.tar.gz) | 61.94% | +5.500 (+4.661) | +9.987 (+9.144) | -0.050 (-0.155) |
+| [b/hybrid/simple](../probes/search/evidence/champion/native-b-hybrid-simple.tar.gz) | 60.16% | +6.781 (+5.743) | +3.041 (+2.009) | +0.949 (+0.583) |
+| [b/hybrid/duel](../probes/search/evidence/champion/native-b-hybrid-duel.tar.gz) | 68.70% | +3.856 (+2.899) | +2.377 (+1.427) | +0.281 (-0.084) |
+
+### Where search contributed
+
+Search improved on the standalone Lead48 fallback in seven of twelve
+comparisons. It ran in every Sets game. The smallest supported gain
+there was +14.38 points, with a lower bound of +11.24. On hybrid
+teams three of four comparisons cleared zero. On Uniform, the four
+point estimates against Lead48 were slightly negative. With only
+6335 of 262144 Uniform games using search, the measured transfer on
+that source largely reflects the fallback. Missing support for even
+one displayed species excludes the entire projection.
+
+| Source | Challenger games | Games with search | Searched calls | Fallback calls | Forced calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sets | 16384 | 16384 (100%) | 333964 | 5431 | 6125 |
+| Uniform | 262144 | 6335 (2.42%) | 15699 | 6694150 | 359066 |
+| Hybrid | 262144 | 40430 (15.42%) | 266037 | 4958941 | 177279 |
+
+The [per-block ledger](../probes/search/evidence/champion/resources.tsv)
+matches the archived search, fallback, sample and iteration totals in
+all 768 blocks. The 615700 searches used 3077038 samples and
+12713622000 donor iterations. The [item diagnostics](../probes/search/evidence/champion/unsupported.tsv)
+count 4061162 uses of the projection's unknown item marker across
+repeated constructions. These are approximate planning states. The
+battle engine retains the original items.
+
+On the shared M5 Max, four workers took 4381.74 s elapsed and
+17046.36 CPU s, peaking at 38797312 resident bytes per process.
+Challenger decisions used 16157.969 CPU s in total and at most
+86.632 ms per call. The largest observed wall time was 201.195 ms.
+The native gate only capped process CPU. All 2162688 games replayed
+in 642.68 s elapsed and 630.80 CPU s from the extracted archives,
+with peak RSS 18251776 bytes. Extract all twelve together, using
+the executable and schedule from [reproduction](#reproduction)
+at 691762f. New probe sources produce a different identity.
+
+```sh
+mkdir "$native"
+for archive in probes/search/evidence/champion/native-*.tar.gz
+do
+    tar -xzf "$archive" -C "$native"
+done
+"$engine" population verify "$plan" trial "$native"
+```

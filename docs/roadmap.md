@@ -43,21 +43,22 @@ the cost of matching incumbent strength at one tenth of its CPU.
 
 ## Grandmaster campaign status
 
-**The [35% offline v4 score gate](projection.md) and [native transfer
-against epoch 64 and Student32](exchange.md#replicated-transfer-results)
-passed in separate experiments.** Lead48 cleared both opponents
-and all three team sources twice against each older checkpoint.
-It failed two of twelve comparisons against Exchange48. Silver's
-earlier results concern different agents. A single [frozen
-challenger](challenger.md#external-gate) has since cleared both
-v10 spending and score windows at 47.56% and 47.85%, with adjusted
-one-sided lower bounds of 43.50% and 43.76%. Require the two native
-transfer panels for that same challenger. The bounded projection
-probe scored 919/2048
-(44.87%, adjusted paired interval 40.04–49.71%) on fresh Sets.
-Retain 46eef5c as the search benchmark for this configuration.
-The challenger shares poke-engine with Foul Play. Actual CPU budgets
-were unmatched. No learned checkpoint changes on this result.
+**[Silver passed](challenger.md#silver-qualification) for
+`reserve-visits:10` at 691762f.** Against frozen v10 the same
+challenger scored 47.56% and 47.85% with matched CPU and adjusted
+one-sided lower bounds of 43.50% and 43.76%. It cleared all 24
+native gains over epoch 64 and Student32 on two panels and three
+team sources. All 2162688 native games replayed. Search improved on
+standalone Lead48 in seven of twelve cells. It ran in 100% of Sets
+games, 15.42% of hybrid games and 2.42% of Uniform games. Keep Gold
+open pending parity, learned search gains and Random Battle transfer.
+
+The [earlier Lead48 test](exchange.md#replicated-transfer-results)
+missed two of twelve comparisons against Exchange48. The
+[bounded projection](projection.md) scored 919/2048 (44.87%,
+adjusted paired interval 40.04–49.71%) on fresh Sets. Retain
+46eef5c as the v4 search benchmark. The challenger shares
+poke-engine with Foul Play. Actual CPU budgets were unmatched in v4.
 
 The [v5 development baseline](arena.md) at 978f7c3 scored 45.12%
 on 512 fresh games within the declared process CPU tolerance. The
@@ -253,8 +254,13 @@ target/release/examples/transfer leads "$f/lead48.txt"
    passed 34/36 paired comparisons on 7077888 verified games. Retire
    all three schedules starting at 668467200, 671744000 and 688128000
    and the five test pairs at 665190400. Keep both interrupted runs
-   out of scoring. Test transfer with the competitive search controller
-   and require replication on fresh archetypes and independent opponents.
+   out of scoring. The [combined challenger](challenger.md#where-search-contributed)
+   replicated native transfer with the same competitive controller.
+   Retire the smoke, calibration, external and two native panels
+   from 766771200 through the final 786432000 schedule. Expand
+   support for unfamiliar species without relying on the actual
+   opposing team. Test against Lead48 on fresh Uniform and hybrid
+   panels and preserve independent opponent holdouts.
 3. The [first-turn benchmark](reconstruction.md#first-observed-turn)
    retained proposals in 351/512 games without refills. Matched Tera
    Brier loss rose from 0.610109 to 0.679830. Fresh proposals recovered
