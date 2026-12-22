@@ -1,0 +1,17 @@
+--- a/dex/index.ts
++++ b/dex/index.ts
+@@ -1032,13 +1032,7 @@
+     if (learnset) return learnset;
+ 
+     if (!DATA.Learnsets) {
+-      try {
+-        DATA.Learnsets = (await import('./data/learnsets.json')).default as Data<T.LearnsetData>;
+-      } catch {
+-        // @ts-ignore If we're being used via a <script> tag we depend on Learnsets being required
+-        DATA.Learnsets = (window as any).pkmn?.learnsets as Data<T.LearnsetData>;
+-        if (!DATA.Learnsets) throw new Error('Learnsets have not been included!');
+-      }
++      throw new Error('Learnsets are not vendored');
+     }
+     this.dex.load('Learnsets', this.dex.modData);
+     this.dex.modData = undefined;

@@ -1,0 +1,11 @@
+--- a/dex/types/index.d.ts
++++ b/dex/types/index.d.ts
+@@ -73,7 +73,7 @@
+   gen: GenerationNum;
+ 
+   condition?: Partial<ConditionData>;
+-  fling?: {
++  fling?: undefined | {
+     basePower: number;
+     status?: StatusName;
+     volatileStatus?: string;
