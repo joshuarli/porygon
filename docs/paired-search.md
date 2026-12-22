@@ -2645,3 +2645,24 @@ by five times the number of eligible requests, including those
 without a forecast. The `represented` column counts worlds offering
 the played action. The `eligible` column counts opportunities for
 conditional training and has no role in the score denominator.
+
+### Fixed-capacity ranking result
+
+The eb14084 [conditional fit](../probes/search/evidence/generation/capacity/model.txt)
+trained on 84799 eligible local menus. It [cleared one of two bounds](../probes/search/evidence/generation/capacity/comparison.txt).
+The original and pooled controls retained their protected local
+leaders and all three policies kept the same number of replies in
+every world. Do not advance the conditional fit.
+
+| Split | Forecasts / requests | Offered | Kept | Original | Pooled | Local |
+|---|---:|---:|---:|---:|---:|---:|
+| [4096 training games](../probes/search/evidence/generation/capacity/train.tsv.gz) | 53555 / 54564 | 2511367 | 660326 | 76.11% | 77.19% | 77.67% |
+| [1024 diagnostic games](../probes/search/evidence/generation/capacity/test.tsv.gz) | 13573 / 13838 | 632389 | 166853 | 75.94% | 77.13% | 77.81% |
+
+On the diagnostic split 63431 of 67865 available worlds offered
+the action actually played. The local ranking gained 1.87 percentage
+points over the original (lower 0.95) and 0.67 over the pooled refit
+(lower −0.18). These are game-weighted action retention estimates.
+The run used one worker on the shared M5 Max with 595.21 CPU s,
+740.46 s elapsed and peak RSS 470810624 bytes. The projection
+reported 29461 unmodeled item occurrences across samples.

@@ -276,6 +276,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    scored 50.68% and 49.02% at matched CPU. Neither lower bound
    cleared 50%. Keep the shortlist and retire 907673600 through
    920780800 including both spending windows.
+   At [fixed reply capacity](paired-search.md#fixed-capacity-ranking-result)
+   the new ranker retained 77.81% of actions. Only the gain over
+   the original filter cleared the bound. Keep both rankings in
+   development.
    The [choice predictor](paired-search.md#choice-prediction-results)
    retained 97.69% of the parent's final actions on held-out games.
    The [smoke run](paired-search.md#running-the-shortlist)
