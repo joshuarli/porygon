@@ -254,6 +254,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    passed for refit. Retire 927334400 and 930611200. Masked exceeded
    the parent by 10.18%. [Shorter timed follow-ups](paired-search.md#masked-confirmation)
    passed confirmation. Retire 943718400 and 946995200.
+   The [refit trial](paired-search.md#direct-refit-result) matched
+   CPU and scored 46.83% and 47.61% against its parent. Keep the
+   parent. Retire 933888000 and 937164800.
    [Single-reply sampling](paired-search.md#sampling-result)
    scored 50.68% and 49.02% at matched CPU. Neither lower bound
    cleared 50%. Keep the shortlist and retire 907673600 through

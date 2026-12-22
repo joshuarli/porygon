@@ -2244,6 +2244,25 @@ complete forecasts and 151 discarded. The two workers used 800.23
 CPU s in 473.20 s elapsed. Peak process RSS was 29540352 bytes.
 Keep the 3.4 ms limits and two workers for both scoring windows.
 
+### Direct refit result
+
+Both windows of the 2b10d4f [refit trial](../probes/search/evidence/refit/trial.tar.gz)
+[replayed](../probes/search/evidence/refit/trial.txt) all 1024 pairs
+using the calibrated executable. CPU includes searches by each
+player from both seats. The bounds use threshold 1600.
+
+| First draw | Score | Lower | Refit CPU s | Parent CPU s |
+|---:|---:|---:|---:|---:|
+| 933888000 | 46.83% | 43.00% | 1490.947 | 1479.277 |
+| 937164800 | 47.61% | 43.70% | 1553.487 | 1542.811 |
+
+The [64 blocks](../probes/search/evidence/refit/trial-work.tsv)
+took 2161.52 s on three workers on the shared M5 Max with 6090.24
+CPU s and peak process RSS 33292288 bytes. Of 475 cutoffs, three
+left no complete search. Spending matched in both windows. The
+better prediction of the parent's actions failed to deliver a
+stronger player. Keep the original fitted coefficients.
+
 ## Predicting the parent's final choice
 
 Use the [parent archive](#self-play-with-the-first-fitted-filter)
