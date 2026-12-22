@@ -1,4 +1,16 @@
-# Campaign: competitive Pokémon intelligence
+# Roadmap
+
+This is the single plan for this repository: all current and future work, and the handoff for resuming it. Campaigns are sections below, and their items interleave in **Sequence**. "Resume the roadmap" means continue from **Status**.
+
+## Status
+
+winding down
+
+Competitive Pokémon intelligence is stopping at the current attempts.
+Last accepted on main is 0c71c21. Preserve the frozen experiments and
+verify completed work before pausing. Start no further games.
+
+## Campaign: competitive Pokémon intelligence
 
 The Tier 3 campaign remains open. One million **experimental**
 battles passed [full differential replay](qualification.md#million-game-differential-results).
