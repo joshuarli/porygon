@@ -1299,3 +1299,30 @@ All three sums use the same fitted distribution. The final
 rival action. Only the scoring pass sees this label. The
 calibration switch counts, missing files and changed input
 digests are checked before publishing a fitted coefficient.
+
+### Full-prior calibration
+
+The 56b2839 staged release with SHA-256
+`bad08e6d751d57b089f9dea53fdfbd765706315de48f53192d5d41724f155e11`
+reproduced all earlier calibration columns byte for byte in
+`hypotheses` mode. Missing input, block substitution and swapping
+the trial for calibration all failed before any rows were released.
+
+On the [rehearsal](../probes/search/evidence/pressure/prior/calibration.txt)
+the fitted weight was 0.4487615527559975. Brier loss was 0.997974
+for frequency and 0.997300 after fitting. The fitted forecast
+assigned original, frequency-expanded and targeted menus 3.71%,
+4.19% and 6.71% of hidden response mass on average. They covered
+31, 26 and 44 of the 717 unseen targets respectively. All three
+covered every one of 218 previously displayed switches. These
+are training numbers. The run took 39.67 s elapsed and 31.06 CPU s
+at peak RSS 76431360 bytes on the shared M5 Max.
+
+Both [unseen targets missing from the prior](../probes/search/evidence/pressure/prior/calibration.tsv.gz)
+were Zacian-Crowned. Regenerate draw 963379236 as P2, turn 1,
+and draw 963379269 as P1, turn 3. The generated opponent set lists
+Zacian with Rusted Sword. The native battle converts it to
+Zacian-Crowned before the first request. The raw roster prior
+indexes the starting set. An executable regression checks both
+sides of this discrepancy. Keep both losses and qualify any
+battle-start normalization separately.

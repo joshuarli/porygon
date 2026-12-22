@@ -1,0 +1,20 @@
+fit hidden=717 prior_sum=715.5473187964064 raw_sum=715.7931071874189 energy=2.398476185684772 weight=0.4487615527559975
+pikapro-simple-setup-tera pairs=128 hidden=[73, 1, 1, 2] known=[9, 9, 9, 9] in_pool=73 frequency_brier=0.997971081 model_brier=0.998136724
+pikapro-simple-setup-tera hidden_mass=[0.033939332006224905, 0.03788706886151179, 0.060079905416558]
+pikapro-simple-setup-tera vs=original gain=0.00390625 se=0.00390625 lower=-0.06964414
+pikapro-simple-setup-tera vs=frequency gain=0.00390625 se=0.00390625 lower=-0.06964414
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 pairs=128 hidden=[391, 16, 14, 19] known=[122, 122, 122, 122] in_pool=389 frequency_brier=0.998026237 model_brier=0.997685201
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 hidden_mass=[0.038422681318133034, 0.043517691463267096, 0.06907705156546501]
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 vs=original gain=0.00651042 se=0.00559272 lower=-0.06812435
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 vs=frequency gain=0.01067708 se=0.00513227 lower=-0.06388870
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 pairs=128 hidden=[253, 14, 11, 23] known=[87, 87, 87, 87] in_pool=253 frequency_brier=0.997893957 model_brier=0.996464041
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 hidden_mass=[0.03605199499591686, 0.04041877431086322, 0.06620079247742516]
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 vs=original gain=0.02526042 se=0.00995016 lower=-0.05298764
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 vs=frequency gain=0.04479167 se=0.01505466 lower=-0.03930612
+calibration pairs=384 hidden=[717, 31, 26, 44] known=[218, 218, 218, 218] in_pool=715 frequency_brier=0.997973945 model_brier=0.997300275
+calibration hidden_mass=[0.037129699254967036, 0.04185093903720526, 0.06714610983862496]
+calibration vs=original gain=0.01189236 se=0.00404020 lower=-0.01538717
+calibration vs=frequency gain=0.01979167 se=0.00552131 lower=-0.00916382
+panel=calibration input=fd885a23f141d284528c66c2ef0472ff5a9ee2b121db3c3709d7dbd9e644a0a0 gates=false
+       39.67 real        30.52 user         0.54 sys
+            76431360  maximum resident set size

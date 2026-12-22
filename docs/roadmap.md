@@ -187,8 +187,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    reduced Brier loss from 0.72050 to 0.58272 on 1851 switches.
    [Targeting proposals](random-battle.md#five-world-coverage-results)
    raised unseen support from 907 to 1212 of 22667. It failed
-   calibration in both panels. Estimate probability over the
-   full prior, then test targeted completion of the five worlds.
+   calibration in both panels. [Full-prior calibration](random-battle.md#full-prior-calibration)
+   recovered 44 of 717 unseen targets on the fitting data. Both
+   targets missing from the catalogue were Zacian-Crowned.
+   Test both panels and qualify battle-start forms separately.
    Measure exact support, allocation and decision quality separately.
    Freeze the original zero-shot studies throughout.
    Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
