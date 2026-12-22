@@ -2716,6 +2716,18 @@ The run used one worker on the shared M5 Max with 595.21 CPU s,
 740.46 s elapsed and peak RSS 470810624 bytes. The projection
 reported 29461 unmodeled item occurrences across samples.
 
+### Rechecking the earlier forecast
+
+Re-running `distill generation replies` with the fixed-capacity
+build at eb14084 and both original inputs reproduced every row in
+the 4096 training and 1024 test reports byte for byte. All model
+coefficients and metrics matched 569273a. Comparing the complete
+model and comparison files failed because the two source digests
+changed. Those digests include the contents of fit.rs, which also
+changed. Keep the 569273a header for the original live model. The
+recheck took 1474.89 s elapsed and 1181.09 CPU s with peak RSS
+155860992 bytes on the shared M5 Max.
+
 ## Learning how much search an action deserves
 
 Use the [paired continuations](#fitted-intervention-result) for
