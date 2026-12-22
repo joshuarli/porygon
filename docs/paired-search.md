@@ -1164,3 +1164,34 @@ batch count minimizing the worst absolute fractional deviation in
 native spending from Visits for each opponent and from rival CPU
 for v10. Ignore outcomes. If necessary recalibrate before a screen.
 Keep pilot, calibration and evaluation seeds disjoint.
+
+### First leaf calibration
+
+At 1efc1e6 all [2304 games](../probes/search/evidence/leaf/calibration.tar.gz)
+passed replay. The [ledger](../probes/search/evidence/leaf/calibration.tsv)
+shows the two six-batch alternatives came closer overall. Their
+worst miss was 5.070% versus 9.304% for seven batches. In particular,
+on Simple the blend spent 80.013 s to the original's 84.286 s. This
+is outside the budget gate. Retain the
+[earlier smoke](../probes/search/evidence/leaf/smoke.tar.gz) and its
+[work counts](../probes/search/evidence/leaf/smoke.tsv) separately.
+
+| Arm | Native / v10 CPU s | Native CPU s on Simple |
+| --- | ---: | ---: |
+| Visits 10 | 107.937 / 109.506 | 84.286 |
+| Slope 10 | 107.203 / 108.858 | 80.861 |
+| Full 6 | 110.753 / 115.108 | 80.390 |
+| Blend 6 | 111.045 / 113.680 | 80.013 |
+| Full 7 | 117.979 / 114.440 | 86.902 |
+| Blend 7 | 111.777 / 108.428 | 86.270 |
+
+Use an additional 128 pairs per opponent at 576716800 for v10 and
+579993600 for Simple. Retain the two ten-batch controls and the two
+six-batch alternatives. Use the same rotation, sixteen blocks per
+opponent and pool CPU with the corresponding first 96 pairs. Require
+all pooled ratios within 5% before screening. This second calibration
+was selected after the first spending miss. It cannot contribute to
+a strength result. On the shared M5 Max the preliminary process used
+89.23 CPU s with 84721664 bytes peak RSS and the first calibration used
+1902.17 CPU s with 86310912 bytes. The calibration executable SHA-256
+was `61b6bff4640eeb6d14314322d7ad45988f0fcf8d0137a67c95bcef7809442350`.
