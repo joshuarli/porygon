@@ -3305,3 +3305,36 @@ reached 5169767 distinct displayed rosters with no substitutions.
 The transfer checker used 299.03 CPU s over 501.88 s with peak RSS
 717586432 bytes on the shared M5 Max. Its SHA-256 was
 `b1a0f8505de3cbc6132ac515194cbfebae7deb4a07aa19af6a33996a831dea17`.
+
+### Replaying the paired policy shifts
+
+Use the staged search release with SHA-256
+`dfc1661584e6e50df1aab6faaa6d485f19eaf411532bb134c7788f336d8843b4`.
+Each two-digit mask directory contains `smoke-00.tsv` or
+`train-00.tsv` through `train-15.tsv`. The smoke has four draws
+per mask. Each training file has 32 draws. At block offset `j`
+visit groups starting at `j` modulo eight. Play the smaller mask
+first when the sum of group and offset is even. Run the two masks
+of a group consecutively on the same worker. The verifier checks
+the schedule, recorded votes with their assigned weights, terminal
+outcome, CPU charges and adjudication. A successful fit publishes
+the four settings, a digest covering all training blocks and both
+sets of marginal effects. The standard errors stratify differences
+by the eight mask pairs.
+
+```sh
+"$engine" distill series tune play smoke 0 0 > "$root/00/smoke-00.tsv"
+"$engine" distill series tune verify "$root"
+"$engine" distill series tune play train 15 0 > "$root/15/train-00.tsv"
+"$engine" distill series tune fit "$root" learned
+```
+
+All [128 smoke games](../probes/search/evidence/tuning/smoke.tar.gz)
+[replayed](../probes/search/evidence/tuning/smoke.txt) across the
+16 masks. The 8176 decisions had no late charges. Mask 03 spent
+6.296 CPU s against 5.958 s, outside the 5% tolerance. This
+four-pair block tests replay only. Keep all training budgets at six
+batches and require every training corner to match. The [work ledger](../probes/search/evidence/tuning/smoke-work.tsv)
+shows 152508200 iterations, 1387 guard stops and 19 empty calls.
+One worker used 204.16 CPU s over 347.54 s with peak process RSS
+24330240 bytes. Replay took 16.62 s and 5.70 CPU s.

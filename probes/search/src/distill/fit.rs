@@ -19,7 +19,7 @@ pub(super) enum Purpose<'a> {
     #[cfg(porygon_leaf)]
     Duel([u32;2]),
     #[cfg(porygon_leaf)]
-    Contest([u32;2]),
+    Contest { batches: [u32;2], weights: [f64;2] },
     #[cfg(porygon_leaf)]
     Generation(Option<&'a Projection>),
     #[cfg(porygon_leaf)]
@@ -91,7 +91,7 @@ enum Votes {
     #[cfg(porygon_leaf)]
     Filter(bool),
     #[cfg(porygon_leaf)]
-    Guarded(bool,u32),
+    Guarded(bool,u32,f64),
 }
 
 impl Votes {
@@ -99,7 +99,7 @@ impl Votes {
         match self {
             Self::Teacher => TEACHER.budget().0,
             #[cfg(porygon_leaf)]
-            Self::Filter(normal) | Self::Guarded(normal,_) => if normal { 10 } else { 5 },
+            Self::Filter(normal) | Self::Guarded(normal,..) => if normal { 10 } else { 5 },
         }
     }
 
@@ -107,13 +107,13 @@ impl Votes {
         match self {
             Self::Teacher => (TEACHER.iterations(index),1.),
             #[cfg(porygon_leaf)]
-            Self::Filter(false) | Self::Guarded(false,_) => (crate::Policy::PacedVisits(10).iterations(index),1.),
+            Self::Filter(false) | Self::Guarded(false,..) => (crate::Policy::PacedVisits(10).iterations(index),1.),
             #[cfg(porygon_leaf)]
-            Self::Filter(true) | Self::Guarded(true,_) if index<5 => (1000,1.),
+            Self::Filter(true) | Self::Guarded(true,..) if index<5 => (1000,1.),
             #[cfg(porygon_leaf)]
             Self::Filter(true) => (crate::Policy::PacedVisits(super::series::FOLLOW).iterations(index-5),3.),
             #[cfg(porygon_leaf)]
-            Self::Guarded(true,n) => (crate::Policy::PacedVisits(n).iterations(index-5),3.),
+            Self::Guarded(true,n,weight) => (crate::Policy::PacedVisits(n).iterations(index-5),weight),
         }
     }
 }
@@ -191,8 +191,10 @@ impl Replay<'_> {
         #[cfg(porygon_leaf)]
         let votes = match self.purpose {
             Purpose::Series(actor) if actor==side => Votes::Filter(legal.request()==Request::Move),
-            Purpose::Duel(follow) | Purpose::Contest(follow) => Votes::Guarded(legal.request()==Request::Move,follow[side.index()]),
-            Purpose::Continuation(_) => Votes::Guarded(legal.request()==Request::Move,super::series::FOLLOW),
+            Purpose::Duel(follow) => Votes::Guarded(legal.request()==Request::Move,follow[side.index()],3.),
+            Purpose::Contest {batches,weights} =>
+                Votes::Guarded(legal.request()==Request::Move,batches[side.index()],weights[side.index()]),
+            Purpose::Continuation(_) => Votes::Guarded(legal.request()==Request::Move,super::series::FOLLOW,3.),
             #[cfg(porygon_leaf)]
             Purpose::Generation(_) | Purpose::Choices | Purpose::Roots | Purpose::Depth(_) => Votes::Filter(legal.request()==Request::Move),
             _ => Votes::Teacher,
@@ -239,7 +241,7 @@ impl Replay<'_> {
         match self.purpose {
             Purpose::Check | Purpose::Value(_) => {}
             #[cfg(porygon_leaf)]
-            Purpose::Recover | Purpose::Series(_) | Purpose::Duel(_) | Purpose::Contest(_) | Purpose::Generation(_) |
+            Purpose::Recover | Purpose::Series(_) | Purpose::Duel(_) | Purpose::Contest {..} | Purpose::Generation(_) |
             Purpose::Choices | Purpose::Roots | Purpose::Depth(_) | Purpose::Continuation(_) => {}
             Purpose::Learn { soft } => {
                 report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
@@ -274,12 +276,12 @@ impl Agent for Reader<'_> {
             }
         }
         #[cfg(porygon_leaf)]
-        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Duel(_) | Purpose::Contest(_) | Purpose::Generation(_) |
+        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Duel(_) | Purpose::Contest {..} | Purpose::Generation(_) |
                     Purpose::Choices | Purpose::Roots | Purpose::Depth(_) | Purpose::Continuation(_)) {
             let r = &replay.report;
             let before = (r.ns,r.samples,r.iterations,r.forced,r.fallback,r.partial);
             let action = replay.next(v,legal,rng)?;
-            let adjudicate = matches!(replay.purpose,Purpose::Contest(_));
+            let adjudicate = matches!(replay.purpose,Purpose::Contest {..});
             let r = &mut replay.report;
             let ns = r.ns-before.0;
             if adjudicate {
@@ -326,7 +328,7 @@ pub(super) fn replay(manifest: &Manifest, teams: [Team; 2], seed: u64, line: &st
         return Err(format!("self-play trace drift at {seed}").into());
     }
     #[cfg(porygon_leaf)]
-    if matches!(purpose,Purpose::Contest(_)) {
+    if matches!(purpose,Purpose::Contest {..}) {
         let report=&mut replay.report;
         if report.charges.len()!=game.decisions.len() { return Err("clock count drift".into()); }
         for ((side,ns),decision) in report.charges.drain(..).zip(&game.decisions) {
@@ -557,7 +559,7 @@ fn accept_guarded_prefixes_only_at_the_final_sample_boundary() {
         let mut report = Report::default();
         distribution(text,2,&mut report,plan).map(|_| (report.samples,report.partial,report.iterations))
     };
-    let guarded = Votes::Guarded(true,6);
+    let guarded = Votes::Guarded(true,6,3.);
     assert_eq!(vote("7,93",guarded),Some((1,1,100)));
     for bad in ["0,0","10,91","0,1100","400,100;0,1000","250,749"] {
         assert!(vote(bad,guarded).is_none());
@@ -567,10 +569,10 @@ fn accept_guarded_prefixes_only_at_the_final_sample_boundary() {
     assert!(vote(&format!("{prefix};0,1000;0,1000"),guarded).is_none());
     let full = format!("{prefix};0,2000;0,2000;0,2000;0,2000");
     assert_eq!(vote(&full,guarded),Some((10,0,16000)));
-    assert!(vote(&full,Votes::Guarded(true,5)).is_none());
+    assert!(vote(&full,Votes::Guarded(true,5,3.)).is_none());
     assert!(vote("0,100",Votes::Filter(true)).is_none());
     assert!(vote("0,100",Votes::Teacher).is_none());
-    assert!(vote("0,100",Votes::Guarded(false,6)).is_some());
+    assert!(vote("0,100",Votes::Guarded(false,6,3.)).is_some());
 }
 
 #[cfg(all(test,porygon_leaf))]
@@ -585,4 +587,15 @@ fn a_refusal_is_part_of_the_same_deadline_and_cannot_change_seats() {
     assert_eq!(trace,[(SideId::P1,260_000_000),(SideId::P1,0)]);
     charge(&mut trace,SideId::P1,true,u64::MAX).unwrap();
     assert!(charge(&mut trace,SideId::P1,true,1).is_none());
+}
+
+#[cfg(all(test,porygon_leaf))]
+#[test]
+fn replay_applies_the_competitors_vote_weight_only_to_followups() {
+    let five="1000,0;1000,0;1000,0;1000,0;1000,0";
+    let votes=|weight,text:&str| distribution(text,2,&mut Report::default(),Votes::Guarded(true,6,weight)).unwrap();
+    assert_eq!(votes(6.,five),vec![1.,0.]);
+    let six=format!("{five};0,3000");
+    assert_eq!(votes(6.,&six),vec![5./11.,6./11.]);
+    assert_eq!(votes(1.5,&six),vec![5./6.5,1.5/6.5]);
 }

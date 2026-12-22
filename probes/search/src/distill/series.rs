@@ -9,6 +9,7 @@ pub(super) mod schedule;
 use schedule::{SERIES,SAMPLED,REFIT,MASKED,CHOICES};
 
 mod contest;
+mod tuning;
 pub(super) const SIZE: usize = 32;
 pub(super) const FOLLOW: u32 = 6;
 
@@ -38,7 +39,7 @@ impl Meter {
 }
 
 #[derive(Clone,Copy)]
-enum Panel { Original, Sampled, Refit, Masked, Choices, Allocation(contest::Player) }
+enum Panel { Original, Sampled, Refit, Masked, Choices, Allocation(contest::Player), Tuning(tuning::Corner) }
 
 impl Panel {
     fn duel(self) -> Option<(&'static str,u32)> {
@@ -49,6 +50,7 @@ impl Panel {
             Self::Masked => Some(("masked-replies",3)),
             Self::Choices => Some(("choice-replies",6)),
             Self::Allocation(player) => Some((player.policy,player.batches)),
+            Self::Tuning(_) => Some(("fitted-replies",FOLLOW)),
         }
     }
 
@@ -59,6 +61,7 @@ impl Panel {
             Self::Refit => &REFIT[..],
             Self::Masked => &MASKED[..],
             Self::Choices => &CHOICES[..],
+            Self::Tuning(corner) => return corner.window(name),
             Self::Allocation(_) => &schedule::ALLOCATION[..],
         };
         windows.iter().find(|item| item.0==name).map(|item| (item.1,item.2))
@@ -82,7 +85,7 @@ struct Match {
 
 impl Match {
     fn new(panel: Panel) -> Result<Self> {
-        let (filter,teacher) = match panel.duel() {
+        let (mut filter,teacher) = match panel.duel() {
             None => (replies::live::engine(&format!("fitted-replies:{FOLLOW}"))?,Projection::new(TEACHER)?),
             Some((policy,batches)) => (
                 replies::live::guarded(&format!("guarded-{policy}:{batches}"))?,
@@ -94,7 +97,11 @@ impl Match {
         id.write(include_bytes!("series.rs"));
         id.write(include_bytes!("fit.rs"));
         id.write(include_bytes!("../../../../crates/porygon/examples/arena/series.rs"));
-        if matches!(panel,Panel::Allocation(_)) {
+        if let Panel::Tuning(corner) = panel {
+            replies::live::shift(&mut filter,corner.settings())?;
+            id.write(include_bytes!("series/tuning.rs"));
+        }
+        if matches!(panel,Panel::Allocation(_) | Panel::Tuning(_)) {
             id.write(include_bytes!("series/contest.rs"));
             id.write(include_bytes!("../../../../crates/porygon/examples/arena/deadline.rs"));
         }
@@ -109,8 +116,11 @@ impl Match {
             None => fit::Purpose::Series(me),
             Some((_,n)) => {
                 let batches = SideId::BOTH.map(|side| if me==side { n } else { FOLLOW });
-                if matches!(self.panel,Panel::Allocation(_)) { fit::Purpose::Contest(batches) }
-                else { fit::Purpose::Duel(batches) }
+                if matches!(self.panel,Panel::Allocation(_) | Panel::Tuning(_)) {
+                    let weight = self.filter.replies.as_ref().ok_or("missing candidate filter")?.follow_weight;
+                    let weights = SideId::BOTH.map(|side| if me==side { weight } else { 3. });
+                    fit::Purpose::Contest {batches,weights}
+                } else { fit::Purpose::Duel(batches) }
             }
         };
         let report = fit::replay(&self.seats[me.index()],teams,seed,line,purpose)?;
@@ -172,7 +182,7 @@ impl Match {
             Panel::Original => 200.,
             Panel::Sampled => 400.,
             Panel::Refit | Panel::Masked | Panel::Choices => 1600.,
-            Panel::Allocation(_) => return Err("expected adjudicated contest".into()),
+            Panel::Allocation(_) | Panel::Tuning(_) => return Err("expected adjudicated contest".into()),
         };
         let low = (1.+lower_at(&scores,threshold))/2.;
         let points = scores.iter().sum::<f64>()+n as f64;
@@ -200,6 +210,7 @@ fn matched(fit: u64,base: u64) -> bool {
 pub(super) fn run(args: &[String]) -> Result<()> {
     let (panel,args) = match args {
         [kind,rest @ ..] if kind=="allocate" => return contest::run(rest),
+        [kind,rest @ ..] if kind=="tune" => return tuning::run(rest),
         [kind,rest @ ..] if kind=="sampled" => (Panel::Sampled,rest),
         [kind,rest @ ..] if kind=="refit" => (Panel::Refit,rest),
         [kind,rest @ ..] if kind=="masked" => (Panel::Masked,rest),

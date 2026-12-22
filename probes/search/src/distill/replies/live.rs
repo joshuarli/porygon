@@ -38,6 +38,7 @@ enum ForecastRule {
 pub(crate) struct Filter {
     follow: Policy,
     rule: ForecastRule,
+    pub(in crate::distill) follow_weight: f64,
 }
 
 fn decode(text: &str, header: &str) -> Option<[Row;2]> {
@@ -106,7 +107,7 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
         id.write(choices::MODEL.as_bytes());
     }
     engine.name.push_str(&format!("-{mode}-{n}-{}",hex(&id.digest())));
-    engine.replies = Some(Filter { follow, rule });
+    engine.replies = Some(Filter { follow, rule, follow_weight:3. });
     Ok(engine)
 }
 
@@ -118,6 +119,29 @@ pub(crate) fn guarded(text: &str) -> Result<Projection,String> {
     engine.guarded = true;
     engine.name.push_str("-guarded");
     Ok(engine)
+}
+
+fn adjust(weights: &mut Row, settings: [f64;4]) -> Option<f64> {
+    if !settings.iter().all(|x|(-1.0..=1.).contains(x)) { return None; }
+    let [tera,switch,concentration,vote] = settings;
+    let slope = 1.5_f64.powf(concentration);
+    for w in &mut *weights { *w *= slope; }
+    weights[0] += 4_f64.ln()*tera;
+    weights[1] += 4_f64.ln()*switch;
+    Some(3.*2_f64.powf(vote))
+}
+
+pub(in crate::distill) fn shift(engine: &mut Projection, settings: [f64;4]) -> Result<(),String> {
+    let Some(Filter { rule:ForecastRule::Fitted(weights),follow_weight,.. }) = engine.replies.as_mut()
+        else { return Err("expected original fitted replies".into()); };
+    if !engine.guarded || Some(*weights)!=frozen() || *follow_weight!=3. {
+        return Err("expected unchanged guarded parent".into());
+    }
+    *follow_weight=adjust(weights,settings).ok_or("reply shift outside training range")?;
+    let mut id = Fnv1a::new();
+    for x in settings { id.write(&x.to_le_bytes()); }
+    engine.name.push_str(&format!("-shift-{}",hex(&id.digest())));
+    Ok(())
 }
 
 pub(super) fn refitted() -> Option<Row> {
@@ -312,7 +336,7 @@ impl Filter {
                 let update = engine.search(&mut state,ours,theirs,time,work,start);
                 if !engine.counted(update.iteration_count,work,start) { break; }
                 observe(&update);
-                add(&mut scores,&update,3.);
+                add(&mut scores,&update,self.follow_weight);
                 calls += 1;
             }
         }
@@ -464,4 +488,26 @@ fn the_live_allocations_bind_their_rule_and_the_recorded_training_sample() {
     assert!(Judge::decode(REGRET,REGRET_HEADER).is_some());
     assert!(Judge::decode(REGRET,HEADER).is_none());
     assert!(guarded("guarded-regret-replies:0").is_err());
+}
+
+#[test]
+fn the_tilt_changes_class_odds_before_local_restriction() {
+    let mut weights = frozen().unwrap();
+    let base = weights;
+    assert_eq!(adjust(&mut weights,[0.;4]),Some(3.));
+    assert_eq!(weights,base);
+    let mut rows = [[0.;WIDTH];3];
+    rows[1][0] = 1.;
+    rows[2][1] = 1.;
+    let p = distribution(&weights,&rows);
+    assert_eq!(adjust(&mut weights,[1.,-1.,1.,-1.]),Some(1.5));
+    let q = distribution(&weights,&rows);
+    for (i,r) in [(1,4.),(2,0.25)] {
+        assert!((q[i]/q[0]-r*(p[i]/p[0]).powf(1.5)).abs()<1e-12);
+    }
+    for bad in [1.001,-1.001,f64::NAN,f64::INFINITY] {
+        let mut same=base;
+        assert!(adjust(&mut same,[0.,0.,bad,0.]).is_none());
+        assert_eq!(same,base);
+    }
 }

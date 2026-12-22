@@ -49,6 +49,14 @@ porygon-search distill series play smoke|calibration|confirmation|a|b BLOCK
 porygon-search distill series verify smoke|calibration|confirmation|trial DIRECTORY
   Replay all selected blocks, check both search schedules and compare actual process CPU.
   Example: porygon-search distill series verify smoke traces
+porygon-search distill series tune play smoke|train MASK BLOCK
+  Test four reply priorities against the guarded parent, both seats. MASK is 0..15.
+  Example: porygon-search distill series tune play train 3 0 > panels/03/train-00.tsv
+porygon-search distill series tune verify ROOT
+  Check all 16 smoke blocks, with one two-digit subdirectory per mask.
+porygon-search distill series tune fit ROOT NEW_DIR
+  Replay every training game. Require reliability and matching CPU before publishing the score update.
+  Example: porygon-search distill series tune fit panels learned
 porygon-search distill series allocate play POLICY BATCHES STAGE BLOCK
   Play one block vs guarded-fitted-replies:6. Stages are smoke, calibration, confirmation, selection, a, b.
   Example: porygon-search distill series allocate play focus-replies 6 smoke 0 > smoke-00.tsv

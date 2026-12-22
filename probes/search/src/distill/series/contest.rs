@@ -33,11 +33,11 @@ impl Player {
 }
 
 #[derive(Default)]
-struct Window {
+pub(super) struct Window {
     costs: [Costs;2],
     work: [Meter;2],
-    played: Vec<f64>,
-    adjudicated: Vec<f64>,
+    pub(super) played: Vec<f64>,
+    pub(super) adjudicated: Vec<f64>,
 }
 
 fn result(label: &str, scores: &[f64]) -> (f64,f64) {
@@ -54,10 +54,13 @@ fn result(label: &str, scores: &[f64]) -> (f64,f64) {
 impl Window {
     fn matched(&self) -> bool { self.costs[0].matched(&self.costs[1]) }
     fn reliable(&self) -> bool { self.costs.iter().all(Costs::reliable) }
-    fn valid(&self) -> bool { self.reliable() && self.matched() }
+    pub(super) fn valid(&self) -> bool { self.reliable() && self.matched() }
 
     fn read(player: Player, name: &str, root: &Path) -> Result<Self> {
-        let fixture=player.matches()?;
+        Ok(Self::evaluate(player.matches()?,player.policy,player.batches,name,root)?.0)
+    }
+
+    pub(super) fn evaluate(fixture: Match, policy: &str, batches: u32, name: &str, root: &Path) -> Result<(Self,String)> {
         let (_,n)=fixture.panel.window(name).ok_or("unknown allocation window")?;
         let mut window=Self::default();
         let mut points=[0.;2];
@@ -83,11 +86,11 @@ impl Window {
         })?;
         if window.played.len()!=n || n==0 { return Err("missing allocation pair".into()); }
         println!("policy={} batches={} window={name} pairs={n} digest={digest} matched={} reliable={}",
-            player.policy,player.batches,window.matched(),window.reliable());
+            policy,batches,window.matched(),window.reliable());
         for (i,label) in ["candidate","parent"].into_iter().enumerate() {
             println!("{label} {:?} {:?} reliable={}",window.costs[i],window.work[i],window.costs[i].reliable());
         }
-        Ok(window)
+        Ok((window,digest))
     }
 
     fn compare(&self) -> (f64,bool) {
