@@ -237,8 +237,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    passed the same differential. The single-factor replay cleared
    all 12 Avalanche cases. V9 retained 18 of 33 discrepancies. Trace
    the remaining cases, Choice item, Throat Chop and Substitute warnings.
-   Check [premature pruning](arena.md#reverse-inference-through-illusion)
-   at 419430433 P2 request 18 before changing the live adapter.
+   The [same-update guard](arena.md#same-update-guard) retained 312
+   entries at seven events including 419430433 P2 request 18.
+   Qualify remaining checks including 419430486 P1 request 15.
    Compare fixed work, matched CPU and deadlines separately.
 5. The [Metamon sample](metamon.md) has 103 missing live actions and
    1024 observed live labels within parser candidate masks. Recover

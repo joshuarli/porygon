@@ -178,6 +178,37 @@ class ChannelTests(unittest.TestCase):
         self.assertIsNone(revealed_opponent("p1", [hit, reveal[0]], [reveal[0], end.replace("p1a", "p2a")]))
         other = "|replace|p1a: Zoroark|Azelf"
         self.assertIsNone(revealed_opponent("p1", [other], [other, end]))
+        self.assertIsNone(revealed_opponent("p1", [hit, reveal[0]], [*reveal, hit, reveal[0]]))
+
+    def test_only_guard_the_disguised_active_on_the_delivered_hit(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.user.name = "p2"
+        battle.opponent.name = "p1"
+        battle.user.active = Pokemon("greninja", 100)
+        battle.opponent.active = Pokemon("farigiraf", 100)
+        move = ["", "move", "p2a: Greninja", "Dark Pulse", "p1a: Farigiraf"]
+        hit = "|-damage|p1a: Farigiraf|0 fnt"
+        reveal = "|replace|p1a: Zoroark|Zoroark, M"
+        end = "|-end|p1a: Zoroark|Illusion"
+        audit = Audit(control="illusion")
+        audit.original = lambda b, copy, rows, *args, **kwargs: rows.clear()
+        audit.context = {"events": ["|".join(move), hit, reveal, end]}
+        damage = audit.observe(battle, move, [hit, reveal])
+        self.assertIsNotNone(damage)
+        for full in (True, False):
+            rows = [1, 2]
+            audit.check(battle, None, rows, "damage_received", damage, True, False, allow_emptying=full)
+            self.assertEqual(rows, [1, 2])
+        battle.opponent.active = Pokemon("zoroark", 100)
+        audit.check(battle, None, rows, "damage_received", damage, True, False)
+        self.assertEqual(rows, [])
+        battle.opponent.active = Pokemon("farigiraf", 100)
+        audit.context["events"] = ["|".join(move), hit]
+        damage = audit.observe(battle, move, [hit])
+        rows = [1, 2]
+        audit.check(battle, None, rows, "damage_received", damage, True, False)
+        self.assertEqual(rows, [])
 
     def test_slow_start_requires_own_active_volatile(self):
         FoulPlayConfig.pokemon_format = "gen9ou"

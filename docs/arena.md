@@ -551,6 +551,31 @@ the original filter and measures both actual pool sizes after the call.
 It misses earlier requests, earlier turns and undisclosed disguises.
 The frozen live adapters are unchanged.
 
+### Same-update guard
+
+Run the trace again with `--control illusion`. Skip the damage check on
+both pools only when the replacement names a different species from
+the active at that check. Require a unique raw replacement line and
+the guards above. The information arrives in the same delivered
+update. Never read the next request. This conservatively discards
+one unreliable observation. It cannot recover the hidden spread.
+
+On all 118 games with replacements (17 v3, 48 v4, 10 v5, 8 v8, 15 v9
+and 20 v10), the [same 24 pool rows](../probes/search/evidence/oracle/disguises.tsv)
+matched through the count column. Every rejected count dropped to or
+stayed at zero and every retained count equaled the original size.
+The team pools kept 623 entries including 312 previously pruned.
+
+Replace `--illusions` with `--roll-inputs` and compare with and without
+the guard on those full games. The warnings fell from 17 to ten.
+Only the four v4, one v9 and two v10 rows above disappeared. The ten
+retained records including roll inputs were identical. In particular
+419430486 P1 request 15 still warns. The three passes together used
+84.71 process CPU s with a maximum peak RSS of 75530240 bytes. To
+reproduce on the complete channels, leave all games in the input.
+The guard is inert without a replacement. The extra games change
+the total warnings and costs.
+
 ## Known Avalanche discrepancy
 
 Both v7 contradictions at 298188926 follow direct hits on Avalugg.

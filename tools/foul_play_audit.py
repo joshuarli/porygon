@@ -47,7 +47,7 @@ def revealed_opponent(seat: str, following: list[str], raw: list[str]) -> str | 
                 break
             case ["", "replace", who, details, *_] if who.startswith(seat + "a:"):
                 species = protocol.normalize_name(details.split(",")[0])
-                if species in {"zoroark", "zoroarkhisui"} and any(
+                if species in {"zoroark", "zoroarkhisui"} and raw.count(event) == 1 and any(
                     a == event and b == f"|-end|{who}|Illusion" for a, b in zip(raw, raw[1:])
                 ):
                     return species
@@ -222,8 +222,10 @@ class Audit(logging.Handler):
             with patch.object(inference, "poke_engine_get_damage_rolls", controlled):
                 self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
             return
-        self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
-        if self.illusions and self.reveal and self.reveal != battle.opponent.active.name:
+        disguised = self.reveal is not None and self.reveal != battle.opponent.active.name
+        if not (control == "illusion" and disguised):
+            self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
+        if self.illusions and disguised:
             print(json.dumps({**self.context, "revealed": self.reveal,
                               "pool": "team" if kwargs.get("allow_emptying") else "smogon",
                               "rejected": len(self.rejected), "retained": len(candidates)}), flush=True)
@@ -311,10 +313,13 @@ def main() -> None:
                          help="trace reverse checks against a disguise revealed in the same update")
     reports.add_argument("--roll-inputs", action="store_true",
                          help="include active stats, stages and native maxima for empty intersections")
-    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined", "stages", "scrappy"),
-                        help="compare isolated or combined reverse inference controls on v8 through v10")
+    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined", "stages", "scrappy", "illusion"),
+                        help="isolate a reverse check on v8 through v10, or guard same-update Illusion reveals on any adapter")
     args = parser.parse_args()
-    if args.control and (args.adapter not in {"v8", "v9", "v10"} or args.menus or args.illusions):
+    if args.control == "illusion":
+        if args.menus or args.avalanche or args.shields_down or args.slow_start:
+            parser.error("Illusion control requires the adapter's original damage checks")
+    elif args.control and (args.adapter not in {"v8", "v9", "v10"} or args.menus or args.illusions):
         parser.error("--control requires v8 through v10 reverse checks")
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
@@ -347,11 +352,12 @@ def main() -> None:
     inference.logger.addHandler(audit)
     form = foul_play_v10.form_change if args.adapter == "v10" else upstream_form_change
     boots = comatose_boots if args.control in {"comatose", "combined"} else inference.check_heavydutyboots
+    observe = args.illusions or args.control == "illusion"
     with patch.object(inference, "_do_check", audit.check), \
          patch.object(protocol, "check_heavydutyboots", boots), \
          patch.object(poke_engine_helpers, "calculate_damage",
                       audit.rolls if args.roll_inputs else poke_engine.calculate_damage), \
-         patch.object(protocol, "get_damage_dealt", audit.observe if args.illusions else upstream_damage), \
+         patch.object(protocol, "get_damage_dealt", audit.observe if observe else upstream_damage), \
          patch.object(Battle, "get_effective_speed", speed), \
          patch.object(protocol, "form_change", shields_down if args.shields_down else form), \
          patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7"} or live_rolls else protocol.move), \
