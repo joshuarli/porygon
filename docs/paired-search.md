@@ -2617,3 +2617,31 @@ only for positive paired lower bounds against **both** controls on
 1024 diagnostic games, using threshold 400 (0.005 across two).
 This reused split is for screening. A pass would still require fresh
 live matches, CPU calibration and independent replication.
+
+### Running the fixed-capacity test
+
+Use the staged search executable with SHA-256
+`286cfa280175e1a1def6f61cdd1f7192b7632b1f5eff5f3fad10b327a43947a0`
+or build it from the corresponding source. Use an absent output path.
+
+```sh
+for split in train test
+do
+    gzip -dc "probes/search/evidence/generation/$split.tsv.gz" > "$dir/$split.tsv"
+done
+"$engine" distill generation capacity "$dir/train.tsv" "$dir/test.tsv" "$dir/ranks"
+```
+
+The coefficients in `model.txt` follow the eight pooled features
+in [the original fit](#predicting-replies-from-both-players-information).
+The final five are local visit share, its square root, log share
+floored at 0.0001 before taking the log and divided by four,
+local leader indicator (always zero after removing the protected
+leaders), and mean score margin. Only nonleaders compete for
+remaining slots. A world contributes a training label only if there
+is at least one such slot and strictly fewer slots than candidates.
+The two tables give counts per game. Divide the three hit counts
+by five times the number of eligible requests, including those
+without a forecast. The `represented` column counts worlds offering
+the played action. The `eligible` column counts opportunities for
+conditional training and has no role in the score denominator.

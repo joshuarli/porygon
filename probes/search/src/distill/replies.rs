@@ -7,6 +7,7 @@ use porygon::contract::splitmix64;
 use std::{collections::BTreeMap, time::Duration};
 
 pub(crate) mod live;
+pub(super) mod capacity;
 mod report;
 pub(super) use report::{refit,run};
 
@@ -139,26 +140,34 @@ struct Forecast {
     rows: Vec<Row>,
 }
 
-fn predict(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, key: u64) -> Option<Forecast> {
+fn preliminary(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, key: u64,
+    mut observe: impl FnMut(&State,&MctsResult,Option<u64>,&mut Slate) -> Option<()>) -> Option<Forecast> {
     if legal.request()!=Request::Move || !matches!(v.own.active[0]?.moves,OwnMoves::Moves(_)) { return None; }
     let mut slate = Slate::default();
     let mut worlds = BattleRng::new(Seed::fast(splitmix64(key)));
-    let mut masks = BattleRng::new(Seed::fast(splitmix64(key ^ 0x6a3be241c9765df0)));
     for i in 0..DRAWS {
         interrupt::checkpoint();
         let full = engine.sample(v,legal,&mut worlds,&mut [0;6],i)?;
-        let hidden = masked(engine,v,&full,&mut masks)?;
         let seed = Some(splitmix64(key ^ 0x5e9ff3d36f8ef130 ^ i as u64));
-        let side = full.side_two.clone();
-        for (mode,mut state) in [full,hidden].into_iter().enumerate() {
-            let (mut mine,other) = state.root_get_all_options();
-            if mode==0 { mine.retain(|&m| crate::map(m,legal).is_some()); }
-            if mine.is_empty() || other.is_empty() { return None; }
-            let result = perform_mcts_with_eval(&mut state,mine,other,Duration::ZERO,WORK,&evaluate,seed,None);
-            slate.record(&side,&result,mode)?;
-        }
+        let (mut mine,other) = full.root_get_all_options();
+        mine.retain(|&m| crate::map(m,legal).is_some());
+        if mine.is_empty() || other.is_empty() { return None; }
+        let result = perform_mcts_with_eval(&mut full.clone(),mine,other,Duration::ZERO,WORK,&evaluate,seed,None);
+        slate.record(&full.side_two,&result,0)?;
+        observe(&full,&result,seed,&mut slate)?;
     }
     slate.features()
+}
+
+fn predict(engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions, key: u64) -> Option<Forecast> {
+    let mut masks = BattleRng::new(Seed::fast(splitmix64(key ^ 0x6a3be241c9765df0)));
+    preliminary(engine,v,legal,key,|full,_,seed,slate| {
+        let mut hidden = masked(engine,v,full,&mut masks)?;
+        let (mine,other) = hidden.root_get_all_options();
+        if mine.is_empty() || other.is_empty() { return None; }
+        let result = perform_mcts_with_eval(&mut hidden,mine,other,Duration::ZERO,WORK,&evaluate,seed,None);
+        slate.record(&full.side_two,&result,1)
+    })
 }
 
 struct Example {

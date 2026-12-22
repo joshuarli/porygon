@@ -94,7 +94,11 @@ pub(crate) fn guarded(text: &str) -> Result<Projection,String> {
     Ok(engine)
 }
 
-fn inclusion(masses: &[f64], visits: &[u32]) -> Option<Vec<bool>> {
+pub(super) fn refitted() -> Option<Row> {
+    Some(decode(CHILDREN,CHILD_HEADER)?[0])
+}
+
+pub(super) fn inclusion(masses: &[f64], visits: &[u32]) -> Option<Vec<bool>> {
     let total = masses.iter().sum::<f64>();
     if masses.len()!=visits.len() || !total.is_finite() || total<=0. || masses.iter().any(|x| *x<0.) {
         return None;

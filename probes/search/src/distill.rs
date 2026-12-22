@@ -65,6 +65,9 @@ porygon-search distill generation value TRAIN.tsv TEST.tsv NEW_DIR
 porygon-search distill generation replies TRAIN.tsv TEST.tsv NEW_DIR
   Refit both reply models on eca24b7 self-play and compare with the parent on complete games.
   Example: porygon-search distill generation replies train.tsv test.tsv predicted
+porygon-search distill generation capacity TRAIN.tsv TEST.tsv NEW_DIR
+  Learn which opponent replies to keep at the original per-world search width on eca24b7 games.
+  Example: porygon-search distill generation capacity train.tsv test.tsv ranks
 porygon-search distill generation choices TRAIN.tsv TEST.tsv NEW_DIR
   Predict the parent action from the first five search histograms on eca24b7 self-play.
   Example: porygon-search distill generation choices train.tsv test.tsv choices

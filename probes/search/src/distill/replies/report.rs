@@ -22,36 +22,48 @@ impl Default for Corpus {
     }
 }
 
+pub(super) fn observations<T>(source: &Teams, tape: &Shard, me: SideId,
+    mut forecast: impl FnMut(&super::PlayerView<'_>,&super::LegalActions,u64) -> Result<Option<T>>)
+    -> Result<(usize,Vec<(u32,T,super::Reply)>)> {
+    let seed = tape.match_seed;
+    let mut attempts = 0;
+    let teams = continuations::matchup(source,seed)?;
+    let mut predictions = BTreeMap::new();
+    continuations::replay(teams.clone(),tape,me,|request,v,shown,_,_| {
+        if shown.request()!=Request::Move || v.turn()%4!=1 || shown.slot(0).len()<2 { return Ok(()); }
+        attempts += 1;
+        let key = splitmix64(seed) ^ u64::from(request).rotate_left(32) ^ me.index() as u64;
+        if let Some(menu) = forecast(v,shown,key)? && predictions.insert(request,menu).is_some() {
+            return Err("duplicate request".into());
+        }
+        Ok(())
+    })?;
+    let mut labeled = Vec::with_capacity(predictions.len());
+    continuations::replay(teams,tape,me.foe(),|request,v,shown,_,played| {
+        if let Some(menu) = predictions.remove(&request) {
+            if shown.request()!=Request::Move { return Err("expected simultaneous move".into()); }
+            let label = recorded(v,played.ok_or("missing reply")?).ok_or("invalid reply")?;
+            labeled.push((request,menu,label));
+        }
+        Ok(())
+    })?;
+    if !predictions.is_empty() { return Err("unmatched requests".into()); }
+    Ok((attempts,labeled))
+}
+
 impl Corpus {
     fn game(&mut self, engine: &Projection, source: &Teams, tape: &Shard, me: SideId) -> Result<()> {
         let seed = tape.match_seed;
         let start = self.examples.len();
-        let mut attempts = 0;
-        let teams = continuations::matchup(source,seed)?;
-        let mut predictions = BTreeMap::new();
-        continuations::replay(teams.clone(),tape,me,|request,v,shown,_,_| {
-            if shown.request()!=Request::Move || v.turn()%4!=1 || shown.slot(0).len()<2 { return Ok(()); }
-            attempts += 1;
-            let key = splitmix64(seed) ^ u64::from(request).rotate_left(32) ^ me.index() as u64;
-            if let Some(forecast) = predict(engine,v,shown,key) {
-                predictions.insert(request,forecast);
-            }
-            Ok(())
-        })?;
+        let (attempts,labeled) = observations(source,tape,me,|v,shown,key| Ok(predict(engine,v,shown,key)))?;
         self.hash.write(&tape.encode());
         self.hash.write(&[me.index() as u8]);
-        continuations::replay(teams,tape,me.foe(),|request,v,shown,_,played| {
-            if let Some(forecast) = predictions.remove(&request) {
-                if shown.request()!=Request::Move { return Err("expected simultaneous move".into()); }
-                let label = recorded(v,played.ok_or("missing reply")?).ok_or("invalid reply")?;
-                self.hash.write(&request.to_le_bytes());
-                self.hash.write(format!("{label:?}{:?}",forecast.actions).as_bytes());
-                for x in forecast.rows.iter().flatten() { self.hash.write(&x.to_le_bytes()); }
-                self.examples.push(Example::label(forecast,&label));
-            }
-            Ok(())
-        })?;
-        if !predictions.is_empty() { return Err("unmatched requests".into()); }
+        for (request,forecast,label) in labeled {
+            self.hash.write(&request.to_le_bytes());
+            self.hash.write(format!("{label:?}{:?}",forecast.actions).as_bytes());
+            for x in forecast.rows.iter().flatten() { self.hash.write(&x.to_le_bytes()); }
+            self.examples.push(Example::label(forecast,&label));
+        }
         if let Some(group) = self.groups.last_mut().filter(|g| g.seed==seed) {
             group.attempts += attempts;
             group.examples.end = self.examples.len();
