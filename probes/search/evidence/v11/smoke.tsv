@@ -1,0 +1,4 @@
+block	games	p1wins	p2wins	draws	native_ns	rival_us	decisions	searched	fallback	samples	iterations	followups	options	kept	items	warnings	real_s	user_s	sys_s	peak_rss_bytes
+s00-base	8	1	2	0	4889881000	4712469	182	177	0	885	3993000	0	0	0	0	0	11.18	10.20	0.42	82624512
+s00-fit	8	1	2	0	5942794000	6253361	231	226	0	2090	5177000	960	8531	2339	0	2	13.56	12.75	0.44	81428480
+s00-raw	8	2	2	0	4945075000	5073292	190	185	0	1670	4223000	745	6795	5268	0	0	11.40	10.59	0.44	81166336

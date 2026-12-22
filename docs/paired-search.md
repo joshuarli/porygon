@@ -1845,3 +1845,62 @@ for replies) before applying the 99-bet lower bound with threshold
 only the 1024 held-out games for inference. These tests measure
 forecast quality on the parent's distribution. They do not count as
 additional matches against any opponent.
+
+## Matched v11 comparison
+
+Use [v11](arena.md#v11-and-taunt-on-the-last-affected-turn) and the
+frozen prior. Start with new draws and measured clocks. Retain the
+[three guarded policies](#guarded-replication) and block rotation.
+The 569273a staged release used for all three has SHA-256
+`74df64fbd8c3fdb84243fe258d90924761b716699ac53cae687e940c83306400`.
+Each run uses the pinned 5 ms opponent and the 250 ms request cap.
+
+```sh
+PORYGON_SEARCH=guarded-paced-visits:11 "$engine" projection "v11:$PRIOR" 5 250 891289600 4 s00-base
+PORYGON_SEARCH=guarded-raw-replies:5 "$engine" projection "v11:$PRIOR" 5 250 891289600 4 s00-raw
+PORYGON_SEARCH=guarded-fitted-replies:5 "$engine" projection "v11:$PRIOR" 5 250 891289600 4 s00-fit
+```
+
+All 24 [smoke games](../probes/search/evidence/v11/smoke.tar.gz)
+passed native verification after extraction and
+[Showdown replay](../probes/search/evidence/oracle/v11-smoke.tsv.gz)
+with 2194 draws, 1392 requests and 1207 submitted choices.
+The [work ledger](../probes/search/evidence/v11/smoke.tsv) and
+[latencies](../probes/search/evidence/v11/smoke-latency.tsv)
+cover 603 decisions. None hit the stop signal. One worker used
+34.92 CPU s over 36.33 s on the shared M5 Max.
+
+Replay each directory with `channel` and run
+`tools/foul_play_audit.py --adapter v11 --menus "$PRIOR"` on each
+result. All 604 reported menus agreed and contained the selected
+action. With `--roll-inputs` one failed check remained, in s00-fit
+at 891289603 P1 request 13. Manaphy's +3 critical Ice Beam hit a
+switching Skeledirge for 23%. The donor assigned critical maxima
+251 and 214 to the two Unaware hypotheses and ordinary maxima 67
+and 57. The original four-move control `--control unaware` does not
+cover Ice Beam. The [category control](arena.md#stage-and-tera-ghost-controls)
+`--control stages` cleared the contradiction on the same eight
+channels. Keep the original v11 inference for all matches.
+
+### Spending and score requirements
+
+Run `transfer reserve-v11 windows.tsv`. The
+[reservation](../probes/search/evidence/v11/windows.tsv) reproduced
+the guarded v10 file as an exact prefix and reached 4926383 distinct
+displayed rosters. It consumed 273.35 CPU s over 289.32 s with a
+723714048 byte peak RSS on the same host. Use eight blocks of 32
+pairs per arm on one worker from 894566400 for spending,
+with 897843200 reserved for a second calibration. Keep score draws
+separate. Require each policy's process CPU within 5% of its own
+opponent's and each of the three native CPU comparisons within 5%.
+Use `transfer v11-cal DIR` and if necessary `transfer v11-confirm DIR`.
+
+Use 64 blocks of 32 pairs per policy from 901120000 and again from
+904396800. For both windows require all six cost checks, complete
+paired replay and the fitted policy's lower bounds above 50%
+against v11 and above zero for its differences with both controls.
+Use `transfer v11 DIR` with threshold 2400, spending 0.0025 across
+these six primary endpoints. Together with the two v10 attempts
+this spends at most 0.0175. Other score limits are descriptive.
+Retire every used window and preserve failures. These rules test
+one opponent, budget and team generator.

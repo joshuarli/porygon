@@ -817,9 +817,10 @@ transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
-transfer reserve-replies|reserve-series|reserve-guard NEW_FILE
+transfer reserve-replies|reserve-series|reserve-guard|reserve-v11 NEW_FILE
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
 transfer guard-cal|guard-confirm|guard DIRECTORY
+transfer v11-cal|v11-confirm|v11 DIRECTORY
 transfer challenger-cal|challenger-confirm|challenger DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
@@ -853,6 +854,9 @@ Example: transfer repeat trials
 Guard repeats the three-arm test with the 60 ms stop signal and new reservations.
 Example: transfer reserve-guard windows.tsv
 Example: transfer guard trials
+V11 checks fresh spending and both paired windows against the corrected Taunt adapter.
+Example: transfer reserve-v11 windows.tsv
+Example: transfer v11 trials
 Challenger checks v10 CPU spending on calibration, confirmation or two fresh score windows.
 Example: transfer challenger trials
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
@@ -885,6 +889,10 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("reserve-replies") => return qualification::reserve_replies(Path::new(model),qualification::Through::Replies),
             Some("reserve-series") => return qualification::reserve_replies(Path::new(model),qualification::Through::Series),
             Some("reserve-guard") => return qualification::reserve_replies(Path::new(model),qualification::Through::Guard),
+            Some("reserve-v11") => return qualification::reserve_replies(Path::new(model),qualification::Through::V11),
+            Some("v11-cal") => return qualification::v11(Path::new(model),qualification::Phase::Calibration),
+            Some("v11-confirm") => return qualification::v11(Path::new(model),qualification::Phase::Confirmation),
+            Some("v11") => return qualification::v11(Path::new(model),qualification::Phase::Trial),
             Some("guard-cal") => return qualification::guard(Path::new(model),qualification::Phase::Calibration),
             Some("guard-confirm") => return qualification::guard(Path::new(model),qualification::Phase::Confirmation),
             Some("guard") => return qualification::guard(Path::new(model),qualification::Phase::Trial),

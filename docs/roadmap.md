@@ -174,7 +174,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
 1. Target parity at matched process CPU. Preserve v4 through v11.
    [V11](arena.md#v11-and-taunt-on-the-last-affected-turn) fixes
    the last-turn Taunt projection on a pivot replacement. Retire
-   all retries of 806093700. Establish its own matched baseline.
+   all retries of 806093700 and the four [v11 smoke pairs](paired-search.md#matched-v11-comparison)
+   at 891289600. Spend from 894566400 and if needed 897843200.
+   Require both disjoint v11 windows at 901120000 and 904396800.
    [V10](arena.md#v10-and-successive-ice-face-changes) addresses the
    intermediate Eiscue form assertion on the failed v9 allocation
    screen. Retire seed 465305825 and four smoke pairs at 484966400.
@@ -216,8 +218,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    The [common root](joint-search.md#confirmation-and-frozen-screen)
    met its final calibration. Retire the smoke at 694681600 and
    calibrations at 697958400 through 707788800, 789708800 and
-   792985600. Test the shared policy and its distilled prior on
-   four frozen windows at 711065600 through 720896000.
+   792985600. The prior exceeded the cap at 711065946. Retire all
+   four windows at 711065600 through 720896000. Both deadline
+   regressions [passed on repeat](joint-search.md#stopping-between-shared-updates).
    The [reply fits](paired-search.md#reply-prediction-results)
    reduced Brier loss against v10. The extra gain from concealing
    our sets failed the external bound. The [live reply screen](paired-search.md#reply-screen-results)
@@ -234,8 +237,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    The [six-batch direct comparison](paired-search.md#direct-search-improvement)
    beat its Paced Visits teacher twice at matched CPU (58.64% and
    60.84%). Retire the smoke through both direct windows beginning
-   at 809369600 through 822476800. Use this policy in both seats
-   for the reserved train and test games. Keep the independent
+   at 809369600 through 822476800. [Refit and test both predictors](paired-search.md#predicting-the-next-generation)
+   on the parent's own choices and outcomes at 825753600 and
+   829030400. Keep the independent
    opponent requirement for general promotion.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training

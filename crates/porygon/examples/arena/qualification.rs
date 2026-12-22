@@ -115,8 +115,12 @@ const GUARDED: [(&str,u64,usize);4] = [
     ("x",858521600,8),("y",861798400,8),("a",865075200,64),("b",868352000,64),
 ];
 
+const V11: [(&str,u64,usize);4] = [
+    ("x",894566400,8),("y",897843200,8),("a",901120000,64),("b",904396800,64),
+];
+
 #[derive(Clone,Copy)]
-pub(super) enum Through { Replies, Series, Guard }
+pub(super) enum Through { Replies, Series, Guard, V11 }
 
 pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
     let (mut schedule,_) = reserved()?;
@@ -126,8 +130,11 @@ pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
     let direct = series::SERIES.into_iter().filter(|_| !matches!(through,Through::Replies));
     let guard = std::iter::once(("guard-smoke",855244800,4))
         .chain(GUARDED.map(|(name,first,blocks)| (name,first,blocks*32)))
-        .filter(|_| matches!(through,Through::Guard));
-    for (window,first,n) in prior.chain(direct).chain(guard) {
+        .filter(|_| matches!(through,Through::Guard|Through::V11));
+    let v11 = std::iter::once(("v11-smoke",891289600,4))
+        .chain(V11.map(|(name,first,blocks)| (name,first,blocks*32)))
+        .filter(|_| matches!(through,Through::V11));
+    for (window,first,n) in prior.chain(direct).chain(guard).chain(v11) {
         let draws = schedule.reserve(first,"sets",n,true)?;
         if !draws.into_iter().eq(first..first+n as u64) { return Err("replication seed drift".into()); }
         text.push_str(&format!("{window}\t{first}\t{n}\t{}\n",schedule.seen.len()));
@@ -226,7 +233,7 @@ pub(super) fn repeat(root: &Path,phase: Phase) -> Result<()> {
     let trial = &super::REPLIES;
     let policies = [trial.base.replace("PacedVisits(10)","PacedVisits(11)"),
         format!("{}{}",trial.base,trial.arms[1].1),format!("{}{}",trial.base,trial.arms[2].1)];
-    check_replies(root,phase,&REPEAT,policies,trial.driver,REPLY_THRESHOLD)
+    check_replies(root,phase,&REPEAT,policies,trial.opponent,trial.driver,REPLY_THRESHOLD)
 }
 
 pub(super) fn guard(root: &Path,phase: Phase) -> Result<()> {
@@ -235,11 +242,22 @@ pub(super) fn guard(root: &Path,phase: Phase) -> Result<()> {
         "projection-PacedVisits(10)-91743f6c4b9acabe9d6f11182d8edcd069819a06d65ef27ab0b7eabd298d43c1-raw-replies-5-7fae92b9a556329b639ec43d75c2c2cbb4688958aea7de45c3fb25707002403d-guarded".to_string(),
         "projection-PacedVisits(10)-91743f6c4b9acabe9d6f11182d8edcd069819a06d65ef27ab0b7eabd298d43c1-fitted-replies-5-7fae92b9a556329b639ec43d75c2c2cbb4688958aea7de45c3fb25707002403d-guarded".to_string(),
     ];
-    check_replies(root,phase,&GUARDED,policies,DRIVER,GUARD_THRESHOLD)
+    check_replies(root,phase,&GUARDED,policies,super::REPLIES.opponent,DRIVER,GUARD_THRESHOLD)
+}
+
+pub(super) fn v11(root: &Path,phase: Phase) -> Result<()> {
+    let policies = [
+        "projection-PacedVisits(11)-d1b34f53c5251871f58852fb80af29521437c0b7bebe82ae38cfe16c37c68dd9-guarded".to_string(),
+        "projection-PacedVisits(10)-d1b34f53c5251871f58852fb80af29521437c0b7bebe82ae38cfe16c37c68dd9-raw-replies-5-20b0fb73327f38bef54eedc254ddc5582cd852ea19633c74b9bbd910a69b52cf-guarded".to_string(),
+        "projection-PacedVisits(10)-d1b34f53c5251871f58852fb80af29521437c0b7bebe82ae38cfe16c37c68dd9-fitted-replies-5-20b0fb73327f38bef54eedc254ddc5582cd852ea19633c74b9bbd910a69b52cf-guarded".to_string(),
+    ];
+    let rival = ("v11","fp-v11-213910246658a1ee3683428686261b8a815b6b6753903aac716b8d99bf0abc34-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256");
+    let driver = "e875d28256354e22eb570ed679939ffe3090432de81fa0b9d09fdf8c7d87179e";
+    check_replies(root,phase,&V11,policies,rival,driver,2400.)
 }
 
 fn check_replies(root: &Path,phase: Phase,plan: &[(&str,u64,usize);4],policies: [String;3],
-                 driver: &str,threshold: f64) -> Result<()> {
+                 rival: (&str,&str),driver: &str,threshold: f64) -> Result<()> {
     let trial = &super::REPLIES;
     let windows = match phase {
         Phase::Calibration => &plan[..1],
@@ -255,7 +273,7 @@ fn check_replies(root: &Path,phase: Phase,plan: &[(&str,u64,usize);4],policies: 
             for (i,(name,_)) in trial.arms.iter().enumerate() {
                 let dir = root.join(format!("{window}{block:02}-{name}"));
                 scores[i].extend(super::read_measured(&dir,first+32*block as u64,32,&policies[i],
-                    trial.opponent.1,driver,Some(&mut costs[i]))?);
+                    rival.1,driver,Some(&mut costs[i]))?);
             }
         }
         let passed = comparable(&costs);
@@ -263,7 +281,7 @@ fn check_replies(root: &Path,phase: Phase,plan: &[(&str,u64,usize);4],policies: 
         println!("first={first} pairs={} matched={passed}",blocks*32);
         for (i,(name,_)) in trial.arms.iter().enumerate() {
             let cost = &costs[i];
-            println!("{name} native_ns={} rival_us={} vs_v10={}",cost.native_ns,cost.rival_us,cost.matched());
+            println!("{name} native_ns={} rival_us={} vs_{}={}",cost.native_ns,cost.rival_us,rival.0,cost.matched());
             if matches!(phase,Phase::Trial) {
                 let (lower,upper) = external_bounds(&scores[i],threshold);
                 let points = 2.*scores[i].iter().sum::<f64>();
@@ -299,4 +317,18 @@ fn reply_score_interval_reflects_swapped_seats_and_draws() {
     assert!(lo<0.5 && (1.-lo-hi).abs()<1e-10);
     assert!(external_bounds(&[0.5;2000],REPLY_THRESHOLD).0>lo);
     assert!(external_bounds(&[0.5,0.5,0.75].repeat(680),REPLY_THRESHOLD).0>0.5);
+}
+
+#[test]
+fn all_ou_replications_reserve_non_overlapping_team_draws() {
+    let mut used = HashSet::new();
+    let mut insert = |first,n| {
+        for seed in first..first+n as u64 { assert!(used.insert(seed),"duplicate draw {seed}"); }
+    };
+    for (_,first,n) in series::SERIES { insert(first,n); }
+    for first in [855244800,891289600] { insert(first,4); }
+    for windows in [REPEAT,GUARDED,V11] {
+        for (_,first,blocks) in windows { insert(first,32*blocks); }
+    }
+    assert_eq!(used.len(),3*(2*256+2*2048)+4+2*256+2*1024+4096+1024+8);
 }
