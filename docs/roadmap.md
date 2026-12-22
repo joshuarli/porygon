@@ -274,8 +274,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    fit](intelligence-loop.md#counterfactual-lead-results) cleared four
    of six comparisons each against fastest and empirical openings.
    The augmented fit beat the plain fit in none. Retire the six
-   windows at 724172800 through 740556800. Test roster value on
-   legal recombinations at equal selection work.
+   windows at 724172800 through 740556800. The [equal-work team
+   selection test](intelligence-loop.md#equal-work-team-selection-results)
+   passed 24/24 contrasts on two panels. Retire tests at 743833600
+   and the six windows from 747110400 through 763494400. Test
+   whether the effect persists with the strongest search continuation
+   on fresh families.
    The [Metamon sample](metamon.md) has 103 missing live actions and
    1024 observed live labels within parser candidate masks. Recover
    exact request masks and revelation history. Verify rights and tokenizer mapping
@@ -352,7 +356,7 @@ must stay out of training.
 
 - [ ] Reuse Foul Play or poke-engine via adapter when qualified; implement damage/speed inference and Bayesian opponent-set beliefs, observation-safe caching, simultaneous-action MCTS with chance sampling, policy-guided search and exact tractable endgames. Never pass actual opponent secrets to policy or determinization.
 - [ ] Compare equal wall-clock/CPU/node budgets against random, heuristic, imported Foul Play and other reproducible agents; calibrate value estimates. Show held-out paired win-rate gain with intervals and compute/memory accounting, not cherry-picked games. Establish frozen benchmark suite before tuning.
-- [ ] First end-to-end success: million-game corpus -> rebuildable knowledgebase -> knowledge-assisted agent measurably beats its frozen no-knowledge baseline at equal compute, on held-out teams and opponent seeds. Ablate the knowledge component.
+- [x] First end-to-end success for [team construction](intelligence-loop.md#equal-work-team-selection-results). A rebuildable catalog from one million games improved heuristic-v2's roster choices against frozen no-knowledge and shuffled controls at equal selection work and matched selection CPU. Both panels held out teams and opponent seeds. The same payoff table served all arms. An equal-CPU gain in battle on assigned teams remains open.
 
 ## M5 — learning and generalized strategies
 

@@ -1,0 +1,72 @@
+source_keys=1015808 source_rosters=1015808
+unique_rosters=1458203
+first=743833600 last=743833603 invalid=0 overlaps=0
+first=747110400 last=747128424 invalid=1641 overlaps=0
+first=750387200 last=750405309 invalid=1726 overlaps=0
+first=753664000 last=753682117 invalid=1734 overlaps=0
+first=756940800 last=756958923 invalid=1740 overlaps=0
+first=760217600 last=760235717 invalid=1734 overlaps=0
+first=763494400 last=763512398 invalid=1615 overlaps=0
+prior=1654847 distinct=2539583
+draft-1 weights=3aeb818d6d1689878e16dd5870bf6ceb1ddc94d901645d933a7c3347b17cb720 arms=["stats", "shuffled", "learned", "parent", "first"]
+window=0 selection_ns=[15329000, 15370000, 15439000] matched=true
+window=1 selection_ns=[15428000, 15633000, 15574000] matched=true
+window=2 selection_ns=[15619000, 15536000, 15651000] matched=true
+window=3 selection_ns=[14956000, 15085000, 15075000] matched=true
+window=4 selection_ns=[15282000, 15261000, 15413000] matched=true
+window=5 selection_ns=[15487000, 15438000, 15489000] matched=true
+panel=0 peer=pikapro-simple-setup-tera
+half_points=[35870, 30312, 39128, 35458, 31112]
+learned vs stats gain=0.04971313 lower=0.03692502 hist=[483, 0, 1732, 0, 10763, 0, 2485, 0, 921]
+learned vs shuffled gain=0.13452148 lower=0.11898680 hist=[529, 0, 2069, 0, 8010, 0, 4017, 0, 1759]
+learned vs parent gain=0.05599976 lower=0.04243286 hist=[526, 0, 1998, 0, 9991, 0, 2853, 0, 1016]
+learned vs first gain=0.12231445 lower=0.10692342 hist=[542, 0, 2069, 0, 8304, 0, 3777, 0, 1692]
+panel=0 peer=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7
+half_points=[28062, 23018, 31496, 28120, 23378]
+learned vs stats gain=0.05239868 lower=0.03633053 hist=[1412, 0, 196, 0, 12289, 0, 237, 0, 2250]
+learned vs shuffled gain=0.12936401 lower=0.11009770 hist=[1660, 0, 281, 0, 10333, 0, 380, 0, 3730]
+learned vs parent gain=0.05151367 lower=0.03409814 hist=[1719, 0, 225, 0, 11616, 0, 297, 0, 2527]
+learned vs first gain=0.12387085 lower=0.10488964 hist=[1646, 0, 218, 0, 10532, 0, 407, 0, 3581]
+panel=0 peer=search-duel-v1
+half_points=[43042, 37528, 45884, 42996, 38058]
+learned vs stats gain=0.04336548 lower=0.02835577 hist=[1188, 0, 491, 0, 12256, 0, 610, 0, 1839]
+learned vs shuffled gain=0.12750244 lower=0.10879526 hist=[1489, 0, 591, 0, 9928, 0, 1005, 0, 3371]
+learned vs parent gain=0.04406738 lower=0.02800265 hist=[1392, 0, 565, 0, 11668, 0, 725, 0, 2034]
+learned vs first gain=0.11941528 lower=0.10102781 hist=[1438, 0, 626, 0, 10140, 0, 945, 0, 3235]
+panel=1 peer=pikapro-simple-setup-tera
+half_points=[35350, 30106, 38198, 34980, 30616]
+learned vs stats gain=0.04345703 lower=0.03067782 hist=[505, 0, 1764, 0, 10812, 0, 2408, 0, 895]
+learned vs shuffled gain=0.12347412 lower=0.10775912 hist=[616, 0, 2031, 0, 8199, 0, 3767, 0, 1771]
+learned vs parent gain=0.04910278 lower=0.03530708 hist=[597, 0, 2034, 0, 9938, 0, 2793, 0, 1022]
+learned vs first gain=0.11569214 lower=0.10020197 hist=[574, 0, 2120, 0, 8313, 0, 3695, 0, 1682]
+panel=1 peer=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7
+half_points=[27630, 22676, 31022, 27804, 23350]
+learned vs stats gain=0.05175781 lower=0.03587595 hist=[1387, 0, 167, 0, 12392, 0, 239, 0, 2199]
+learned vs shuffled gain=0.12734985 lower=0.10835800 hist=[1626, 0, 223, 0, 10509, 0, 404, 0, 3622]
+learned vs parent gain=0.04910278 lower=0.03179191 hist=[1714, 0, 214, 0, 11689, 0, 283, 0, 2484]
+learned vs first gain=0.11706543 lower=0.09803625 hist=[1685, 0, 242, 0, 10551, 0, 364, 0, 3542]
+panel=1 peer=search-duel-v1
+half_points=[43066, 37656, 45886, 42694, 37952]
+learned vs stats gain=0.04302979 lower=0.02779090 hist=[1226, 0, 526, 0, 12128, 0, 620, 0, 1884]
+learned vs shuffled gain=0.12557983 lower=0.10703855 hist=[1445, 0, 619, 0, 10022, 0, 972, 0, 3326]
+learned vs parent gain=0.04870605 lower=0.03275244 hist=[1341, 0, 547, 0, 11723, 0, 721, 0, 2052]
+learned vs first gain=0.12106323 lower=0.10275753 hist=[1429, 0, 576, 0, 10195, 0, 967, 0, 3217]
+verified=1572864 digest=035fe071c39a6909444261e1a583f33d18c7caf6a31bb59104c5f4c3b82221d6 passed=[6, 6, 6, 6] matched=true
+      183.21 real       498.86 user         0.92 sys
+           105742336  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                9674  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              217954  involuntary context switches
+       6200442606598  instructions retired
+       1848740011298  cycles elapsed
+           100811160  peak memory footprint

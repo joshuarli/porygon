@@ -572,3 +572,42 @@ cargo build --release --offline --locked --manifest-path probes/search/Cargo.tom
     --target-dir target/search --example draft
 target/search/release/examples/draft trial > family.tsv 2> draft.txt
 ```
+
+#### Equal-work team selection results
+
+**All 24 comparisons passed.** On two independent panels the
+[million-game catalog](#million-game-catalog) gained 4.30 to 5.24
+percentage points over ranking the same rosters by base stats.
+Permuting the catalog values removed the advantage. Allowing the
+six crossovers also beat the better parent as ranked by the catalog.
+These results establish an end-to-end benefit for team construction
+under heuristic-v2 play. Fixed-team play, other continuations and
+Foul Play need separate evidence.
+
+| Panel · rival | Learned score | vs stats | vs shuffled | vs learned parent | vs first |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A · Simple | 59.70% | 4.97 (3.69) | 13.45 (11.90) | 5.60 (4.24) | 12.23 (10.69) |
+| A · Exchange48 | 48.06% | 5.24 (3.63) | 12.94 (11.01) | 5.15 (3.41) | 12.39 (10.49) |
+| A · Duel | 70.01% | 4.34 (2.84) | 12.75 (10.88) | 4.41 (2.80) | 11.94 (10.10) |
+| B · Simple | 58.29% | 4.35 (3.07) | 12.35 (10.78) | 4.91 (3.53) | 11.57 (10.02) |
+| B · Exchange48 | 47.34% | 5.18 (3.59) | 12.73 (10.84) | 4.91 (3.18) | 11.71 (9.80) |
+| B · Duel | 70.02% | 4.30 (2.78) | 12.56 (10.70) | 4.87 (3.28) | 12.11 (10.28) |
+
+Differences and simultaneous lower bounds in parentheses are in
+percentage points. Selection CPU differed by at most 1.00% against
+either full-menu control in each window. The [record](../probes/search/evidence/experience/draft.txt)
+contains raw process times and histograms. All 98304 families were
+reserved before scoring. Among 108494 attempts, 10190 failed the
+composition screen and zero repeated a roster. The 884736 new rosters
+were disjoint from 1654847 earlier ones. All 1572864 battles replayed,
+covering 26267187 turns and 69629039 decisions. Recounting
+[the seat scores](../probes/search/evidence/experience/family.tsv.gz)
+confirmed all totals, pair histograms and 24 bounds. The CPU gate
+compares the work of each selector. Both learned and control decisions
+use the same continuation table.
+
+Run the [draft trial](#team-selection-at-equal-work) at cf8b359
+and compare the decompressed table, digest and scores. The M5 Max
+binary SHA-256 was `c33782b527e7ffad1f970d30283a85f7e00f24fd28b49639da3cac20fdea116e`.
+The four-worker run on a busy host took 183.21 s wall and 499.78 CPU s
+with 105742336 bytes peak RSS. CPU measurements vary with the run.
