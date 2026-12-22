@@ -1,5 +1,5 @@
 use super::{Agent, Choice, Data, Fnv1a, Manifest, Meter, Path, Positions, Request, Result, Shard,
-    SideId, Study, continuations, fit, format_choice, fs, generation, hex, interrupt, lines, points};
+    SideId, Study, continuations, fit, format_choice, fs, generation, hex, lines, points};
 use super::replies::marginal::{self,EDITS,Features,Judge,Root,WIDTH};
 use crate::intervention::{estimate,lower_at,ridge};
 use porygon::contract::splitmix64;
@@ -147,18 +147,9 @@ fn game(study: &Study, seed: u64, line: &str, data: &mut Data, work: &mut Work) 
 }
 
 fn collect(name: &str, block: usize, path: &Path) -> Result<()> {
-    let range = generation::block(name,block)?;
-    let mut parents = lines(path)?.skip((range.start-generation::seeds(name)?.start) as usize);
     let study = study()?;
-    let mut data = Data::Collect(String::new());
     let mut work = Work::default();
-    for seed in range {
-        let line = parents.next().ok_or("short parent archive")??;
-        game(&study,seed,&line,&mut data,&mut work)?;
-    }
-    interrupt::checkpoint();
-    if let Data::Collect(rows) = data { std::io::stdout().lock().write_all(rows.as_bytes())?; }
-    Ok(())
+    super::block(name,block,path,|seed,line,data| game(&study,seed,line,data,&mut work).map(drop))
 }
 
 fn verify(name: &str, path: &Path, pairs: &Path) -> Result<Vec<Game>> {

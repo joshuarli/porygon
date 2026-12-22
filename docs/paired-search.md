@@ -2988,3 +2988,64 @@ parent decision prefix and replays the outcomes before training.
 "$engine" distill marginal collect test 0 test.tsv > test-000.tsv
 "$engine" distill marginal fit train.tsv roots.tsv test.tsv held.tsv marginal
 ```
+
+### The value of a second pass
+
+Skipping follow-up search can save time. The value of spending that
+time depends both on how likely the first move is to change and on
+whether the replacement would be better. Learn those quantities
+separately from the first fitted search player. Freeze this design
+before collecting continuation scores.
+
+1. Use every initial move request in the [self-play archive](#self-play-archive)
+   with ten complete searches and a unique winner of the combined
+   five 1000-visit pilots. Reconstruct early and final choices from
+   those same visits. Preserve every unchanged choice with zero
+   difference. Skip a tied pilot even if the final choice is unique.
+2. For each seed and seat with disagreements, sample one of them
+   using the seat stream with bit 52 of the game seed flipped.
+   Continue both the full choice and the pilot winner to the end
+   with the [paired protocol](#paired-decisions-in-fitted-self-play).
+   Both agents are the guarded six-batch fitted parent. In particular,
+   they resume immediately on a refusal. No new search is used to
+   relabel the root. The target is full minus early terminal points.
+3. Use the probability that the pilot winner loses the final vote
+   under the [frozen choice predictor](#choice-prediction-results).
+   Conditional on a change, estimate the signed benefit of full
+   search by ridge regression. Weight the sampled disagreement
+   by the number of disagreements on that seat. Use standardized
+   slopes, penalty 1000 and an unpenalized intercept. Other features
+   are mean, minimum and standard deviation of the pilot winner's
+   visit share, frequency of leading, switch and Tera indicators,
+   gap to second place, second-place action's frequency of leading,
+   pooled concentration and total switch and Tera shares.
+4. Multiply the probability of changing by the predicted benefit
+   given a change. Spend the least search where this product is
+   lowest. Use the first quartile over all eligible training roots,
+   at zero-based sorted index floor(n/4). Stop after the pilots
+   strictly below the threshold. Compare with always stopping and
+   with the same quartile rule on probability of a change alone.
+   Use only the signed value rule for live play.
+5. For each of the 1024 diagnostic games, estimate the change from
+   **one** randomly chosen eligible decision per seat. For a
+   proposed stop at the sampled disagreement use early minus full
+   points times the ratio of disagreements to eligible decisions on
+   that seat. Otherwise use zero, including seats with no eligible
+   decision. Average the seats before estimating the standard error
+   and paired lower bound at threshold 600. Report how many moves
+   would change on all recorded paths. This diagnostic values a
+   single stop. The live trial must also measure the effect of
+   spending the savings elsewhere.
+
+Collect 128 training and 32 diagnostic blocks with the staged
+probe, then concatenate in numeric order within each split. A
+record for each seat gives the parent digest, number of eligible
+decisions and disagreements, and sampled decision index if any.
+Fitting requires every parent, both outcomes of each disagreement
+sample and no extra rows.
+
+```sh
+"$engine" distill depth collect train 0 train.tsv > train-000.tsv
+"$engine" distill depth collect test 0 test.tsv > test-000.tsv
+"$engine" distill depth fit train.tsv a.tsv test.tsv b.tsv depth
+```

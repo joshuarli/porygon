@@ -180,7 +180,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
 1. Find the second learning generation. Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
    on paired terminal regret and [choose among them on wins](paired-search.md#training-on-entire-matches).
    [Estimate what each reply is worth](paired-search.md#what-one-opponent-reply-is-worth)
-   by playing every distinct move the three searches choose.
+   by playing every distinct move the three searches choose. Compare
+   [early and full decisions](paired-search.md#the-value-of-a-second-pass)
+   to learn when the second search pass earns its cost.
    Test the selected policy in two fresh matched-CPU windows. Use
    [symmetric decision deadlines](arena.md#symmetric-decision-deadlines)
    on new tournaments. Preserve all frozen rules, draws and v4 through v11.

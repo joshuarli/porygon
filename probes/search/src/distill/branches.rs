@@ -11,6 +11,7 @@ type Features = [f64;WIDTH];
 
 mod learn;
 pub(super) mod single;
+pub(super) mod depth;
 
 struct Root {
     index: usize,
@@ -24,6 +25,7 @@ pub(super) struct Positions {
     moves: [usize;2],
     roots: [Option<Root>;2],
     candidates: [Vec<usize>;2],
+    early: [Vec<depth::Candidate>;2],
 }
 
 fn stream(me: SideId) -> Stream {
@@ -236,6 +238,25 @@ impl Data {
 }
 
 impl Study {
+    fn paired(&self, tape: &Shard, roots: &Positions, me: SideId, root: &Root, parent_id: &str,
+              data: &mut Data, cost: &mut Meter) -> Result<[f64;2]> {
+        let seed = tape.match_seed;
+        let request = tape.decisions.get(root.index).ok_or("missing pair")?.request;
+        let mut scores = [0.;2];
+        let reverse = (seed as usize+me.index())%2==1;
+        for change in [reverse,!reverse] {
+            let prefix = roots.prefix(tape,me,root,change)?;
+            let manifest = self.manifest(me,change,parent_id);
+            let key = format!("{seed}\t{me:?}\t{request}\t{}",u8::from(change));
+            let text = data.row(&key,||self.play(seed,me,&prefix,&manifest))?;
+            let report = fit::replay(&manifest,continuations::matchup(&self.teams,seed)?,seed,
+                                     &text,fit::Purpose::Continuation(&prefix))?;
+            for meter in report.meters { cost.add(&meter); }
+            scores[usize::from(change)] = points(me,report.outcome)?;
+        }
+        Ok(scores)
+    }
+
     fn game(&self, seed: u64, line: &str, data: &mut Data, summary: &mut Summary,
             mut visit: impl FnMut(&Shard,SideId,u32,[Choice;2],[f64;2]) -> Result<()>) -> Result<Game> {
         let parent = fit::replay(&self.parent,continuations::matchup(&self.teams,seed)?,seed,line,fit::Purpose::Roots)?;
@@ -253,18 +274,7 @@ impl Study {
             };
             let request = tape.decisions[root.index].request;
             summary.requests+=u64::from(request);
-            let mut scores = [0.;2];
-            let reverse = (seed as usize+i)%2==1;
-            for change in [reverse,!reverse] {
-                let prefix = parent.roots.prefix(&tape,me,root,change)?;
-                let manifest = self.manifest(me,change,parent_id);
-                let key = format!("{seed}\t{me:?}\t{request}\t{}",u8::from(change));
-                let text = data.row(&key,||self.play(seed,me,&prefix,&manifest))?;
-                let report = fit::replay(&manifest,continuations::matchup(&self.teams,seed)?,seed,
-                                         &text,fit::Purpose::Continuation(&prefix))?;
-                for meter in report.meters { summary.cost.add(&meter); }
-                scores[usize::from(change)] = points(me,report.outcome)?;
-            }
+            let scores = self.paired(&tape,&parent.roots,me,root,parent_id,data,&mut summary.cost)?;
             visit(&tape,me,request,[parent.roots.attempts[root.index].1[0],root.other],scores)?;
             result[i] = Some(Example {x:root.x,scores});
         }
@@ -273,19 +283,26 @@ impl Study {
     }
 }
 
-fn collect(name: &str, block: usize, path: &Path) -> Result<()> {
+fn block(name: &str, block: usize, path: &Path,
+         mut visit: impl FnMut(u64,&str,&mut Data) -> Result<()>) -> Result<()> {
     let range = generation::block(name,block)?;
     let mut parents = lines(path)?.skip((range.start-generation::seeds(name)?.start) as usize);
-    let study = Study::new()?;
     let mut data = Data::Collect(String::new());
-    let mut summary = Summary::default();
     for seed in range {
         let line = parents.next().ok_or("short parent archive")??;
-        study.game(seed,&line,&mut data,&mut summary,|_,_,_,_,_|Ok(()))?;
+        visit(seed,&line,&mut data)?;
     }
     interrupt::checkpoint();
     if let Data::Collect(rows) = data { std::io::stdout().lock().write_all(rows.as_bytes())?; }
     Ok(())
+}
+
+fn collect(name: &str, index: usize, path: &Path) -> Result<()> {
+    let study = Study::new()?;
+    let mut summary = Summary::default();
+    block(name,index,path,|seed,line,data| {
+        study.game(seed,line,data,&mut summary,|_,_,_,_,_|Ok(())).map(drop)
+    })
 }
 
 fn verify(name: &str, path: &Path, branches: &Path) -> Result<Vec<(u64,Game)>> {

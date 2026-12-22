@@ -6,7 +6,7 @@ const DRAWS: usize = 5;
 const WIDTH: usize = 8;
 type Row = [f64;WIDTH];
 
-fn features(menu: &[SlotAction], counts: &[Vec<u32>]) -> Option<Vec<Row>> {
+pub(super) fn features(menu: &[SlotAction], counts: &[Vec<u32>]) -> Option<Vec<Row>> {
     if menu.len()<2 || counts.len()!=DRAWS || counts.iter().any(|v|v.len()!=menu.len() ||
         v.iter().map(|&n|u64::from(n)).sum::<u64>()!=1000) { return None; }
     let best: Vec<_> = counts.iter().map(|v| *v.iter().max().unwrap()).collect();
@@ -224,12 +224,16 @@ impl Model {
         lines.next().is_none().then_some(Self(weights))
     }
 
+    pub(super) fn probabilities(&self, rows: &[Row]) -> Vec<f64> {
+        distribution(&self.0,rows)
+    }
+
     pub(super) fn shortlist(&self, legal: &LegalActions, worlds: &[(crate::State,super::MctsResult)])
             -> Option<Vec<Choice>> {
         let menu = super::menu(legal);
         let histograms = worlds.iter().map(|(_,r)|super::counts(r,legal,&menu)).collect::<Option<Vec<_>>>()?;
         let rows = features(legal.slot(0),&histograms)?;
-        let p = distribution(&self.0,&rows);
+        let p = self.probabilities(&rows);
         let cut = cutoff(&p)?;
         Some(menu.into_iter().zip(p).filter_map(|(a,mass)|(mass>=cut).then_some(a)).collect())
     }
