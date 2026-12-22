@@ -191,11 +191,13 @@ target/release/examples/transfer leads "$f/lead48.txt"
    a larger Lead48 gain against fast opponents on all three populations.
    The mixed head did not beat Lead48. Retire the training draws at
    452198400 and three evaluation windows starting at 455475200.
-   Extend paired counterfactual training to the first voluntary switch
-   with Lead48 and Exchange48 frozen. Use only observation-conditioned
-   proposals at decision time. Keep all existing test draws retired.
-   Replicate on fresh archetypes and a second independent opponent
-   before any external promotion.
+   The [first voluntary switch](exchange.md#first-switch-results)
+   improved on Lead48 overall against both opponents on Sets and
+   hybrid. It passed 14/24 comparisons. Keep Lead48 and Exchange48
+   frozen. Retire all four training and 24 evaluation windows at
+   478412800 and 481689600. Diagnose why switching contributes less
+   on Uniform and test a more selective policy against both controls.
+   Require replication on fresh archetypes and independent opponents.
 3. The [first-turn benchmark](reconstruction.md#first-observed-turn)
    retained proposals in 351/512 games without refills. Matched Tera
    Brier loss rose from 0.610109 to 0.679830. Fresh proposals recovered

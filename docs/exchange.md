@@ -378,3 +378,53 @@ histograms, then exits nonzero if any gate failed. The `switch` and
 `stay` columns give twice the seat score. Each evaluation `model`
 column encodes the choice (1 to stay, 0 otherwise) followed by twice
 the score. Preserve leading zeros.
+
+### First-switch results
+
+**Keep Lead48.** The selector gained against both controls in all
+twelve population, opponent and speed groups. Only 14 of 24 lower
+bounds were positive. Against Lead48 the smallest overall gains were
+on Uniform. Of the six fast subsets only Sets against duel cleared the
+bound against Lead48. A positive point estimate in every cell still
+leaves the transfer gate open.
+
+Each cell gives the gain in percentage points with the simultaneous
+lower bound in parentheses. The smaller groups are subsets of the
+same 49152 draws per row.
+
+| Population and opponent | Fast pairs | All vs Lead48 | All vs stay | Fast vs Lead48 | Fast vs stay |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sets Simple | 13415 | +0.287 (+0.057) | +1.729 (+1.125) | +0.231 (−0.186) | +1.573 (+0.453) |
+| Sets duel | 13335 | +0.393 (+0.179) | +1.514 (+0.998) | +0.495 (+0.094) | +1.335 (+0.363) |
+| Uniform Simple | 3574 | +0.122 (−0.009) | +0.517 (+0.111) | +0.126 (−0.293) | +0.336 (−1.026) |
+| Uniform duel | 3667 | +0.033 (−0.094) | +0.935 (+0.594) | +0.109 (−0.338) | +1.077 (−0.034) |
+| Hybrid Simple | 7805 | +0.286 (+0.102) | +0.982 (+0.468) | +0.352 (−0.055) | +1.198 (−0.026) |
+| Hybrid duel | 7737 | +0.370 (+0.187) | +0.823 (+0.395) | +0.388 (−0.053) | +1.189 (+0.158) |
+
+At 7f45104 the four training windows retained 54063 of 65536 draws,
+giving 216252 verified games. Across seats, 68871 switches executed,
+38 were refused and 39217 games had no eligible proposal. Only 15260
+executed pairs changed the outcome and supplied a label.
+
+All 1769472 evaluation games passed replay, including the separate
+rollouts of the fitted policy. Of 589824 seat comparisons, 389998
+executed the switch, 196 were refused and 199630 had no proposal.
+The selector chose the move 57230 times. All 28 block checksums were
+distinct. The exclusion check finished with 1437159 rosters. On a
+shared macOS arm64 M5 Max the four-worker run used 235.12 s elapsed,
+699.13 s process CPU and 153681920 bytes peak RSS. This compares
+policy choices with an identical continuation. It does not compare
+search CPU against Foul Play.
+
+The [archive](../probes/search/evidence/switches) includes both seats
+for every draw, block checksums, the selector and all score bounds.
+After the expected nonzero exit compare a fresh run at the recorded
+revision with the saved outputs.
+
+```sh
+r=probes/search/evidence/switches
+gzip -dc "$r/pairs.tsv.gz" | cmp - "$TMPDIR/switches/pairs.tsv"
+for file in blocks.tsv scores.tsv switch.txt; do
+  cmp "$r/$file" "$TMPDIR/switches/$file" || exit 1
+done
+```
