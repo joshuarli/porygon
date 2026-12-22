@@ -200,10 +200,13 @@ target/release/examples/transfer leads "$f/lead48.txt"
    [Targeting proposals](random-battle.md#five-world-coverage-results)
    raised unseen support from 907 to 1212 of 22667. It failed
    calibration in both panels. [Full-prior calibration](random-battle.md#full-prior-calibration)
-   recovered 44 of 717 unseen targets on the fitting data. Both
-   targets missing from the catalogue were Zacian-Crowned.
-   Test both panels and qualify battle-start forms separately.
-   Measure exact support, allocation and decision quality separately.
+   recovered 44 of 717 unseen targets on the fitting data.
+   [Both archived panels](random-battle.md#full-prior-coverage-result)
+   cleared coverage. Targeted expansion offered 1482 of 22667
+   unseen responses against 907 originally. Measure retention
+   and visits with the same five worlds before fresh matched
+   decision tests. Keep the 84 Crowned-form misses in the
+   baseline and qualify battle-start forms separately.
    Freeze the original zero-shot studies throughout.
    Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
    on paired terminal regret and [choose among them on wins](paired-search.md#training-on-entire-matches).

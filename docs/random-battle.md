@@ -1326,3 +1326,48 @@ Zacian-Crowned before the first request. The raw roster prior
 indexes the starting set. An executable regression checks both
 sides of this discrepancy. Keep both losses and qualify any
 battle-start normalization separately.
+
+### Full-prior coverage result
+
+**The calibrated expansion cleared both development panels.**
+On 24576 archived battles the same five-world budget covered 1482
+of 22667 unseen switches (6.54%), up from 907 (4.00%) originally.
+Frequency expansion covered 903 (3.98%). These are pooled counts.
+The paired test weights each draw equally. This result concerns
+availability before search. It establishes neither retention
+nor a win-rate gain.
+
+| Panel and rival | Unseen | Original | Frequency | Calibrated |
+|---|---:|---:|---:|---:|
+| [A](../probes/search/evidence/pressure/prior/a.tsv.gz) Simple | 1173 | 51 | 43 | 70 |
+| A Exchange48 | 6403 | 253 | 251 | 388 |
+| A Student32 | 3822 | 154 | 144 | 288 |
+| [B](../probes/search/evidence/pressure/prior/b.tsv.gz) Simple | 1161 | 41 | 45 | 57 |
+| B Exchange48 | 6308 | 259 | 261 | 383 |
+| B Student32 | 3800 | 149 | 159 | 296 |
+
+Paired gains and their one-sided lower bounds are in percentage
+points. Brier losses compare probabilities across the catalogue.
+The shared mixing weight came exclusively from calibration.
+
+| Panel | Over Original | Lower | Over Frequency | Lower | Frequency Brier | Fitted Brier |
+|---|---:|---:|---:|---:|---:|---:|
+| [A](../probes/search/evidence/pressure/prior/a.txt) | +2.028 | +1.453 | +2.191 | +1.522 | 0.997928 | 0.997090 |
+| [B](../probes/search/evidence/pressure/prior/b.txt) | +1.878 | +1.301 | +1.730 | +1.049 | 0.997899 | 0.996990 |
+
+The fitted forecast assigned 6.71% and 6.70% of unseen response
+probability to the calibrated menus. Observed frequencies were
+6.54% and 6.53%. Agreement varies by rival. Original support,
+visibility, row keys and distinct action counts matched all
+29550 rows of the [earlier comparison](#five-world-coverage-results).
+All three rules offered 6882 of 6883 displayed switches, with the
+same Illusion miss. The 84 unseen switches with zero prior mass
+were Zacian-Crowned (27 and 23) and Zamazenta-Crowned (16 and 18).
+
+Use the [calibration executable](#full-prior-calibration) and
+[replay commands](#replaying-the-full-prior-forecast). On the shared
+M5 Max, A and B took 212.79 and 199.36 s elapsed, 184.63 and
+176.99 CPU s with peak RSS 102121472 and 101777408 bytes.
+Keep the frozen comparison intact when studying allocation.
+Measure actual retained actions and visits before testing a
+new player on fresh, matched-CPU games.
