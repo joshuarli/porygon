@@ -108,6 +108,15 @@ porygon-search distill marginal collect train|test BLOCK PARENT.tsv
 porygon-search distill marginal fit TRAIN.tsv TRAIN_ROOTS.tsv TEST.tsv TEST_ROOTS.tsv NEW_DIR
   Recompute reply edits, verify full continuations and estimate their change in terminal score.
   Example: porygon-search distill marginal fit train.tsv roots.tsv test.tsv held.tsv marginal
+porygon-search distill branches tera collect train|test BLOCK PARENT.tsv
+  Compare each searched Tera choice with using the same legal move without Tera.
+  Example: porygon-search distill branches tera collect train 0 train.tsv > tera-000.tsv
+porygon-search distill branches tera verify train|test PARENT.tsv PAIRS.tsv
+  Replay every eligible choice and both guarded continuations.
+  Example: porygon-search distill branches tera verify train train.tsv tera.tsv
+porygon-search distill branches tera fit TRAIN.tsv TRAIN_PAIRS.tsv TEST.tsv TEST_PAIRS.tsv NEW_DIR
+  Learn the value of deferral on the training split and report diagnostic gains.
+  Example: porygon-search distill branches tera fit train.tsv a.tsv test.tsv b.tsv result
 porygon-search distill branches collect train|test BLOCK PARENT.tsv
   Continue paired attempts with the fitted parent in both seats. Emit one checked block.
   Example: porygon-search distill branches collect train 0 train.tsv > train-000.tsv

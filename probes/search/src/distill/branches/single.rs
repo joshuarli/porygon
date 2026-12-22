@@ -135,7 +135,7 @@ impl Parent<'_> {
 }
 
 fn game(study: &Study, seed: u64, line: &str, data: &mut Data, work: &mut Work) -> Result<Game> {
-    let report = fit::replay(&study.parent,continuations::matchup(&study.teams,seed)?,seed,line,fit::Purpose::Roots)?;
+    let report = fit::replay(&study.parent,continuations::matchup(&study.teams,seed)?,seed,line,fit::Purpose::Roots(super::Target::Close))?;
     if report.meters.iter().any(|m|m.ns==0) { return Err("missing parent work".into()); }
     let parent = Parent {study,roots:&report.roots,tape:report.tape.as_ref().ok_or("missing parent tape")?,
         id:line.split_once('\t').ok_or("missing parent digest")?.0};

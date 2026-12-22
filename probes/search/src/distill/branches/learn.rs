@@ -1,4 +1,4 @@
-use super::{Example, Fnv1a, Game, Result, WIDTH, fit, hex, verify};
+use super::{Example, Fnv1a, Game, Result, Study, Target, WIDTH, fit, hex, verify};
 use crate::intervention::{Model,dot,estimate,lower_at,ridge};
 use std::{fs,io::{BufWriter,Write},path::Path};
 
@@ -42,9 +42,10 @@ fn digest(games: &[(u64,Game)]) -> String {
     hex(&hash.digest())
 }
 
-fn report(model: &Judge, training: &[(u64,Game)], test: &[(u64,Game)], dir: &Path) -> Result<()> {
+fn report(target: Target, model: &Judge, training: &[(u64,Game)], test: &[(u64,Game)], dir: &Path) -> Result<()> {
     let mut out = fs::File::create_new(dir.join("model.txt"))?;
-    writeln!(out,"paired-filter-1 train={} test={}",digest(training),digest(test))?;
+    let tag=match target { Target::Close=>"paired-filter-1", Target::Tera=>"paired-tera-1" };
+    writeln!(out,"{tag} train={} test={}",digest(training),digest(test))?;
     writeln!(out,"intercept={} slopes={:?}",model.intercept,model.slopes)?;
     let mut table = BufWriter::new(fs::File::create_new(dir.join("diagnostic.tsv"))?);
     writeln!(table,"seed\tpairs\tfitted_changes\tconserve_changes\tfitted_gain\tconserve_gain")?;
@@ -70,12 +71,12 @@ fn report(model: &Judge, training: &[(u64,Game)], test: &[(u64,Game)], dir: &Pat
     Ok(())
 }
 
-pub(super) fn run(parents: &Path, branches: &Path, held: &Path, pairs: &Path, dir: &Path) -> Result<()> {
+pub(super) fn run(study: &Study, parents: &Path, branches: &Path, held: &Path, pairs: &Path, dir: &Path) -> Result<()> {
     fit::publish(dir,|path| {
-        let training = verify("train",parents,branches)?;
+        let training = verify(study,"train",parents,branches)?;
         let model = train(&training)?;
-        let test = verify("test",held,pairs)?;
-        report(&model,&training,&test,path)
+        let test = verify(study,"test",held,pairs)?;
+        report(study.target,&model,&training,&test,path)
     })
 }
 

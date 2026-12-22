@@ -3382,3 +3382,71 @@ batches and require every training corner to match. The [work ledger](../probes/
 shows 152508200 iterations, 1387 guard stops and 19 empty calls.
 One worker used 204.16 CPU s over 347.54 s with peak process RSS
 24330240 bytes. Replay took 16.62 s and 5.70 CPU s.
+
+## What spending Tera changes
+
+The [first intervention](#fitted-intervention-result) selected a
+close vote at a random depth in each game. Saving Tera applied to
+only 43 of the diagnostic seats. Instead, measure the value of
+Terastallizing **on the move the teacher actually selected**.
+Keep the move index and target fixed. The alternative must be
+shown in the player's own legal menu without Tera. It leaves the
+resource available on later turns.
+
+Use the [fitted self-play](#self-play-with-the-first-fitted-filter)
+archive with its existing 4096 training and 1024 diagnostic draws.
+In the training logs 7181 of 8192 seats submitted a Tera action
+and none submitted it twice. Count only first attempts on normal
+move requests with all five pilots and five follow-ups. Omit
+fallback and forced choices. A seat with no qualifying action has
+an explicit marker and contributes zero to the draw's gain.
+
+Force the saved public prefix and the original opponent command
+on that request. Run both actions to completion from the same
+match seed. Reuse the [paired continuation streams](#paired-decisions-in-fitted-self-play)
+and rotate branch order by seat and seed. Use the guarded
+six-batch fitted policy for both seats in both continuations.
+Retain the 250 ms rejection rule for interrupted or late training
+labels. This is a counterfactual training set. It does not
+adjudicate wins between players.
+
+Fit the terminal score of deferring minus that of spending now,
+from the acting seat. Use the same standardized ridge fit with
+penalty 100 and an unpenalized intercept. The features are the
+two final vote shares, the average ordinary-minus-Tera share
+in pilot and follow-up searches separately, both active HP
+fractions, standing fractions, whether a damaging move matches
+the Tera type, the change in Tera use (always −1 here), the
+reduction in maximum vulnerability to either displayed opposing
+type and whether the opponent has spent Tera. The type calculation
+uses the public current types and the acting player's Tera type.
+It does not inspect the opponent's actual moves.
+
+On the diagnostic split compare deferring on a positive prediction
+and always deferring. Average over both seats in every draw,
+including missing opportunities. Use a one-sided lower bound
+at threshold 400 and at least 64 changes for each rule to merit
+further testing. These reused positions cannot qualify a policy.
+A new teacher would require new continuations.
+
+```sh
+"$engine" distill branches tera collect train 0 train.tsv > train-000.tsv
+"$engine" distill branches tera verify train train.tsv train-pairs.tsv
+"$engine" distill branches tera fit train.tsv train-pairs.tsv test.tsv test-pairs.tsv model
+```
+
+Collect 128 train and 32 test blocks in separate files. Each
+block contains 32 consecutive draws. Concatenate each split in
+numerical order for verification and fitting. Keep the original
+votes, forced commands, native decisions, measured work, seeds,
+outcomes and replay identities. Use up to eight workers on the
+shared M5 Max.
+
+The staged search executable has SHA-256
+`b9979071addc1b557b4ae1a3a0638b44958388a8faf30359ede6b6cb18b3dd60`.
+The first 32 training draws yielded 58 eligible choices and six
+markers. Both continuations replayed for every choice. This block
+took 116.43 s elapsed and 71.30 CPU s with 27082752 bytes peak
+process RSS. Keep it in training. The verifier rejected an altered
+request, reversed branch label, changed trace digest and incomplete
+archive.

@@ -14,6 +14,16 @@ mod preference;
 pub(super) mod single;
 pub(super) mod depth;
 
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub(super) enum Target { Close, Tera }
+
+fn ordinary(menu: &[crate::SlotAction], chosen: usize) -> Option<usize> {
+    use crate::SlotAction;
+    let SlotAction::Move {index,target,gimmick:Some(pikapro::Gimmick::Terastallize)} = *menu.get(chosen)?
+        else { return None; };
+    menu.iter().position(|&a|a==SlotAction::Move {index,target,gimmick:None})
+}
+
 struct Root {
     index: usize,
     other: Choice,
@@ -38,7 +48,7 @@ fn runner_up(p: &[f64], winner: usize) -> Option<usize> {
     close_alternative(*p.get(winner)?,p[other]).then_some(other)
 }
 
-fn features(p: &[f64], first: usize, next: usize, counts: &str, a: [f64;4], b: [f64;4]) -> Option<Features> {
+fn margins(p: &[f64], first:usize, next:usize, counts:&str) -> Option<[f64;10]> {
     let mut margin = [0.;10];
     if counts.split(';').count()!=margin.len() { return None; }
     for (index,raw) in counts.split(';').enumerate() {
@@ -47,7 +57,13 @@ fn features(p: &[f64], first: usize, next: usize, counts: &str, a: [f64;4], b: [
         if sum==0 || votes.len()!=p.len() { return None; }
         *margin.get_mut(index)? = (f64::from(*votes.get(next)?)-f64::from(*votes.get(first)?))/f64::from(sum);
     }
-    let mean = |xs: &[f64]| xs.iter().sum::<f64>()/5.;
+    Some(margin)
+}
+
+fn mean(xs:&[f64]) -> f64 { xs.iter().sum::<f64>()/xs.len() as f64 }
+
+fn features(p: &[f64], first: usize, next: usize, counts: &str, a: [f64;4], b: [f64;4]) -> Option<Features> {
+    let margin=margins(p,first,next,counts)?;
     let raw = mean(&margin[..5]);
     let filtered = mean(&margin[5..]);
     let spread = |xs: &[f64],m:f64| (xs.iter().map(|x|(x-m).powi(2)).sum::<f64>()/5.).sqrt();
@@ -66,6 +82,36 @@ impl Positions {
             self.moves[me.index()] += usize::from(request==Request::Move);
             self.attempts.push((me,vec![choice]));
         }
+        Some(())
+    }
+
+    pub(super) fn tera(&mut self, v: &PlayerView<'_>, legal: &LegalActions, chosen:usize,
+                       votes:&[f64], counts:&str) -> Option<()> {
+        use pikapro::data::{MoveCategory,TypeSet};
+        let menu=legal.slot(0);
+        let Some(next)=ordinary(menu,chosen) else { return Some(()); };
+        if counts.split(';').count()!=10 { return Some(()); }
+        let i=v.me.index();
+        if self.roots[i].is_some() { return None; }
+        let crate::SlotAction::Move {index,..}=menu[chosen] else { return None; };
+        let crate::OwnMoves::Moves(moves)=v.own.active[0]?.moves else { return None; };
+        let m=v.public.config.dex.move_(moves.get(index as usize)?.id);
+        let own=v.own.mons.first()?;
+        let enemy=v.foe_side().active(0)?.1;
+        let opponent=v.public.types(v.me.foe(),0)?;
+        let risk=|types| [Some(opponent.primary),opponent.secondary].into_iter().flatten()
+            .map(|ty|f64::from(ty.against_set(types).apply(100))/100.).fold(0.,f64::max);
+        let margin=margins(votes,chosen,next,counts)?;
+        let x=[
+            *votes.get(chosen)?,*votes.get(next)?,mean(&margin[..5]),mean(&margin[5..]),
+            f64::from(own.hp)/f64::from(own.max_hp.max(1)),
+            f64::from(enemy.hp.hp)/f64::from(enemy.hp.max.max(1)),
+            v.my_side().standing() as f64/6.,v.foe_side().standing() as f64/6.,
+            f64::from(m.category!=MoveCategory::Status && m.ty==own.tera_type),-1.,
+            risk(v.public.types(v.me,0)?)-risk(TypeSet::mono(own.tera_type)),
+            f64::from(v.foe_side().tera_used),
+        ];
+        self.roots[i]=Some(Root {index:self.attempts.len().checked_sub(1)?,other:Choice::single(menu[next]),x});
         Some(())
     }
 
@@ -135,6 +181,7 @@ impl Agent for Continuation<'_> {
 }
 
 struct Study {
+    target: Target,
     teams: Teams,
     engine: Projection,
     parent: Manifest,
@@ -142,7 +189,9 @@ struct Study {
 }
 
 impl Study {
-    fn new() -> Result<Self> {
+    fn new() -> Result<Self> { Self::for_target(Target::Close) }
+
+    fn for_target(target: Target) -> Result<Self> {
         let engine = replies::live::guarded(&format!("guarded-fitted-replies:{FOLLOW}"))?;
         let parent = generation::corpus()?;
         let mut hash = Fnv1a::new();
@@ -151,7 +200,8 @@ impl Study {
                       include_bytes!("../intervention.rs"),engine.name().as_bytes(),&parent.hash()] {
             hash.write(bytes);
         }
-        Ok(Self { teams:Teams::gen9ou_sets()?, engine,parent,identity:hex(&hash.digest()) })
+        if target==Target::Tera { hash.write(b"defer-tera-1"); }
+        Ok(Self { target,teams:Teams::gen9ou_sets()?, engine,parent,identity:hex(&hash.digest()) })
     }
 
     fn manifest(&self, me: SideId, change: bool, parent_id: &str) -> Manifest {
@@ -260,7 +310,7 @@ impl Study {
 
     fn game(&self, seed: u64, line: &str, data: &mut Data, summary: &mut Summary,
             mut visit: impl FnMut(&Shard,SideId,u32,[Choice;2],[f64;2]) -> Result<()>) -> Result<Game> {
-        let parent = fit::replay(&self.parent,continuations::matchup(&self.teams,seed)?,seed,line,fit::Purpose::Roots)?;
+        let parent = fit::replay(&self.parent,continuations::matchup(&self.teams,seed)?,seed,line,fit::Purpose::Roots(self.target))?;
         if parent.meters.iter().any(|m|m.ns==0) { return Err("missing parent work".into()); }
         let tape = parent.tape.ok_or("missing self-play tape")?;
         let parent_id = line.split_once('\t').ok_or("missing parent digest")?.0;
@@ -298,18 +348,16 @@ fn block(name: &str, block: usize, path: &Path,
     Ok(())
 }
 
-fn collect(name: &str, index: usize, path: &Path) -> Result<()> {
-    let study = Study::new()?;
+fn collect(study: &Study, name: &str, index: usize, path: &Path) -> Result<()> {
     let mut summary = Summary::default();
     block(name,index,path,|seed,line,data| {
         study.game(seed,line,data,&mut summary,|_,_,_,_,_|Ok(())).map(drop)
     })
 }
 
-fn verify(name: &str, path: &Path, branches: &Path) -> Result<Vec<(u64,Game)>> {
-    let study = Study::new()?;
+fn verify(study: &Study, name: &str, path: &Path, branches: &Path) -> Result<Vec<(u64,Game)>> {
     println!("{name} source={} continuation={}",study.identity,study.engine.name());
-    verify_using(name,path,branches,&study,|_,_,_,_,_|Ok(()))
+    verify_using(name,path,branches,study,|_,_,_,_,_|Ok(()))
 }
 
 pub(super) fn review(name: &str, path: &Path, branches: &Path,
@@ -357,11 +405,15 @@ fn verify_using(name: &str, path: &Path, branches: &Path, study: &Study,
 }
 
 pub(super) fn run(args: &[String]) -> Result<()> {
+    let (target,args)=match args {
+        [kind,rest @ ..] if kind=="tera" => (Target::Tera,rest),
+        _ => (Target::Close,args),
+    };
     match args {
-        [cmd,name,block,path] if cmd=="collect" => collect(name,block.parse()?,path.as_ref()),
-        [cmd,name,path,branches] if cmd=="verify" => verify(name,path.as_ref(),branches.as_ref()).map(drop),
-        [cmd,train,a,test,b,dir] if cmd=="fit" => learn::run(train.as_ref(),a.as_ref(),test.as_ref(),b.as_ref(),dir.as_ref()),
-        [cmd,train,a,test,b,dir] if cmd=="prefer" => preference::run(train.as_ref(),a.as_ref(),test.as_ref(),b.as_ref(),dir.as_ref()),
+        [cmd,name,block,path] if cmd=="collect" => collect(&Study::for_target(target)?,name,block.parse()?,path.as_ref()),
+        [cmd,name,path,branches] if cmd=="verify" => verify(&Study::for_target(target)?,name,path.as_ref(),branches.as_ref()).map(drop),
+        [cmd,train,a,test,b,dir] if cmd=="fit" => learn::run(&Study::for_target(target)?,train.as_ref(),a.as_ref(),test.as_ref(),b.as_ref(),dir.as_ref()),
+        [cmd,train,a,test,b,dir] if cmd=="prefer" && target==Target::Close => preference::run(train.as_ref(),a.as_ref(),test.as_ref(),b.as_ref(),dir.as_ref()),
         _ => Err(super::HELP.into()),
     }
 }
@@ -372,6 +424,17 @@ mod tests {
     use crate::SlotAction;
     use porygon::contract::Decision;
     use SideId::{P1,P2};
+
+    #[test]
+    fn defer_only_the_same_legal_move_without_tera() {
+        use pikapro::Gimmick::Terastallize;
+        let slot=|index,gimmick|SlotAction::Move {index,target:None,gimmick};
+        let menu=[slot(2,None),slot(1,Some(Terastallize)),SlotAction::Switch(1),slot(1,None)];
+        assert_eq!(ordinary(&menu,1),Some(3));
+        assert_eq!(ordinary(&menu[..3],1),None);
+        for j in [0,2,3,4] { assert_eq!(ordinary(&menu,j),None); }
+        assert!(run(&["tera".into(),"prefer".into(),"a".into(),"b".into(),"c".into(),"d".into(),"e".into()]).is_err());
+    }
 
     #[test]
     fn runner_up_requires_positive_support_and_takes_the_last_tie() {
