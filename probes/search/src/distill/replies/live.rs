@@ -1,7 +1,7 @@
 use super::{Action, BattleRng, DRAWS, Duration, FULL, Forecast, LegalActions, MctsResult,
             PlayerView, Projection, Row, Slate, State, WIDTH, WORK, distribution, masked, projected};
 use crate::{Fnv1a, Policy, hex, map, pace};
-use crate::SEARCH_BUDGET;
+use crate::{SEARCH_BUDGET,distill::choices};
 use std::time::Instant;
 
 pub(crate) const HELP: &str = "Use raw-replies:N or fitted-replies:N to restrict replies on normal moves.
@@ -10,6 +10,7 @@ pub(crate) const HELP: &str = "Use raw-replies:N or fitted-replies:N to restrict
   Use guarded-sampled-replies:N to draw one fitted reply per follow-up world.
   Use guarded-refit-replies:N or guarded-masked-replies:N for the two self-play refits.
   Masked adds five 1000-iteration opponent forecasts without player votes.
+  Use guarded-choice-replies:N to narrow player options with the frozen self-play model.
   The guard polls every 100 visits. Votes include completed iterations only.
   Example: PORYGON_SEARCH=fitted-replies:5 porygon-search projection simple 5 250 609484800 1 trial";
 const MODEL: &str = include_str!("../../../evidence/replies/model.txt");
@@ -22,6 +23,7 @@ enum ForecastRule {
     Raw,
     Fitted(Row),
     Sampled(Row),
+    Choices(Row,choices::Model),
     Masked { full: Row, public: Row },
 }
 
@@ -57,6 +59,8 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
         "raw-replies" => ForecastRule::Raw,
         "fitted-replies" => ForecastRule::Fitted(frozen().ok_or("invalid reply coefficients")?),
         "sampled-replies" => ForecastRule::Sampled(frozen().ok_or("invalid reply coefficients")?),
+        "choice-replies" => ForecastRule::Choices(frozen().ok_or("invalid reply coefficients")?,
+            choices::Model::decode(choices::MODEL).ok_or("invalid choice coefficients")?),
         "refit-replies" | "masked-replies" => {
             source = CHILDREN;
             let [full,public] = decode(source,CHILD_HEADER).ok_or("invalid self-play reply coefficients")?;
@@ -70,6 +74,10 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
     for input in [include_bytes!("../replies.rs").as_slice(), include_bytes!("live.rs"),
                   include_bytes!("../../posterior.rs"), source.as_bytes()] {
         id.write(input);
+    }
+    if matches!(rule,ForecastRule::Choices(..)) {
+        id.write(include_bytes!("../choices.rs"));
+        id.write(choices::MODEL.as_bytes());
     }
     engine.name.push_str(&format!("-{mode}-{n}-{}",hex(&id.digest())));
     engine.replies = Some(Filter { follow, rule });
@@ -172,6 +180,16 @@ fn conceal(slate: &mut Slate, engine: &Projection, v: &PlayerView<'_>, worlds: &
     Some(())
 }
 
+fn narrow(result: &MctsResult, legal: &LegalActions, keep: &[crate::Choice]) -> Option<Vec<Action>> {
+    let best = result.s1.iter().map(|node|node.visits).max()?;
+    let mut actions = Vec::new();
+    for node in &result.s1 {
+        let choice = map(node.move_choice,legal)?;
+        if node.visits==best || keep.contains(&choice) { actions.push(node.move_choice); }
+    }
+    Some(actions)
+}
+
 impl Filter {
     fn limit(&self, i: usize) -> (Duration,u32) {
         let (time,work) = self.follow.limit(i);
@@ -203,8 +221,13 @@ impl Filter {
         }
         let mut calls = worlds.len();
         if calls==DRAWS && !expired() {
+            let mut shortlist = None;
             let weights = match &self.rule {
                 ForecastRule::Fitted(w) | ForecastRule::Sampled(w) => Some(w),
+                ForecastRule::Choices(w,model) => {
+                    if !v.own.updated { shortlist = Some(model.shortlist(legal,&worlds)?); }
+                    Some(w)
+                }
                 ForecastRule::Masked { full,public } => {
                     if conceal(&mut slate,engine,v,&worlds,rng,start).is_some() {
                         eprintln!("mask_complete");
@@ -226,7 +249,11 @@ impl Filter {
                 if expired() { break; }
                 let theirs = forecast.condition(&probabilities,&state,&result,offset.map(|n| stratum(n,i)))?;
                 eprintln!("reply_options {} {}",result.s2.len(),theirs.len());
-                let ours = result.s1.iter().map(|node| node.move_choice).collect();
+                let ours = if let Some(keep) = &shortlist {
+                    let actions = narrow(&result,legal,keep)?;
+                    eprintln!("own_options {} {}",result.s1.len(),actions.len());
+                    actions
+                } else { result.s1.iter().map(|node| node.move_choice).collect() };
                 let (time,work) = self.limit(i);
                 let update = engine.search(&mut state,ours,theirs,time,work,start);
                 if !engine.counted(update.iteration_count,work,start) { break; }
@@ -268,7 +295,7 @@ fn only_pinned_complete_coefficients_can_guide_replies() {
 
 #[test]
 fn guarded_modes_preserve_the_selected_policy_and_bind_the_deadline() {
-    for kind in ["paced-visits:11","raw-replies:5","fitted-replies:5","sampled-replies:6","refit-replies:6","masked-replies:3"] {
+    for kind in ["paced-visits:11","raw-replies:5","fitted-replies:5","sampled-replies:6","refit-replies:6","masked-replies:3","choice-replies:6"] {
         let model = guarded(&format!("guarded-{kind}")).unwrap();
         let plain = if let Some(n) = kind.strip_prefix("paced-visits:") {
             Projection::new(pace(n).unwrap()).unwrap()
@@ -353,4 +380,20 @@ fn only_the_expanded_fit_can_use_concealed_searches() {
     rows[1][WIDTH-1] = 1.;
     assert_eq!(distribution(&a,&rows),[0.5;2]);
     assert!(distribution(&c,&rows)[1]>0.5);
+}
+
+#[test]
+fn the_global_player_menu_preserves_local_leaders_and_legality() {
+    use crate::{Choice,PARTY,Request,SlotAction};
+    use poke_engine::mcts::MctsSideResult;
+    let mut slots = std::array::from_fn(|_| pikapro::legal::SlotActions::default());
+    for i in 1..=4 { slots[0].push(SlotAction::Switch(i)); }
+    let menu = LegalActions::from_slots(Request::Move,slots,1,6,4);
+    let node = |i,visits| MctsSideResult { move_choice:Action::Switch(PARTY[i]),visits,total_score:0. };
+    let mut result = MctsResult { s1:vec![node(3,400),node(4,100),node(1,100),node(2,400)],
+        s2:Vec::new(),iteration_count:1000 };
+    let keep = [Choice::single(SlotAction::Switch(1))];
+    assert_eq!(narrow(&result,&menu,&keep),Some([3,1,2].map(|i|Action::Switch(PARTY[i])).to_vec()));
+    result.s1[0] = node(5,400);
+    assert!(narrow(&result,&menu,&keep).is_none());
 }

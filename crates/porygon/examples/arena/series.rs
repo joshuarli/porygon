@@ -22,3 +22,5 @@ const fn duel(first: u64) -> [(&'static str,u64,usize);5] {
 pub const SAMPLED: [(&str,u64,usize);5] = duel(907673600);
 pub const REFIT: [(&str,u64,usize);5] = duel(924057600);
 pub const MASKED: [(&str,u64,usize);5] = duel(940441600);
+
+pub const CHOICES: [(&str,u64,usize);5] = duel(999424000);

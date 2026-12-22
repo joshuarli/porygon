@@ -259,8 +259,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    920780800 including both spending windows.
    The [choice predictor](paired-search.md#choice-prediction-results)
    retained 97.69% of the parent's final actions on held-out games.
-   Test a narrower player menu on fresh draws from 999424000
-   through 1012531200. Keep the independent opponent requirement
+   The [smoke run](paired-search.md#running-the-shortlist)
+   replayed all eight games. Retire 999424000 and test the frozen
+   shortlist on 1002700800 through 1012531200.
+   Keep the independent opponent requirement
    for general promotion.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training

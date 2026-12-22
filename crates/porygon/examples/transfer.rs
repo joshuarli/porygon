@@ -817,7 +817,7 @@ transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
-transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children NEW_FILE
+transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children|reserve-choices NEW_FILE
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
 transfer guard-cal|guard-confirm|guard DIRECTORY
 transfer v11-cal|v11-confirm|v11 DIRECTORY
@@ -861,6 +861,8 @@ Reserve new paired games for sampled replies against the first fitted filter.
 Example: transfer reserve-sampled windows.tsv
 Reserve separate matches for the refitted and masked reply models against their parent.
 Example: transfer reserve-children windows.tsv
+Reserve the direct comparison of the player shortlist with its parent.
+Example: transfer reserve-choices windows.tsv
 Challenger checks v10 CPU spending on calibration, confirmation or two fresh score windows.
 Example: transfer challenger trials
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
@@ -896,6 +898,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("reserve-v11") => return qualification::reserve_replies(Path::new(model),qualification::Through::V11),
             Some("reserve-sampled") => return qualification::reserve_replies(Path::new(model),qualification::Through::Sampled),
             Some("reserve-children") => return qualification::reserve_replies(Path::new(model),qualification::Through::Children),
+            Some("reserve-choices") => return qualification::reserve_replies(Path::new(model),qualification::Through::Choices),
             Some("v11-cal") => return qualification::v11(Path::new(model),qualification::Phase::Calibration),
             Some("v11-confirm") => return qualification::v11(Path::new(model),qualification::Phase::Confirmation),
             Some("v11") => return qualification::v11(Path::new(model),qualification::Phase::Trial),

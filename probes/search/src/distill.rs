@@ -45,10 +45,10 @@ porygon-search distill series play smoke|calibration|confirmation|a|b BLOCK
 porygon-search distill series verify smoke|calibration|confirmation|trial DIRECTORY
   Replay all selected blocks, check both search schedules and compare actual process CPU.
   Example: porygon-search distill series verify smoke traces
-porygon-search distill series sampled|refit|masked play smoke|calibration|confirmation|a|b BLOCK
+porygon-search distill series sampled|refit|masked|choices play smoke|calibration|confirmation|a|b BLOCK
   Play the chosen reply policy against the fitted filter with guarded work on both sides.
   Example: porygon-search distill series refit play smoke 0 > smoke-00.tsv
-porygon-search distill series sampled|refit|masked verify smoke|calibration|confirmation|trial DIRECTORY
+porygon-search distill series sampled|refit|masked|choices verify smoke|calibration|confirmation|trial DIRECTORY
   Check and score a complete paired comparison.
   Example: porygon-search distill series refit verify smoke traces
 porygon-search distill generation play train|test BLOCK

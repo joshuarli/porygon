@@ -120,7 +120,7 @@ const V11: [(&str,u64,usize);4] = [
 ];
 
 #[derive(Clone,Copy,PartialEq,Eq,PartialOrd,Ord)]
-pub(super) enum Through { Replies, Series, Guard, V11, Sampled, Children }
+pub(super) enum Through { Replies, Series, Guard, V11, Sampled, Children, Choices }
 
 pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
     let (mut schedule,_) = reserved()?;
@@ -136,7 +136,8 @@ pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
         .filter(|_| through>=Through::V11);
     let sampled = series::SAMPLED.into_iter().filter(|_| through>=Through::Sampled);
     let children = series::REFIT.into_iter().chain(series::MASKED).filter(|_| through>=Through::Children);
-    for (window,first,n) in prior.chain(direct).chain(guard).chain(v11).chain(sampled).chain(children) {
+    let choices = series::CHOICES.into_iter().filter(|_| through>=Through::Choices);
+    for (window,first,n) in prior.chain(direct).chain(guard).chain(v11).chain(sampled).chain(children).chain(choices) {
         let draws = schedule.reserve(first,"sets",n,true)?;
         if !draws.into_iter().eq(first..first+n as u64) { return Err("replication seed drift".into()); }
         text.push_str(&format!("{window}\t{first}\t{n}\t{}\n",schedule.seen.len()));
@@ -327,12 +328,12 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     let mut insert = |first,n| {
         for seed in first..first+n as u64 { assert!(used.insert(seed),"duplicate draw {seed}"); }
     };
-    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED) {
+    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED).chain(series::CHOICES) {
         insert(first,n);
     }
     for first in [855244800,891289600] { insert(first,4); }
     for windows in [REPEAT,GUARDED,V11] {
         for (_,first,blocks) in windows { insert(first,32*blocks); }
     }
-    assert_eq!(used.len(),3*(2*256+2*2048)+4*(4+2*256+2*1024)+4096+1024+8);
+    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+8);
 }

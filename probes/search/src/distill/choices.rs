@@ -203,9 +203,52 @@ pub(super) fn run(train: &Path, test: &Path, dir: &Path) -> Result<()> {
     Ok(())
 }
 
+pub(super) const MODEL: &str = include_str!("../../evidence/generation/choices/model.txt");
+const HEADER: &str = "parent-choices-1 ed3d783231736edeaf125b79af9e8fe7d81c076a767c71d1fc5fcf637401c1fc";
+
+pub(super) struct Model(Row);
+
+impl Model {
+    pub(super) fn decode(text: &str) -> Option<Self> {
+        let mut lines = text.lines();
+        if lines.next()?!=HEADER { return None; }
+        let mut weights = [0.;WIDTH];
+        for (i,w) in weights.iter_mut().enumerate() {
+            let mut cells = lines.next()?.split(' ');
+            if cells.next()?.parse::<usize>().ok()?!=i { return None; }
+            let temperature = cells.next()?.parse::<f64>().ok()?;
+            *w = cells.next()?.parse::<f64>().ok()?;
+            if cells.next().is_some() || !w.is_finite() || !temperature.is_finite() ||
+                (i>0 && temperature!=0.) { return None; }
+        }
+        lines.next().is_none().then_some(Self(weights))
+    }
+
+    pub(super) fn shortlist(&self, legal: &LegalActions, worlds: &[(crate::State,super::MctsResult)])
+            -> Option<Vec<Choice>> {
+        let menu = super::menu(legal);
+        let histograms = worlds.iter().map(|(_,r)|super::counts(r,legal,&menu)).collect::<Option<Vec<_>>>()?;
+        let rows = features(legal.slot(0),&histograms)?;
+        let p = distribution(&self.0,&rows);
+        let cut = cutoff(&p)?;
+        Some(menu.into_iter().zip(p).filter_map(|(a,mass)|(mass>=cut).then_some(a)).collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn require_the_full_column_with_its_training_digest() {
+        let m = Model::decode(MODEL).unwrap();
+        assert_eq!(m.0[0],5.853838275266283);
+        assert_eq!(m.0[7],1.015976191968104);
+        assert!(Model::decode(&MODEL.replace(HEADER,"unknown")).is_none());
+        assert!(Model::decode(&MODEL.replace("7 0 ","6 0 ")).is_none());
+        assert!(Model::decode(&MODEL.replace("1.015976191968104","NaN")).is_none());
+        assert!(Model::decode(&format!("{MODEL}8 0 1\n")).is_none());
+    }
 
     #[test]
     fn count_features_are_menu_aligned_and_ignore_sample_order() {

@@ -6,7 +6,7 @@ use std::{fmt::Write,fs,io::Write as _,ops::Range,path::Path};
 
 #[path = "../../../../crates/porygon/examples/arena/series.rs"]
 pub(super) mod schedule;
-use schedule::{SERIES,SAMPLED,REFIT,MASKED};
+use schedule::{SERIES,SAMPLED,REFIT,MASKED,CHOICES};
 pub(super) const SIZE: usize = 32;
 pub(super) const FOLLOW: u32 = 6;
 
@@ -36,7 +36,7 @@ impl Meter {
 }
 
 #[derive(Clone,Copy)]
-enum Panel { Original, Sampled, Refit, Masked }
+enum Panel { Original, Sampled, Refit, Masked, Choices }
 
 impl Panel {
     fn duel(self) -> Option<(&'static str,u32)> {
@@ -45,6 +45,7 @@ impl Panel {
             Self::Sampled => Some(("sampled-replies",6)),
             Self::Refit => Some(("refit-replies",6)),
             Self::Masked => Some(("masked-replies",3)),
+            Self::Choices => Some(("choice-replies",6)),
         }
     }
 
@@ -54,6 +55,7 @@ impl Panel {
             Self::Sampled => &SAMPLED[..],
             Self::Refit => &REFIT[..],
             Self::Masked => &MASKED[..],
+            Self::Choices => &CHOICES[..],
         };
         windows.iter().find(|item| item.0==name).map(|item| (item.1,item.2))
     }
@@ -154,7 +156,7 @@ impl Match {
         let threshold = match self.panel {
             Panel::Original => 200.,
             Panel::Sampled => 400.,
-            Panel::Refit | Panel::Masked => 1600.,
+            Panel::Refit | Panel::Masked | Panel::Choices => 1600.,
         };
         let low = (1.+lower_at(&scores,threshold))/2.;
         let points = scores.iter().sum::<f64>()+n as f64;
@@ -175,6 +177,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         [kind,rest @ ..] if kind=="sampled" => (Panel::Sampled,rest),
         [kind,rest @ ..] if kind=="refit" => (Panel::Refit,rest),
         [kind,rest @ ..] if kind=="masked" => (Panel::Masked,rest),
+        [kind,rest @ ..] if kind=="choices" => (Panel::Choices,rest),
         _ => (Panel::Original,args),
     };
     let [cmd,name,argument] = args else { return Err(super::HELP.into()) };
@@ -200,12 +203,13 @@ fn direct_blocks_do_not_cross_windows_or_enter_training() {
     let block_range = |name,index| Panel::Original.block_range(name,index);
     assert_eq!(Panel::Sampled.block_range("smoke",0),Some(907673600..907673604));
     assert_eq!(Panel::Sampled.block_range("b",31),Some(920781792..920781824));
-    for panel in [Panel::Sampled,Panel::Refit,Panel::Masked] {
+    for panel in [Panel::Sampled,Panel::Refit,Panel::Masked,Panel::Choices] {
         for name in ["train","test"] { assert!(panel.block_range(name,0).is_none()); }
         for name in ["a","b"] { assert!(panel.block_range(name,32).is_none()); }
     }
     assert_eq!(Panel::Refit.block_range("a",0),Some(933888000..933888032));
     assert_eq!(Panel::Masked.block_range("b",31),Some(953549792..953549824));
+    assert_eq!(Panel::Choices.block_range("b",31),Some(1012532192..1012532224));
     assert_eq!(block_range("smoke",0),Some(809369600..809369604));
     assert!(block_range("calibration",8).is_none());
     assert_eq!(block_range("a",31),Some(819200992..819201024));

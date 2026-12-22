@@ -2333,3 +2333,33 @@ trial. Play both seats on 1024 pairs at 1009254400 and another
 1024 at 1012531200. Require complete replay and both paired lower
 bounds above 50% at threshold 1600, a combined error allowance
 of 0.00125. Preserve independent opponents for further tests.
+
+### Running the shortlist
+
+The [reservation](../probes/search/evidence/choices/windows.tsv)
+preserved all earlier rows through 4941767 distinct rosters and
+ended with 4946895. The shared M5 Max took 280.00 s elapsed,
+276.61 CPU s and peak RSS 725155840 bytes for the roster check.
+Use the staged engine, with the model in
+`probes/search/evidence/generation/choices/model.txt`. Its player
+name is `guarded-choice-replies:6`.
+
+```sh
+"$engine" distill series choices play smoke 0 > "$dir/smoke-00.tsv"
+"$engine" distill series choices verify smoke "$dir"
+```
+
+Use the same procedure for calibration or confirmation, with eight
+blocks numbered 00 through 07. Put both score windows in a fresh
+directory with files a-00 through a-31 and b-00 through b-31, each
+with suffix `.tsv`. Check both using `verify trial`.
+
+The staged binary with SHA-256
+`5a4f9f4aa89e08fdbffa9ddeb4d1f1aea66e5987de1cf06087d2e97603fdcb61`
+[replayed](../probes/search/evidence/choices/smoke.txt) the eight
+[smoke games](../probes/search/evidence/choices/smoke.tar.gz).
+The [work ledger](../probes/search/evidence/choices/smoke-work.tsv)
+records 2068 of 5365 player options retained in 580 follow-ups
+including 159 with just one option. The challenger used 3.760 CPU s,
+the parent 3.826. One worker used 7.82 CPU s over 8.09 s, with peak
+RSS 21643264 bytes. Keep six batches for two calibration workers.
