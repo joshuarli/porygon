@@ -1057,3 +1057,11 @@ the two windows per opponent. Require positive paired 99-bet lower
 bounds at threshold 80 for the forecast against both alternatives
 on both opponents. A pass warrants fresh independent replication.
 Reject incomplete schedules. Keep all failures.
+
+Run `transfer forecast DIRECTORY` on the complete collection after
+verifying each block. Use the directory names and CPU columns from
+the allocation protocol with suffixes `base`, `static` and `learn`.
+The checker expects 22992 distinct rosters across the declared
+sources. It checks the original policy, rival and driver identities
+against each outcome and clock row. It exits nonzero on incomplete
+data, mismatched spending or any nonpositive primary lower bound.

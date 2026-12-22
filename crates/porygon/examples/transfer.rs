@@ -544,14 +544,42 @@ fn matched_challengers(reuse: u128, seeds: u128) -> bool {
 
 const V9: &str = "fp-v9-6ed2ae50217ee9e4a20bc42ba8803cb170776badc0de8ee6eac53da96b85440a-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
 
-const ALLOCATION_DRIVER: &str = "8a097e68b83cef056ad95975cfa4a8553e2977b759ecf0650fecd6ef473dc9d1";
-const ALLOCATION_BASE: &str = "projection-PacedVisits(10)-8566b0a4c020986d988c1e3ccd27b0f18667aaff5cdb5497b1ce3a912ccdfd83";
-const ALLOCATION_WINDOWS: [(&str, &str, [&str;2], [u64;2], usize);2] = [
-    ("v9", V9, ["a","b"], [465305600,468582400], 16),
-    ("simple", SIMPLE, ["c","d"], [471859200,475136000], 32),
-];
+struct SearchTrial {
+    base: &'static str,
+    driver: &'static str,
+    arms: [(&'static str,&'static str);3],
+    opponent: (&'static str,&'static str),
+    starts: [[u64;2];2],
+}
 
-fn allocation_draws() -> Result<usize, String> {
+const ALLOCATION: SearchTrial = SearchTrial {
+    driver: "8a097e68b83cef056ad95975cfa4a8553e2977b759ecf0650fecd6ef473dc9d1",
+    base: "projection-PacedVisits(10)-8566b0a4c020986d988c1e3ccd27b0f18667aaff5cdb5497b1ce3a912ccdfd83",
+    arms: [("base", ""),
+        ("confidence", "-confidence-940caac733d8299972fd361461e957cae6e9e3f76247bb0d8006d0137fa8388d"),
+        ("distilled", "-distilled-4fc130a161f94ab85abf28fdbfad78b7840bb91f55a2b95e2617ae6fab5ec7db")],
+    opponent: ("v9", V9),
+    starts: [[465305600,468582400], [471859200,475136000]],
+};
+
+const FORECAST: SearchTrial = SearchTrial {
+    driver: "e4a6f9473bd78bebee7464880fc11f556cab57d1d81843c748c3860876ff5dee",
+    base: "projection-PacedVisits(10)-e4eb4d03307fa4445a5b983d61c09222e32755b4ed365144702485ac3eedc479",
+    arms: [("base", ""),
+        ("static", "-static-visits-835c5a83de1d629c6dd74a116eb5884ba73e8726531a95d1af5c43588e125468"),
+        ("learn", "-forecast-visits-835c5a83de1d629c6dd74a116eb5884ba73e8726531a95d1af5c43588e125468")],
+    opponent: ("v10", "fp-v10-601ba35d49eeb683be1837b81e98d9e068a1a39825c10ca135e88b1e1b53c339-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256"),
+    starts: [[501350400,504627200], [507904000,511180800]],
+};
+
+impl SearchTrial {
+    fn windows(&self) -> [(&'static str, &'static str, [&'static str;2], [u64;2], usize);2] {
+        [(self.opponent.0, self.opponent.1, ["a","b"], self.starts[0], 16),
+            ("simple", SIMPLE, ["c","d"], self.starts[1], 32)]
+    }
+}
+
+fn search_draws(forecast: bool) -> Result<usize, String> {
     let source = Teams::gen9ou_sets()?;
     let mut seen = HashSet::new();
     for seed in 72000..76096 { seen.insert(roster(&source.generate(seed)?)); }
@@ -566,20 +594,27 @@ fn allocation_draws() -> Result<usize, String> {
     for (first,n) in [(442368000,4),(445644800,2048),(448921600,512),(458752000,32),(462028800,32)] {
         add(first,n)?;
     }
-    for (_,_,_,starts,size) in ALLOCATION_WINDOWS {
+    for (_,_,_,starts,size) in ALLOCATION.windows() {
         for start in starts { add(start, 32*size as u64)?; }
+    }
+    if forecast {
+        for (first,n) in [(484966400,4),(488243200,64),(491520000,256),(494796800,256),(498073600,96)] {
+            add(first,n)?;
+        }
+        for (_,_,_,starts,size) in FORECAST.windows() {
+            for start in starts { add(start, 32*size as u64)?; }
+        }
     }
     Ok(seen.len())
 }
 
-fn allocation_screen(root: &Path) -> Result<(), String> {
-    let arms = [("base", ""),
-        ("confidence", "-confidence-940caac733d8299972fd361461e957cae6e9e3f76247bb0d8006d0137fa8388d"),
-        ("distilled", "-distilled-4fc130a161f94ab85abf28fdbfad78b7840bb91f55a2b95e2617ae6fab5ec7db")];
-    println!("distinct rosters including prior, calibration and distillation={}", allocation_draws()?);
+fn search_screen(root: &Path, forecast: bool) -> Result<(), String> {
+    let (trial,name) = if forecast { (&FORECAST,"forecast") } else { (&ALLOCATION,"allocation") };
+    let arms = trial.arms;
+    println!("distinct rosters including prior, calibration and distillation={}", search_draws(forecast)?);
     let mut matched = true;
     let mut improved = true;
-    for (label, rival, windows, starts, size) in ALLOCATION_WINDOWS {
+    for (label, rival, windows, starts, size) in trial.windows() {
         let mut scores = [Vec::new(), Vec::new(), Vec::new()];
         for (window, first) in windows.into_iter().zip(starts) {
             let mut costs = [Cost::default(), Cost::default(), Cost::default()];
@@ -587,15 +622,15 @@ fn allocation_screen(root: &Path) -> Result<(), String> {
                 let seed = first + (block*size) as u64;
                 for (i,(arm,suffix)) in arms.into_iter().enumerate() {
                     let dir = root.join(format!("{window}{block:02}-{arm}"));
-                    scores[i].extend(read_measured(&dir, seed, size, &format!("{ALLOCATION_BASE}{suffix}"),
-                        rival, ALLOCATION_DRIVER, Some(&mut costs[i]))?);
+                    scores[i].extend(read_measured(&dir, seed, size, &format!("{}{suffix}", trial.base),
+                        rival, trial.driver, Some(&mut costs[i]))?);
                 }
             }
             for ((arm,_), cost) in arms.into_iter().zip(&costs) {
                 let relative = matched_challengers(cost.native_ns, costs[0].native_ns);
-                let external = rival != V9 || cost.matched();
+                let external = rival == SIMPLE || cost.matched();
                 matched &= relative && external;
-                let clock = if rival == V9 { "cpu" } else { "wall" };
+                let clock = if rival == SIMPLE { "wall" } else { "cpu" };
                 println!("{label} {first} {arm} native_ns={} rival_{clock}_us={} matched={}",
                     cost.native_ns, cost.rival_us, relative && external);
             }
@@ -605,13 +640,18 @@ fn allocation_screen(root: &Path) -> Result<(), String> {
             improved &= report(&endpoint, &scores[2], &scores[i], |_| true, 0., 80.);
         }
     }
-    if !matched || !improved { return Err(format!("allocation screen failed: matched={matched} improved={improved}")); }
+    if !matched || !improved { return Err(format!("{name} screen failed: matched={matched} improved={improved}")); }
     Ok(())
 }
 
 #[test]
 fn allocation_uses_disjoint_prior_learning_calibration_and_test_draws() {
-    assert_eq!(allocation_draws().unwrap(), 4096 + 2 * (4+2048+512+64+3072));
+    assert_eq!(search_draws(false).unwrap(), 4096 + 2 * (4+2048+512+64+3072));
+}
+
+#[test]
+fn forecast_draws_also_exclude_allocation_and_v10() {
+    assert_eq!(search_draws(true).unwrap(), 15496 + 2 * (4+64+512+96+3072));
 }
 
 fn guided_screen(root: &Path) -> Result<(), String> {
@@ -674,6 +714,7 @@ transfer controls DIRECTORY
 transfer posterior DIRECTORY
 transfer guided DIRECTORY
 transfer allocation DIRECTORY
+transfer forecast DIRECTORY
 transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
 
@@ -685,7 +726,8 @@ Controls checks the eight extracted projection arms and prints paired difference
 Posterior checks all 72 held-out blocks, the v7 spending limits and the positive primary bound.
 Guided checks four matched Reuse and Seeds windows and two paired score bounds.
 Allocation compares the distilled response to confidence and paced Visits. See docs/paired-search.md.
-Example: transfer allocation trials
+Forecast compares the trained value with the recalibrated donor and unchanged Visits.
+Example: transfer forecast trials
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
 It writes three models, the response matrices and paired bounds. Use an absent directory.
 Example: transfer openings measured
@@ -703,7 +745,8 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("controls") => return projection_controls(Path::new(model)),
             Some("posterior") => return posterior_screen(Path::new(model)),
             Some("guided") => return guided_screen(Path::new(model)),
-            Some("allocation") => return allocation_screen(Path::new(model)),
+            Some("allocation") => return search_screen(Path::new(model), false),
+            Some("forecast") => return search_screen(Path::new(model), true),
             Some("openings") => return openings::run(Path::new(model)),
             Some("switches") => return switches::run(Path::new(model)),
             Some("student") => Some(Trial::Student),
