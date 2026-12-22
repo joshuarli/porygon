@@ -389,3 +389,17 @@ cargo test --offline --locked --release -p porygon --example roster
 cargo build --offline --locked --release -p porygon --example roster
 target/release/examples/roster trial > scores.tsv 2> report.txt
 ```
+
+#### Registered and displayed forms
+
+The original run at 3cf9fb6 [aborted](../probes/search/evidence/experience/aborted/report.txt)
+at draw 619315218 with no complete window. The
+[output](../probes/search/evidence/experience/aborted/scores.tsv)
+contains only its header. Species 860 is Greninja-Bond, which appears
+as Greninja in the request used by the catalog. Keep this fixture.
+Use the pinned `pikapro_protocol::details_species` for all lookups and
+overlap checks, including Rockruff-Dusk. Do not change the registered
+team used in battle. Check support for every displayed species before
+playing. Retire all three original windows and exclude all 27 test
+rosters. Repeat the frozen protocol starting at 632422400, 635699200
+and 638976000 respectively.

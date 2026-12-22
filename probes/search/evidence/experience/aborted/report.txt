@@ -1,0 +1,22 @@
+source_keys=1015808 source_rosters=1015808
+unique_rosters=1236992
+roster-1 weights=3aeb818d6d1689878e16dd5870bf6ceb1ddc94d901645d933a7c3347b17cb720 workers=3 arms=["first", "stat", "shuffled", "learned", "shuffled_lead", "learned_lead"]
+Error: "draw 619315218: no rating for SpeciesId(860)"
+       31.49 real        30.28 user         0.05 sys
+            63733760  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                4385  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                9418  involuntary context switches
+        323307740423  instructions retired
+        108458347497  cycles elapsed
+            58835304  peak memory footprint

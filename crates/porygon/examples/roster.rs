@@ -7,13 +7,15 @@ mod simple;
 mod matrix;
 
 use pikapro::{BattleRng, Format, Seed, Team, data::{SpeciesId, Stat, to_id}};
+use pikapro_protocol::details_species;
 use porygon::{Teams, contract::{Fnv1a, Stream, stream_seed}, shard::hex, teams::OPPONENT_MASK};
 use std::{collections::{BTreeMap, HashSet}, ops::Range};
 
 const WEIGHTS: &str = include_str!("../../../probes/search/evidence/experience/weights.tsv");
 const FINGERPRINT: &str = "3aeb818d6d1689878e16dd5870bf6ceb1ddc94d901645d933a7c3347b17cb720";
 const TRAIN: Range<u64> = 589824000..590824000;
-const FIRST: [u64;3] = [619315200,622592000,625868800];
+const RETIRED: [u64;3] = [619315200,622592000,625868800];
+const FIRST: [u64;3] = [632422400,635699200,638976000];
 const OPTIONS: usize = 8;
 const PAIRS: usize = 8192;
 const HELP: &str = "roster check
@@ -89,7 +91,7 @@ impl Bank {
     }
 
     fn values(&self, species: SpeciesId) -> Result<[Rating;2]> {
-        self.0.get(&species).copied().ok_or_else(|| format!("no rating for {species:?}"))
+        self.0.get(&details_species(species)).copied().ok_or_else(|| format!("no rating for {species:?}"))
     }
 
     fn select(&self, candidates: &[Team]) -> Result<([usize;3],[usize;2])> {
@@ -124,12 +126,12 @@ fn roster(source: &Teams, key: u64) -> Result<[SpeciesId;6]> {
     let t = team(source,key)?;
     let mut ids = [SpeciesId::default();6];
     if ids.len()!=t.sets.len() { return Err("short team".into()); }
-    for (id,mon) in ids.iter_mut().zip(&t.sets) { *id = mon.species; }
+    for (id,mon) in ids.iter_mut().zip(&t.sets) { *id = details_species(mon.species); }
     ids.sort_unstable();
     Ok(ids)
 }
 
-fn check() -> Result<()> {
+fn check(bank: &Bank) -> Result<()> {
     let source = Teams::gen9ou_sets()?;
     let mut seen = HashSet::new();
     let mut generated = 0;
@@ -141,9 +143,12 @@ fn check() -> Result<()> {
         }
     }
     eprintln!("source_keys={generated} source_rosters={}",seen.len());
-    for first in FIRST {
+    for key in 629145600..629145627 { seen.insert(roster(&source,key)?); }
+    for first in RETIRED.into_iter().chain(FIRST) {
         for key in first..first+((OPTIONS+1)*PAIRS) as u64 {
-            if !seen.insert(roster(&source,key)?) { return Err(format!("repeated evaluation roster {key}")); }
+            let ids = roster(&source,key)?;
+            for id in ids { bank.values(id)?; }
+            if !seen.insert(ids) { return Err(format!("repeated evaluation roster {key}")); }
         }
     }
     eprintln!("unique_rosters={}",seen.len());
@@ -154,7 +159,7 @@ fn main() -> Result<()> {
     match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
         [mode] if mode=="check" || mode=="trial" => {
             let bank = Bank::load(WEIGHTS)?;
-            check()?;
+            check(&bank)?;
             if mode=="trial" { matrix::run(&bank)?; }
             Ok(())
         }
@@ -182,4 +187,17 @@ fn placebo_relabels_the_same_coefficients() {
     b.sort_unstable();
     assert_eq!(a,b);
     assert!(Bank::load(&WEIGHTS[1..]).is_err());
+}
+
+#[test]
+fn registered_bond_is_scored_as_the_request_displays_it() {
+    let source = Teams::gen9ou_sets().unwrap();
+    let key = 619315200+9*18;
+    let slate = (0..OPTIONS).map(|i| team(&source,key+i as u64).unwrap()).collect::<Vec<_>>();
+    let bank = Bank::load(WEIGHTS).unwrap();
+    let dex = Format::gen9_ou().dex;
+    let bond = dex.species_by_name("Greninja-Bond").unwrap();
+    assert!(slate.iter().flat_map(|t| &t.sets).any(|s| s.species==bond));
+    assert_eq!(bank.values(bond).unwrap(),bank.values(dex.species_by_name("Greninja").unwrap()).unwrap());
+    assert!(bank.select(&slate).is_ok());
 }
