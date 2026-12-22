@@ -235,8 +235,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    both reserved calibrations at 796262400 through 806092800 and
    the four guarded smoke pairs at 855244800. [Guarded calibration](paired-search.md#guarded-calibration)
    passed all six cost checks. Retire both reserved calibrations
-   at 858521600 and 861798400. Use the frozen 865075200 and
-   868352000 windows for the five-batch test.
+   at 858521600 and 861798400. The guarded v10 comparison failed
+   on [Taunt](arena.md#v11-and-taunt-on-the-last-affected-turn) at
+   865076618. Retire the retry and both windows at 865075200 and
+   868352000. Keep the v11 trial separate.
    The [six-batch direct comparison](paired-search.md#direct-search-improvement)
    beat its Paced Visits teacher twice at matched CPU (58.64% and
    60.84%). Retire the smoke through both direct windows beginning

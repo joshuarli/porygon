@@ -32,6 +32,20 @@ peak RSS. Keep these retired draws out of scoring. As with v7–v10,
 the channel reader accepts v11 for auditing only. Require a fresh
 matched baseline before claiming strength against v11.
 
+The guarded v10 baseline also lost its peer to an active Taunt of
+duration three at 865076618 P1, request 14 for P2. The failure is
+independent of the native stop policy. Keep this draw retired.
+At 569273a run `guarded-paced-visits:11` on that seed against v11
+with the same prior, 5 ms samples, one pair and a 250 ms cap.
+Both [new games](../probes/search/evidence/oracle/taunt-retry.tar.gz)
+replayed. Showdown agreed on 151 draws, 114 requests and 98 choices.
+The v11 menu audit checked 49 requests with no changes or exclusions.
+There was a Taunt start on Cresselia but no affected pivot request.
+Replaying these new actions through `--transitions` emitted no rows
+in either version. This retry cannot establish the state of the
+abandoned game. Use the scripted case for that mechanism. The new
+pair cost 3.42 CPU s over 4.08 s with peak RSS 77660160 bytes.
+
 ## V10 and successive Ice Face changes
 
 Use `v10:$PRIOR` with the v9 dependencies. The v9 player can receive
