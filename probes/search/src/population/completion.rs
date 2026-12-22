@@ -74,7 +74,28 @@ impl Bank {
 }
 
 pub(crate) fn extended() -> Result<Projection> {
-    let mut agent = engine(super::POLICY)?;
+    attach(engine(super::POLICY)?)
+}
+
+#[cfg(porygon_leaf)]
+pub(crate) fn guarded(mode: &str) -> Result<Projection> {
+    let (rule,n) = mode.split_once(':').ok_or(super::HELP)?;
+    let policy = match rule {
+        "complete-replies" | "original-replies" => "fitted-replies",
+        "complete-visits" => "paced-visits",
+        _ => return Err(super::HELP.into()),
+    };
+    let engine = crate::distill::replies::live::guarded(&format!("guarded-{policy}:{n}"))?;
+    let agent = super::with_reserve(engine)?;
+    if rule=="original-replies" { Ok(agent) } else { attach(agent) }
+}
+
+#[cfg(not(porygon_leaf))]
+pub(crate) fn guarded(_: &str) -> Result<Projection> {
+    Err("completion matches require the staged donor".into())
+}
+
+fn attach(mut agent: Projection) -> Result<Projection> {
     let mut hash = Fnv1a::new();
     hash.write(include_bytes!("completion.rs"));
     agent.name.push_str(&format!("-complete-{}",hex(&hash.digest())));
@@ -169,10 +190,74 @@ pub(super) fn audit(trial: &Trial, blocks: &[Block<'_>], mut out: impl Write) ->
     Ok(())
 }
 
+fn matched(fit: u64, paced: u64) -> bool {
+    paced>0 && u128::from(fit.abs_diff(paced))*20<=u128::from(paced)
+}
+
+pub(super) fn verify(trial: &Trial, plan: &[Block<'_>], mode: &str, root: &std::path::Path) -> Result<()> {
+    let mut coverage = true;
+    let mut spending = true;
+    let mut transfer = 0;
+    let mut guidance = 0;
+    let mut checked = 0;
+    for (panel,width,_) in super::PHASES {
+        let selected = match mode {
+            "trial" => panel=="a" || panel=="b",
+            "smoke" | "calibration" | "confirmation" => panel==mode,
+            _ => return Err(super::HELP.into()),
+        };
+        if !selected { continue; }
+        let blocks: Vec<_> = plan.iter().filter(|b|b.panel==panel).collect();
+        if blocks.len()!=6*width { return Err("incomplete transfer schedule".into()); }
+        for source in blocks.chunks_exact(2*width) {
+            let mut fit = 0;
+            let mut paced = 0;
+            let pool = source[0].pool;
+            for cell in source.chunks_exact(width) {
+                let mut totals = super::Totals::default();
+                for &block in cell {
+                    let file = root.join(format!("{:03}.tsv",block.index));
+                    let text = std::fs::read_to_string(&file).map_err(|e|format!("{file:?}: {e}"))?;
+                    trial.verify(block,&text,&mut totals)?;
+                    checked+=1;
+                }
+                let w = totals.work;
+                let cover = w.searches>0 && w.searches*5>=(w.searches+w.backups)*4;
+                coverage &= cover;
+                fit += w.ns;
+                paced += totals.peers[1].ns;
+                println!("{panel}/{pool}/{} coverage={cover} fit={} original={} paced={}",
+                    cell[0].peer,w.encode(),totals.peers[0].encode(),totals.peers[1].encode());
+                if mode=="trial" {
+                    let [original,visits,lead] = totals.report(cell[0],true);
+                    if pool!="sets" { transfer+=original+lead; }
+                    guidance+=visits;
+                }
+            }
+            let ok = matched(fit,paced);
+            spending &= ok;
+            println!("{panel}/{pool} fit_ns={fit} paced_ns={paced} matched={ok}");
+        }
+    }
+    println!("blocks={checked} coverage={coverage} spending={spending} transfer={transfer} guidance={guidance}");
+    if mode!="smoke" && !spending { return Err("unmatched search CPU".into()); }
+    if mode=="trial" && (!coverage || transfer!=16 || guidance!=12) {
+        return Err("incomplete transfer or guidance evidence".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pikapro_view::{AbilityState,RevealedMove};
+
+    #[test]
+    fn calibration_is_two_sided_and_includes_the_boundary() {
+        assert!(matched(95,100) && matched(105,100));
+        assert!(!matched(0,0) && !matched(94,100) && !matched(106,100));
+        assert!(matched(u64::MAX,u64::MAX));
+    }
 
     #[test]
     fn rebuild_from_public_information_and_check_whole_team_clauses() {

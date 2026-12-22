@@ -314,7 +314,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    increased five-world coverage from 39 to 13345 of 13486 Uniform
    decisions. All six support checks passed. The [completion panels](challenger.md#transfer-with-completed-teams)
    reserve 1015808000 through 1028915200 for the two filtered
-   players, completed Visits and Lead48. Preserve independent
+   players, completed Visits and Lead48. All [192 smoke games](challenger.md#playing-the-four-controllers)
+   replayed. Calibrate the completed players across all three
+   sources before scoring both panels. Preserve independent
    opponent holdouts.
 3. The [first-turn benchmark](reconstruction.md#first-observed-turn)
    retained proposals in 351/512 games without refills. Matched Tera

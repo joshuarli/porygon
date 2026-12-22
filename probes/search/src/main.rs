@@ -754,6 +754,10 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
                 return arena::run(Some(Box::new(forecast::engine(mode)?)), None);
             }
             #[cfg(porygon_leaf)]
+            Ok(mode) if matches!(mode.split(':').next(),Some("complete-replies" | "complete-visits")) => {
+                return arena::run(Some(Box::new(population::completion::guarded(mode)?)),None);
+            }
+            #[cfg(porygon_leaf)]
             Ok(mode) if mode.starts_with("guarded-") => {
                 return arena::run(Some(Box::new(distill::replies::live::guarded(mode)?)), None);
             }

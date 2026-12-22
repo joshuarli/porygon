@@ -351,3 +351,42 @@ added 52272 distinct rosters for a total of 5007359. The check used
 279.09 CPU s over 284.55 s on the shared M5 Max with peak process
 RSS 723599360 bytes. Reserve the confirmation block range even if
 calibration passes immediately.
+
+### Playing the four controllers
+
+Use the staged [search probe](paired-search.md) and the decompressed
+reservation. `population complete` accepts a follow-up batch count
+and either one block to play or one stage to check. Use the staged
+binary for both commands. Its header checks the schedule, players
+and source revision. The external projection names are
+`complete-replies:6` and `complete-visits:11` for these settings.
+
+```sh
+gzip -dc probes/search/evidence/completion/schedule.tsv.gz > "$dir/schedule.tsv"
+for i in 0 1 2 3 4 5
+do
+    "$engine" population complete "$dir/schedule.tsv" 6 play "$i" > "$dir/00$i.tsv"
+done
+"$engine" population complete "$dir/schedule.tsv" 6 verify smoke "$dir"
+```
+
+Use three-digit filenames for blocks 006–029 in calibration,
+030–053 in confirmation and 054–821 in the combined trial. A block
+is written only after replay. Each row records two-point wins and
+one-point draws for the completed filter, original filter, completed
+Visits and Lead48 in order. For the three searches it also stores
+the actions and seven work fields in order (total and maximum
+process CPU ns, maximum elapsed ns, searches, fallbacks, samples
+and iterations). Replaying checks legal actions, outcomes, bounds,
+the four battle digests and agreement with Lead48 whenever a player
+never searched. It checks the recorded costs without rerunning MCTS.
+
+The staged binary SHA-256 was
+`b83053f3974851d105c985cdb09b793a1ceaa285c2b2b05428bf9ac4a61f3aaa`.
+All 192 [smoke games](../probes/search/evidence/completion/smoke.tar.gz)
+[replayed](../probes/search/evidence/completion/smoke.txt), including
+the six coverage checks. The [ledger](../probes/search/evidence/completion/smoke-work.tsv)
+records 2365 searched calls, 703 fallbacks, 55302300 iterations and
+one partial vote across the three search policies. One shared M5 Max
+worker used 72.01 CPU s over 74.15 s with peak RSS 40255488 bytes.
+Use two workers and six batches for calibration.
