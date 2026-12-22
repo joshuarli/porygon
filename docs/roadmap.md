@@ -271,8 +271,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    retained 97.69% of the parent's final actions on held-out games.
    The [smoke run](paired-search.md#running-the-shortlist)
    replayed all eight games. [Calibration](paired-search.md#player-shortlist-calibration)
-   matched the parent's cost. Retire 999424000 through 1005977600
-   and score both windows at 1009254400 and 1012531200.
+   matched the parent's cost. The [trial](paired-search.md#player-shortlist-result)
+   scored 49.95% and 50.24% with both lower bounds below 50%.
+   Retire 999424000 through 1012531200 and keep the full player menu.
    Test [paired interventions](paired-search.md#paired-decisions-in-fitted-self-play)
    at close parent decisions with both sides continuing under the
    same guarded fitted policy. Keep both original splits in development.

@@ -2414,6 +2414,27 @@ single-option searches out of 61495. The two workers used 761.03
 CPU s in 421.66 s elapsed with peak RSS 28753920 bytes. Freeze
 both players and run two workers across the trial blocks.
 
+### Player shortlist result
+
+Both frozen windows [replayed](../probes/search/evidence/choices/trial.txt)
+all 4096 [games](../probes/search/evidence/choices/trial.tar.gz)
+with the c6fb4b7 binary used for calibration. Both spent within
+1% of the parent. Scores and paired lower bounds use the player
+with fewer options as the challenger.
+
+Window | Score | Lower | Challenger CPU s | Parent CPU s
+---|---:|---:|---:|---:
+1009254400 | 49.95% | 46.20% | 1457.215 | 1470.068
+1012531200 | 50.24% | 46.53% | 1489.195 | 1497.158
+
+The [work ledger](../probes/search/evidence/choices/trial-work.tsv)
+records 1880626 of 4376651 player options retained in 487910
+follow-ups, including 77461 with a single option. All 63 cutoffs
+had votes. Two workers took 3039.56 s elapsed and 5936.39 CPU s,
+with peak RSS 32686080 bytes. The model predicted the parent's
+actions accurately but restricting the menu failed to establish
+an advantage in either window. Keep the parent's full player menu.
+
 ## Paired decisions in fitted self-play
 
 Use the 4096 [training games](#self-play-archive) and the separate
