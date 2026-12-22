@@ -1,0 +1,3 @@
+policy=depth-replies batches=11 window=smoke pairs=4 digest=a8a93ffacdff944044728322915e23067f4905456f6e604535cc43b5d10cc028 matched=false reliable=true
+candidate Costs { decisions: 186, cpu_ns: 3806430000, peak_ns: 48547000, late: 0, affected: 0 } Meter { ns: 3806430000, peak: 48547000, calls: 186, samples: 1115, iterations: 2945500, partial: 32, forced: 9, fallback: 35 } reliable=true
+parent Costs { decisions: 183, cpu_ns: 4116661000, peak_ns: 36654000, late: 0, affected: 0 } Meter { ns: 4116661000, peak: 36654000, calls: 183, samples: 1408, iterations: 3557400, partial: 2, forced: 5, fallback: 20 } reliable=true

@@ -3550,3 +3550,13 @@ direct marginal-replies panels` or `distill series allocate
 direct depth-replies panels` to verify the entire experiment
 including both scoring windows. These policies are excluded
 from the earlier six-way selection.
+
+Both smoke blocks replayed exactly, with no deadline excess
+in 948 decisions. [Marginal](../probes/search/evidence/direct/marginal-play/smoke.txt)
+used 7.710 CPU s against 7.535 for its teacher.
+[Depth](../probes/search/evidence/direct/depth-play/smoke.txt)
+used 3.806 against 4.117. This small operational check does
+not change either starting budget. Generation took 18.72 and
+9.74 elapsed seconds and 15.51 and 8.17 CPU s on the shared
+M5 Max. Peak process RSS was 24150016 and 22822912 bytes.
+Each adjacent archive preserves all eight games.
