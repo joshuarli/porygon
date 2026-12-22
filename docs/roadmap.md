@@ -136,8 +136,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    damage discrepancies with 68812810 P1 request 27 and the 12 Avalanche
    cases. Replay all 512 reference games before new independent gates.
    Compare fixed work, matched CPU and deadlines separately.
-5. Reconstruct masks and revelation history for the [Metamon sample](metamon.md).
-   Resolve nonterminal −1 labels and verify rights and tokenizer mapping
+5. The [Metamon sample](metamon.md) has 103 missing live actions and
+   1024 observed live labels within parser candidate masks. Recover
+   exact request masks and revelation history. Verify rights and tokenizer mapping
    before training or loading pretrained weights.
 6. Both musl platforms passed the named OU matrix. Measure actual
    interaction triggers, retain the first divergence and qualify the

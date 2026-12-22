@@ -18,11 +18,27 @@ def parse_records(text: str) -> list[dict]:
         records.append(record)
 
 
+def candidate_actions(state: dict) -> set[int]:
+    moves = state["player_active_pokemon"]["moves"]
+    switches = state["available_switches"]
+    if not isinstance(moves, list) or not isinstance(switches, list) or len(moves) > 4 or len(switches) > 5:
+        raise ValueError("unsupported singles action slots")
+    if type(state["forced_switch"]) is not bool or type(state["can_tera"]) is not bool:
+        raise ValueError("invalid action flags")
+    candidates = set(range(4, 4 + len(switches)))
+    if not state["forced_switch"]:
+        candidates.update(range(len(moves)))
+        if state["can_tera"]:
+            candidates.update(range(9, 9 + len(moves)))
+    return candidates
+
+
 def audit(records: list[dict]) -> dict:
     labels = Counter()
     state_fields = Counter()
     forced = terminal = unknown_live = unknown_forced = 0
     pairs = 0
+    checked = outside = 0
     for record in records:
         states, actions = record['states'], record['actions']
         if len(states) != len(actions):
@@ -37,12 +53,16 @@ def audit(records: list[dict]) -> dict:
             terminal += ended
             unknown_live += action == -1 and not ended
             unknown_forced += action == -1 and state.get('forced_switch') is True
+            if action != -1 and not ended:
+                checked += 1
+                outside += action not in candidate_actions(state)
             pairs += 1
     if not pairs:
         raise ValueError("no state/action pairs")
     return {"records": len(records), "pairs": pairs, "labels": dict(labels),
             "forced_switch": forced, "terminal": terminal,
             "minus_one_nonterminal": unknown_live, "minus_one_forced": unknown_forced,
+            "candidate_checks": checked, "outside_candidates": outside,
             "state_fields": dict(sorted(state_fields.items()))}
 
 

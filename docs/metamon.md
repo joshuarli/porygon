@@ -16,9 +16,23 @@ state has the same 17 top-level field names, including `available_switches`,
 `forced_switch`, `can_tera`, both active Pokémon and both previous moves.
 There is no serialized legal-action mask. Labels range from -1 to 12. Of 135
 labels of -1, 32 coincide with a terminal state and 103 do not; none coincide
-with a forced switch. Thus -1 cannot be discarded as merely terminal based on
-this sample. This count does not establish its meaning or whether other labels
-are legal.
+with a forced switch. The bounded LZ4 sample used here has SHA-256
+`6020efcde8ffccf4e5272f7e8ba1cb664faa221d1e932f0abe12cf74f66cee66`.
+
+The pinned [action conversion](https://github.com/UT-Austin-RPL/metamon/blob/0a00a759c9a4382a2877088d828302ec294a05a5/metamon/interface.py#L648-L707)
+maps a missing action or an unrevealed move following a visible Tera
+animation to −1. The [dataset reader](https://github.com/UT-Austin-RPL/metamon/blob/0a00a759c9a4382a2877088d828302ec294a05a5/metamon/data/parsed_replay_dset.py#L479-L493)
+excludes the last action and tracks missingness separately. Keep the
+103 missing live decisions out of supervised action targets. The sample
+alone cannot distinguish which reason applied to each missing action.
+
+The audit reconstructs the parser's candidate mask from list lengths
+and flags. Ordinary moves occupy 0–3, switches or revival targets 4–8
+and Tera moves 9–12. Forced switches exclude both move groups. Recharge,
+Struggle and Fight use slot zero in the conversion. All 1024 observed
+nonterminal actions belonged to the candidate mask. This check does
+not establish slot identity or enforce PP, trapping, locks or other
+request-specific restrictions. Keep the original-request gate open.
 
 Player Pokémon fields include private-looking set information; opponent fields
 also include item, ability, Tera type and moves. Their presence alone cannot
