@@ -373,8 +373,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    The [opening search trial](random-battle.md#opening-search-results)
    passed five of six bounds on 589824 games. Retire the smoke,
    both calibrations and all three trials at 871628800 through
-   888012800. Test the same reply model throughout a battle using
-   only visible reveals to update the synthetic opposing team.
+   888012800. The [full battle sampler](random-battle.md#full-battle-verification)
+   searched 707 of 741 nontrivial requests. Retire eight pairs at
+   956825600. Measure spending separately on all three rivals
+   before testing both full-battle windows.
 
 ## North star and constraints
 

@@ -634,7 +634,7 @@ fn visit_budget(text: &str) -> Result<Policy, &'static str> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
         #[cfg(porygon_leaf)]
-        println!("{}",random::HELP);
+        println!("{}\n{}",random::HELP,random::matches::HELP);
         println!("{}",population::HELP);
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 porygon-search guided-reuse|guided-seeds OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
@@ -673,6 +673,10 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         #[cfg(porygon_leaf)]
         println!("{}\n{}\n{}", leaf::HELP,distill::replies::live::HELP,shared::HELP);
         return Ok(());
+    }
+    #[cfg(porygon_leaf)]
+    if std::env::args().nth(1).as_deref()==Some("random-match") {
+        return Ok(random::matches::run(&std::env::args().skip(2).collect::<Vec<_>>())?);
     }
     #[cfg(porygon_leaf)]
     if std::env::args().nth(1).as_deref()==Some("random-open") {

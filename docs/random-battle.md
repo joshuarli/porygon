@@ -641,3 +641,39 @@ to be positive across both trials. Use the 99-bet bound at threshold
 1200 for a 1% family error allowance. This measures full-game
 transfer of the same weights. The opponents and format remain
 experimental.
+
+### Full battle verification
+
+Use the same staged release procedure as for opening search. The
+executable with SHA-256
+`509d7a02c48eb045c22f1ed746499dc061acd68e1136af04d0d4efa87af31c55`
+checked 965208 distinct rosters in 44.17 s on the shared M5 Max.
+Each calibration stage has three blocks in rival order. Trial uses
+192 blocks of 64 pairs, 32 per window in the order in the table.
+
+```sh
+"$engine" random-match reserve
+"$engine" random-match play smoke 6 0 > "$smoke/000.tsv"
+"$engine" random-match verify smoke 6 "$smoke"
+```
+
+Each row covers one game. Player 0 is Exchange48, 1 is Visits and
+2 is the fit. Read the final field as a sequence of mode, displayed
+menu index, observed iterations and process CPU nanoseconds.
+The second digest covers the projected states in decision order.
+The verifier regenerates those states, checks the menu and
+deterministic fallback choices, plays against the original rival
+and replays the resulting tape. It checks recorded work and clocks
+for consistency. Timing and stochastic votes cannot be reproduced
+from the selected actions. Replacing a menu index with 255, changing
+either digest or setting CPU to 250000001 ns all failed replay.
+
+All [48 smoke games](../probes/search/evidence/random/match-smoke.tar.gz)
+[replayed](../probes/search/evidence/random/match-smoke.txt) with
+391 of 409 nontrivial requests searched by Visits and 316 of 332 by
+the fit. In the latter, 14 lacked complete projections and two
+returned no search choice. The [work ledger](../probes/search/evidence/random/match-smoke-work.tsv)
+covers 18128100 iterations. Visits used 9.643 CPU s and fitted replies
+8.125 s. Collection took 25.29 s elapsed and 23.58 CPU s at peak RSS
+81166336 bytes. Verification took 6.40 s elapsed and 5.96 CPU s.
+Keep the six batches through the three calibration blocks.

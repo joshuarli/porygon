@@ -12,6 +12,7 @@ mod play;
 mod prior;
 #[path = "../../../crates/porygon/examples/arena/interval.rs"]
 mod interval;
+pub(super) mod matches;
 use prior::{Bank,Opening,Result,Root,generate,generator,opening};
 use play::{Cost,intervene,points};
 
@@ -131,9 +132,9 @@ fn decide(engine: &Projection, plan: &Plan, root: &Root, rng: &mut BattleRng) ->
     Ok(outcome)
 }
 
-struct Screen {
+struct Screen<P=Bank> {
     source: TeamGenerator,
-    bank: Bank,
+    bank: P,
     base: Exchange,
     visits: Projection,
     fit: Projection,
@@ -144,6 +145,12 @@ impl Screen {
     fn new(batches: &str, bank_size: usize) -> Result<Self> {
         let source = generator()?;
         let bank = Bank::build(&source,bank_size,&mut HashSet::new())?;
+        Self::with_prior(batches,source,bank)
+    }
+}
+
+impl<P> Screen<P> {
+    fn with_prior(batches: &str, source: TeamGenerator, bank: P) -> Result<Self> {
         Ok(Self { source, bank, base:Exchange::decode(include_str!("../../../crates/porygon/tests/fixtures/exchange48.txt"))?,
             visits:guarded("guarded-paced-visits:11")?,
             fit:guarded(&format!("guarded-fitted-replies:{batches}"))?,
@@ -171,6 +178,9 @@ impl Screen {
         format!("gen9randombattle-search-1\t{}\t{}\n{HEADER}\n",hex(&id.digest()),rival.name())
     }
 
+}
+
+impl Screen {
     fn row(&self, teams: &[Team;2], draw: u64, me: SideId, rival: &dyn Agent, saved: Option<&str>) -> Result<Row> {
         let start = clock()?;
         let battle = opening(&teams[0],&teams[1],SideId::P1,stream_seed(draw,Stream::Battle))?;

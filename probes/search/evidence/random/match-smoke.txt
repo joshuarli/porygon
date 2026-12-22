@@ -1,0 +1,4 @@
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=956825600 pairs=8 matched=false covered=true Cost { games: 48, turns: 928, decisions: 2273, refused: 0 }
+player=0 points=16 Meter { cpu: 1809000, peak: 55000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=26 Meter { cpu: 9642547000, peak: 35443000, iterations: 10353000, forced: 12, locked: 0, unsupported: 18, empty: 0, searched: 391 }
+player=2 points=28 Meter { cpu: 8124523000, peak: 38665000, iterations: 7775100, forced: 8, locked: 0, unsupported: 14, empty: 2, searched: 316 }
