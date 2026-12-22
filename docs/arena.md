@@ -77,6 +77,33 @@ Use `a0` through `a7` and `b0` through `b7` for the trial directories.
 Assemble the CPU rows (see [the allocation procedure](paired-search.md#allocation-calibration-and-live-screen))
 in seed and seat order with one header at `$raw/cpu.tsv` before packing.
 
+### Matched v10 development baseline
+
+The [frozen run](../probes/search/evidence/v10-paced) at 32fe0a4
+scored **482/1024 (47.07%)**. Both windows matched measured
+process CPU. The adjusted paired interval of 40.03–54.11% includes
+parity. This trial used fresh draws and a different budget from v9.
+
+| First seed | Native / rival CPU s | Ratio | Points / 512 | Neither, one, both wins |
+| --- | --- | ---: | ---: | --- |
+| 491520000 | 331.838 / 341.053 | 0.973 | 226 | 63, 160, 33 |
+| 494796800 | 333.971 / 345.645 | 0.966 | 256 | 46, 164, 46 |
+
+All games replayed both individually and from the archive.
+The [block ledger](../probes/search/evidence/v10-paced.tsv)
+records 28722 decisions, 27247 searches, 616 fallbacks and
+616340000 iterations. Two searches stopped before five samples.
+The other 859 decisions were forced. The projection reported
+unmodeled Light Clay, Leppa Berry and Scope Lens. The four-worker
+run took 361.63 seconds on a busy M5 Max with 1373.86 combined CPU
+seconds and peak child RSS of 89587712 bytes. The [Showdown check](qualification.md#archived-arena-decisions)
+matched all 1024 games and 17 alternative switches. Replaying decisions
+does not regenerate searches or remeasure CPU.
+
+```sh
+target/release/examples/v4 v10-paced verify probes/search/evidence/v10-paced
+```
+
 ## Internal actions and v9
 
 The [Showdown replay](qualification.md#archived-arena-decisions)

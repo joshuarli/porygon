@@ -78,6 +78,12 @@ at 6551dac scored 234/512 (45.70%, adjusted paired interval
 and retained all ten reverse contradictions. Keep this spending
 control for v9. Retire 128 pairs at each of 416153600 and 419430400.
 
+The [v10 development baseline](arena.md#matched-v10-development-baseline)
+at 32fe0a4 scored 482/1024 (47.07%, adjusted paired interval
+40.03–54.11%). Both windows matched spending. Retire the 64
+calibration pairs at 488243200 and 256 pairs at each of 491520000
+and 494796800. Keep Paced Visits with ten batches as the v10 control.
+
 The [common-seed controls](projection.md#search-prior-size-and-fallback)
 lost 15 wins against v7 and 26 against Simple when search was removed
 over 64 games each. Compute also fell sharply. The smaller prior
@@ -158,7 +164,7 @@ target/release/examples/transfer leads "$f/lead48.txt"
    [V10](arena.md#v10-and-successive-ice-face-changes) addresses the
    intermediate Eiscue form assertion on the failed v9 allocation
    screen. Retire seed 465305825 and four smoke pairs at 484966400.
-   Calibrate a fresh matched baseline and retain all incomplete runs.
+   Use the v10 baseline for new comparisons and retain all incomplete runs.
    The [v9 correction](arena.md#internal-actions-and-v9) restored
    switches on 120 of 69936 recorded requests. Visits21k missed
    [CPU matching](arena.md#v9-fixed-work-calibration) on both repeats
@@ -214,10 +220,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    controls frozen. Require calibration gains and evidence of useful
    search coverage on shared positions before another refill trial.
 4. The [archived differential](qualification.md#archived-arena-decisions)
-   matched all 3584 bounded v4, v5, v8 and v9 games including trapped,
+   matched all 4608 bounded v4, v5, v8, v9 and v10 games including trapped,
    locked, revival, Illusion and recharge events on recorded paths.
-   All 207 [alternative switches](qualification.md#alternative-switches)
-   under possible trapping agreed, including 106 refusals. Preserve
+   All 224 [alternative switches](qualification.md#alternative-switches)
+   under possible trapping agreed, including 110 refusals. Preserve
    the conservative upstream policy. The [512 v3 games](laboratory.md#v3-intervention-replay)
    passed the same differential. The single-factor replay cleared
    all 12 Avalanche cases. V9 retained 18 of 33 discrepancies. Trace

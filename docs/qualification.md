@@ -86,10 +86,10 @@ Exhaustive interactions and competitive strength remain open.
 
 ## Archived arena decisions
 
-All 3584 games in four Sets archives matched pinned Showdown on
+All 4608 games in five Sets archives matched pinned Showdown on
 macOS arm64 with Node 26.14.0. The [per-game receipts](../probes/search/evidence/oracle)
-identify the exact replays. They include 353868 random words, 224310
-requests including waits and 195956 recorded choices across both players.
+identify the exact replays. They include 456135 random words, 289778
+requests including waits and 253238 recorded choices across both players.
 The bounded v4 paired receipt was rebuilt from the original outcome
 ledger and checked against every replay. The verifier also checks the
 paired receipt for the CPU trials.
@@ -100,6 +100,7 @@ paired receipt for the CPU trials.
 | v5 | 512 | 50965 | 31666 | 27671 | 184 | 5 | 94 | 28 | 0 | 14627 | 10 |
 | v8-21k | 512 | 50185 | 32054 | 28025 | 177 | 11 | 130 | 20 | 0 | 14179 | 9 |
 | v9-paced | 512 | 50103 | 31914 | 27851 | 190 | 7 | 141 | 9 | 0 | 14407 | 15 |
+| v10-paced | 1024 | 102267 | 65468 | 57282 | 329 | 6 | 208 | 38 | 1 | 29503 | 21 |
 
 The native replayer reconstructs the fast generator from the recorded
 battle seed and verifies each word against its bounded result. After
@@ -137,8 +138,9 @@ failed before publication. Neither policy receives any probe results.
 | v5 | 4 | 16 | 2 | 16 | 0 |
 | v8-21k | 6 | 24 | 12 | 10 | 9 |
 | v9-paced | 4 | 10 | 14 | 5 | 14 |
+| v10-paced | 5 | 13 | 4 | 8 | 4 |
 
-Both engines agreed on all 207 switches. The probes field in
+Both engines agreed on all 224 switches. The probes field in
 the per-game TSV lists seat, request number, accepted count and
 refused count for each case. The verifier derives the rival seat
 from the paired manifest and the match identity. Across v4 and v8,
@@ -206,8 +208,8 @@ cargo build --locked --offline --release -p porygon --example v4
 cargo build --locked --offline --release --manifest-path probes/search/Cargo.toml --target-dir target/search --example oracle
 o=target/search/release/examples/oracle
 e=probes/search/evidence
-for trial in bounded v5 v8-21k v9-paced; do
-  case "$trial" in bounded) tag=v4;; v5) tag=v5;; v8-21k) tag=v8;; v9-paced) tag=v9;; esac
+for trial in bounded v5 v8-21k v9-paced v10-paced; do
+  case "$trial" in bounded) tag=v4;; v5) tag=v5;; v8-21k) tag=v8;; v9-paced) tag=v9;; v10-paced) tag=v10;; esac
   dir="$TMPDIR/cases-$tag"
   target/release/examples/v4 "$trial" verify "$e/$trial" || exit 1
   "$o" emit "$e/$trial" "$dir" || exit 1
@@ -224,7 +226,9 @@ Four workers on a busy M5 Max used 1052.48, 212.77, 183.21 and
 Node runs. Peak child RSS was 232652800 bytes. The first three
 archives reused the initial captures outside the 28 games with
 possible trapping. Those 28 games ran again with the probe. The
-listed times exclude that rerun, export and comparison.
+listed times exclude that rerun, export and comparison. V10 ran
+separately with three workers. Its Node check used 318.64 CPU
+seconds and 236650496 bytes peak child RSS.
 
 ## Ice Face restored and broken in one update
 
