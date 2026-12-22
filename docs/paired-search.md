@@ -640,3 +640,39 @@ cover shortlisting, replies and continuation decisions. Forced
 choices can return without a search or fallback. The unobserved
 hypothetical sets, stochastic searches, partial work and restriction
 to close supported pairs all limit interpretation.
+
+## Distilling the complete Visits policy
+
+Freeze the first generation at the [v9 spending control](arena.md#matched-v9-development-baseline).
+Run Paced Visits with 11 fixed batches on **both** sides of each
+fresh Sets game, including the opening. The same engine chooses the
+action, replies and all continuations. No branch follows Student32.
+Collect the per-sample root counts over the whole visible menu and
+the terminal outcome. Retain forced decisions, unsupported roots,
+short searches and refusals in the game record. Checksum the record,
+replay the decisions and check the reported winner and turns.
+
+Reserve four smoke games at 442368000. Fit on 2048 games at
+445644800 and score once on 512 games at 448921600, using one game
+per seed with independent agent streams. Reject shared team rosters
+between draws or with the 4096-team prior. Neither actual nor sampled
+hidden sets, opponent requests or the outcome enter the model.
+Use the existing observation-only Student features,
+16 hidden units, fixed initial weights, shuffle sequence and 12 passes.
+Train two otherwise identical policies. The soft target averages the
+normalized visit distributions with equal weight per completed sample.
+The hard target is the action played. Fit on representable move and
+forced-switch menus with at least two choices and a successful search.
+Keep zeros on all shown options that received no visits. Preview has
+no Student features. Report exclusions.
+
+For each held-out game average the full teacher mass on each policy's
+chosen action over eligible roots of both seats. Compare each fitted
+policy to Student32 and Exchange48 on the same roots. For games with
+no eligible decisions take zero difference. Use the 99-bet lower
+bound at threshold 80 for four one-sided comparisons. A candidate
+must beat both controls. If both pass prefer the one with more held-out
+mass, breaking ties toward the soft target. Also report top-choice
+agreement. This measures imitation only. Evaluate any use of the model
+to allocate search on fresh games, including an allocation control
+without the model, before considering a second generation.
