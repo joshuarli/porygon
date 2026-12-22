@@ -18,7 +18,7 @@ fn reraise(signal: i32) {
 
 pub(super) fn watch_signals() -> std::io::Result<()> {
     for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT] {
-        // SAFETY: only single-threaded offline analysis commands own these process-wide handlers.
+        // SAFETY: offline tools set these process-wide handlers before launching workers.
         if unsafe { libc::signal(sig, stop as *const () as libc::sighandler_t) } == libc::SIG_ERR {
             return Err(std::io::Error::last_os_error());
         }
@@ -30,7 +30,7 @@ pub fn pending() -> bool { STOP.load(Ordering::Relaxed) != 0 }
 
 pub fn checkpoint() {
     if pending() {
-        eprintln!("interrupted, rerun to restart the unfinished block");
+        eprintln!("interrupted, saved work kept. Rerun to restart any unfinished block.");
         reraise(STOP.load(Ordering::Relaxed));
     }
 }

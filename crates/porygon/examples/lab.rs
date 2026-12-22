@@ -1,31 +1,9 @@
 use std::{env, fs, path::Path, process::Command};
-use porygon::{Outcome, Shard, contract::match_id, shard::hex, teams::OPPONENT_MASK};
+use porygon::{shard::hex, teams::OPPONENT_MASK};
 
-fn receipt(dir: &Path, first: u64, count: u64, expected: &str) -> Result<Vec<f64>, String> {
-    let text = fs::read_to_string(dir.join("pairs.tsv")).map_err(|e| e.to_string())?;
-    let mut lines = text.lines();
-    let fields: Vec<_> = lines.next().ok_or("missing header")?.split('\t').collect();
-    let ["experimental-pairs-1", id, policy, opponent] = fields.as_slice() else { return Err("invalid header".into()); };
-    if lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("invalid manifest or columns".into()); }
-    if *id != expected { return Err("unexpected match configuration".into()); }
-    let roles = porygon::shard::recorded_seats(&format!("{policy}/{opponent}"),id)?;
-    let mut scores = Vec::new();
-    for seed in first..first.checked_add(count).ok_or("overflow")? {
-        let mut row = lines.next().ok_or("missing pair")?.split('\t');
-        if row.next() != Some(&seed.to_string()) { return Err("wrong seed".into()); }
-        let mut score = 0.;
-        for (i, seat) in [Outcome::P1, Outcome::P2].into_iter().enumerate() {
-            let key = match_id(&roles[i], seed, false);
-            let shard = Shard::read(&dir.join(format!("{key}.shard")))?;
-            if shard.match_id != key || row.next() != Some(shard.outcome.as_str()) { return Err("receipt mismatch".into()); }
-            score += match shard.outcome { Outcome::Draw => 0.25, Outcome::P1 | Outcome::P2 => if shard.outcome == seat { 0.5 } else { 0. }, Outcome::Aborted => return Err("aborted".into()) };
-        }
-        if row.next().is_some() { return Err("extra seat".into()); }
-        scores.push(score);
-    }
-    if lines.next().is_some() { return Err("extra pair".into()); }
-    Ok(scores)
-}
+#[path = "arena/runner.rs"]
+mod runner;
+use runner::{ResultBox, launch, publish, receipt};
 
 fn evidence(xs: &[f64], sign: f64) -> f64 {
     let logs: Vec<f64> = (1..100).map(|k| xs.iter().map(|x| (sign * x * k as f64 / 100.).ln_1p()).sum()).collect();
@@ -33,23 +11,8 @@ fn evidence(xs: &[f64], sign: f64) -> f64 {
     max + (logs.iter().map(|v| (v-max).exp()).sum::<f64>() / 99.).ln()
 }
 
-type ResultBox<T> = Result<T, Box<dyn std::error::Error>>;
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Verdict { Advance, Reject, Inconclusive }
-
-fn publish(path: &Path, contents: &[u8]) -> ResultBox<()> {
-    if !path.try_exists()? {
-        let tmp = path.with_extension(format!("{}-{}.tmp", std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()));
-        fs::write(&tmp, contents)?;
-        let result = fs::hard_link(&tmp, path);
-        fs::remove_file(tmp)?;
-        if let Err(e) = result && e.kind() != std::io::ErrorKind::AlreadyExists { return Err(e.into()); }
-    }
-    if fs::read(path)? != contents { return Err(format!("frozen input changed at {}", path.display()).into()); }
-    Ok(())
-}
 
 fn round(candidate: &str, control: &str, first: u64, block: &str, count: &str, root: &Path) -> ResultBox<()> {
     if first % 32768 != 0 { return Err("round start must be a multiple of 32768".into()); }
@@ -110,21 +73,13 @@ its local population only when all three tests pass. External qualification is s
     Ok(())
 }
 
-fn launch(binary: &Path, policy: &str, identify: bool) -> Command {
-    let mut cmd = Command::new(binary);
-    if identify { cmd.arg("identify"); }
-    if let Some(method) = policy.strip_prefix("projection:") {
-        cmd.env("PORYGON_SEARCH", method).arg("projection");
-    } else {
-        cmd.arg(policy);
-    }
-    cmd
-}
-
 fn screen(args: &[String]) -> ResultBox<Verdict> {
     let [a,b,opponent,budget,cap,start,block,blocks,root] = args else {
         return Err("lab POLICY POLICY OPPONENT SAMPLE_MS CAP_MS START BLOCK_SIZE BLOCKS OUT".into());
     };
+    if cap=="adjudicate" {
+        return Err("use the window example for adjudication, the lab screen checks only terminal scores".into());
+    }
     let first = start.parse::<u64>()?;
     let size = block.parse::<u64>()?;
     let count = blocks.parse::<u64>()?;
@@ -232,7 +187,7 @@ fn betting_direction() {
 #[test]
 fn validates_seats_and_policy() {
     use pikapro::SideId;
-    use porygon::Manifest;
+    use porygon::{Manifest, Outcome, Shard};
     let dir = std::env::temp_dir().join(format!("lab-test-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let hash = hex(&Manifest::gen9ou("pikapro-teams:sets", "A/B").hash());
@@ -248,4 +203,10 @@ fn validates_seats_and_policy() {
     fs::write(&path, text.replace("p1\tp2", "p2\tp1")).unwrap();
     assert!(receipt(&dir, 123, 1, &hash).is_err());
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn never_rank_adjudicated_games_by_terminal_scores_alone() {
+    let args=["a","b","v11:prior","5","adjudicate","1","1","1","out"].map(str::to_string);
+    assert!(screen(&args).unwrap_err().to_string().contains("window"));
 }

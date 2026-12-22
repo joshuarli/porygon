@@ -56,6 +56,67 @@ over many screens. Never promote on a development result. Reserve fresh
 teams and control multiplicity for qualification. Parallel exploratory
 blocks are separate screens. Do not combine selected early stops.
 
+## Running adjudicated tournaments
+
+The lab screen compares terminal outcomes. It rejects `adjudicate`.
+For new guarded projection versus v11 comparisons use the
+[deadline window](arena.md#verifying-a-full-deadline-window) runner.
+Preregister both windows, the exact player and adapter, the seed
+schedule, worker limit, cost calibration, scoring target and any
+independent replay requirements. Keep previous ceiling experiments
+under their original rules.
+
+Build the two examples. Use the [v11 environment](arena.md) and
+point `PORYGON_SEARCH_BIN` at the staged challenger. The command below
+exercises the coordinator on 33 retired pairs. It cannot qualify a
+player.
+
+```sh
+cargo build --offline --locked --release -p porygon --example transfer
+cargo build --offline --locked --release --manifest-path probes/search/Cargo.toml --target-dir target/search --example window
+target/search/release/examples/window target/release/examples/transfer \
+  projection:guarded-fitted-replies:5 "v11:$PRIOR" 5 1101004800 33 1 costs rehearsal
+```
+
+Use `costs` for calibration. A numeric target of 35, 50, 55, 60
+or 70 requires both lower bounds to clear that percentage. Both
+modes enforce matched aggregate CPU and reliability. Give each
+window its own directory. The first invocation binds executable
+digests, the arena manifest, first seed, pair count, worker count and
+target in `config`. An exclusive lock prevents overlapping coordinators.
+
+Workers play at most 32 pairs per block. Each first attempt retains
+its log. The runner checks both seats, replays commands and clock
+keys, writes a digest of the block's file names and contents, then
+publishes by rename. Rerun identically to reuse checked blocks.
+Ctrl-C drains active blocks and exits by signal. A second Ctrl-C
+can force exit. An incomplete attempt or changed block stops the
+window. Keep its records and retire its schedule. The final check
+replays all blocks together and applies the gates once per window.
+
+### Interrupting a deadline window
+
+A one-worker rehearsal on the shared M5 Max used the c236a10
+search executable and the first 33 retired pairs above. SIGINT
+arrived during block 0000. The coordinator refused a simultaneous
+writer and exited by SIGINT after preserving 64 games. On restart
+it played exactly two more games. A third run dispatched zero.
+The [saved blocks](../probes/search/evidence/deadlines/resume.tar.gz)
+reproduced the [same rejection](../probes/search/evidence/deadlines/resume.txt)
+after extraction. Both seats replayed, all 3812 requests were on
+time and 47.378243 versus 50.530981 CPU s missed the 5% gate.
+No score was released. This exercises interruption and rejection
+only. The original eight-block result stands.
+
+```sh
+tar -xzf probes/search/evidence/deadlines/resume.tar.gz
+transfer deadline-window cf578d1fc14cfd6d9939eee141b21499c9ffa7eb0d1548150587d065c439fcd3 1101004800 33 costs blocks
+```
+
+The checker exits 1. Further tests rejected a different target,
+a missing block, an altered clock file, a missing verification
+record and duplicate pending data before dispatch.
+
 ## Development population
 
 A round runs three screens against SimpleHeuristics, reduced duel and

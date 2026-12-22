@@ -1,0 +1,4 @@
+id=cf578d1fc14cfd6d9939eee141b21499c9ffa7eb0d1548150587d065c439fcd3 first=1101004800 pairs=33 blocks=2 digest=e8c0deda83bd26e957410127c798e4e813ecddb48bbf0556e11974a9ea1abc56
+challenger=Costs { decisions: 1902, cpu_ns: 47378243000, peak_ns: 49518000, late: 0, affected: 0 } reliable=true
+rival=Costs { decisions: 1910, cpu_ns: 50530981000, peak_ns: 86594000, late: 0, affected: 0 } reliable=true
+matched=false

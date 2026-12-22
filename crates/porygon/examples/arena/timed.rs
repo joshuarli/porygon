@@ -35,7 +35,9 @@ fn replay(source: &Teams, tape: &Shard) -> Result<()> {
     Ok(())
 }
 
-const SIZE: usize = 32;
+#[path = "window_plan.rs"]
+mod plan;
+use plan::SIZE;
 const THRESHOLD: f64 = 6400.;
 
 struct Window<'a> {
@@ -157,11 +159,7 @@ pub(super) fn audit(dir: &Path) -> Result<()> {
 }
 
 pub(super) fn window(id:&str, first:u64, pairs:usize, gate:&str, dir:&Path) -> Result<()> {
-    let target=match gate {
-        "costs" => None,
-        "35" | "50" | "55" | "60" | "70" => Some(gate.parse::<f64>().map_err(|_|"invalid target")?/100.),
-        _ => return Err("expected costs or a milestone percentage".into()),
-    };
+    let target=plan::target(gate)?;
     porygon::shard::parse_hex32(id)?;
     if pairs==0 || first.checked_add(pairs as u64).is_none() { return Err("invalid window range".into()); }
     let blocks=pairs.div_ceil(SIZE);
