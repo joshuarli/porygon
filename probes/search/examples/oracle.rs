@@ -45,6 +45,10 @@ oracle paired PATH/TO/oracle.mjs ARENA_ARCHIVE NEW_DIR
   Compare up to 4096 complete seat pairs in one pinned Node process.
   Save results.tsv after a complete pass and retain the first failing scenario and trace.
   Example: oracle paired ./showdown-oracle/oracle.mjs probes/search/evidence/v10-paced receipts
+oracle interrupted PATH/TO/oracle.mjs INCOMPLETE_ARCHIVE REFERENCE_BLOCK FIRST FAILED_SEED FAILED_SEAT NEW_DIR
+  Replay only the completed games before an interruption under the reference block's pair identity.
+  Supply the challenger seat at the failure. Write prefix.tsv for mechanics checks only.
+  Example: oracle interrupted ./showdown-oracle/oracle.mjs a044-fit a000-fit 1032193408 1032193430 P2 check
 oracle order ARENA_ARCHIVE
   Offline only. Check both roles and report pre-turn Choice Scarf status for move-order audits.
   Example: oracle order a00-fit > order.tsv
@@ -261,11 +265,19 @@ fn seats(input: &Path) -> Result<[Manifest; 2]> {
     porygon::shard::recorded_seats(&format!("{challenger}/{rival}"),id)
 }
 
-enum Mode {
+struct Interruption<'a> {
+    reference: &'a Path,
+    first: u64,
+    failed: u64,
+    seat: SideId,
+}
+
+enum Mode<'a> {
     Order(String),
     Emit,
     Check,
     Paired(batch::Oracle),
+    Interrupted(batch::Oracle,Interruption<'a>),
 }
 
 #[derive(Default)]
@@ -280,6 +292,22 @@ impl Pairs {
         Ok(())
     }
 
+    fn interrupted(&self, stop: &Interruption<'_>) -> Result<()> {
+        let n=stop.failed.checked_sub(stop.first).ok_or("failure precedes first seed")?;
+        if n>=4096 || self.0.is_empty() || self.0.len()!=n as usize+stop.seat.index() {
+            return Err("wrong number of draws before interruption".into());
+        }
+        for seed in stop.first..stop.failed {
+            if self.0.get(&seed)!=Some(&[true,true]) {
+                return Err(format!("incomplete pair before interruption at {seed}"));
+            }
+        }
+        if stop.seat==SideId::P2 && self.0.get(&stop.failed)!=Some(&[true,false]) {
+            return Err("expected exactly the first seat of the interrupted pair".into());
+        }
+        Ok(())
+    }
+
     fn complete(&self) -> Result<()> {
         if self.0.is_empty() || self.0.values().any(|seats| *seats!=[true,true]) {
             return Err("expected both seats on every draw".into());
@@ -288,10 +316,18 @@ impl Pairs {
     }
 }
 
-fn process(mut mode: Mode, input: &Path, directory: &Path) -> Result<u64> {
+fn process(mut mode: Mode<'_>, input: &Path, directory: &Path) -> Result<u64> {
     let mut pairs = Pairs::default();
     let source = Teams::gen9ou_sets()?;
-    let manifests = seats(input)?;
+    let manifests = match &mode {
+        Mode::Interrupted(_,stop) => {
+            if input.join("pairs.tsv").try_exists().map_err(|e|e.to_string())? {
+                return Err("interrupted archive already has a receipt".into());
+            }
+            seats(stop.reference)?
+        }
+        _ => seats(input)?,
+    };
     let mut summary = String::from("seed\tmatch\tdraws\trequests\tchoices\tmoves\ttrapped\tmaybe_trapped\tlocked\trecharge\treviving\ttera\treplace\tswitch_accepted\tswitch_trapped\trival\trival_accepted\trival_trapped\tprobes\n");
     let n = archive::visit(input, |tape, _| {
         if interrupt::pending() { return Err("interrupted".into()); }
@@ -310,7 +346,7 @@ fn process(mut mode: Mode, input: &Path, directory: &Path) -> Result<u64> {
                 return order::add(out,&game,tape.match_seed,challenger,&tape.decisions);
             }
             Mode::Check => game.check(&directory.join(format!("{key}.trace")),challenger.foe()),
-            Mode::Paired(server) => {
+            Mode::Paired(server) | Mode::Interrupted(server,_) => {
                 pairs.record(tape.match_seed,challenger)?;
                 server.paired(&game,challenger.foe(),directory,&key)
             }
@@ -331,6 +367,11 @@ fn process(mut mode: Mode, input: &Path, directory: &Path) -> Result<u64> {
             server.finish().map_err(|e| e.to_string())?;
             pairs.complete()?;
             fs::write(directory.join("results.tsv"),summary).map_err(|e| e.to_string())?;
+        }
+        Mode::Interrupted(server,stop) => {
+            server.finish().map_err(|e| e.to_string())?;
+            pairs.interrupted(&stop)?;
+            fs::write(directory.join("prefix.tsv"),summary).map_err(|e| e.to_string())?;
         }
     }
     Ok(n)
@@ -511,11 +552,29 @@ fn main() -> Result<()> {
         interrupt::watch_signals().map_err(|e| e.to_string())?;
         return random::check(oracle.as_ref(),input.as_ref(),out.as_ref());
     }
-    if let [command,oracle,input,out] = args.as_slice() && command == "paired" {
+    if let [command,oracle,input,rest @ ..] = args.as_slice() && (command=="paired" || command=="interrupted") {
+        let (stop,out)=match rest {
+            [out] if command=="paired" => (None,out),
+            [reference,first,failed,seat,out] if command=="interrupted" => {
+                let first=first.to_str().and_then(|s|s.parse().ok()).ok_or("invalid first seed")?;
+                let failed=failed.to_str().and_then(|s|s.parse().ok()).ok_or("invalid failed seed")?;
+                let seat=match seat.to_str() {
+                    Some("P1") => SideId::P1,
+                    Some("P2") => SideId::P2,
+                    _ => return Err("expected failed challenger seat P1 or P2".into()),
+                };
+                (Some(Interruption {reference:reference.as_ref(),first,failed,seat}),out)
+            }
+            _ => usage(),
+        };
         interrupt::watch_signals().map_err(|e| e.to_string())?;
         fs::create_dir(out).map_err(|e| format!("{out:?}: {e}"))?;
         let server = batch::Oracle::new(oracle.as_ref()).map_err(|e| e.to_string())?;
-        let result = process(Mode::Paired(server),input.as_ref(),out.as_ref());
+        let mode=match stop {
+            Some(stop) => Mode::Interrupted(server,stop),
+            None => Mode::Paired(server),
+        };
+        let result = process(mode,input.as_ref(),out.as_ref());
         interrupt::checkpoint();
         eprintln!("{} games",result?);
         return Ok(());
@@ -657,4 +716,46 @@ fn registered_teams_replay_with_the_public_fixture_and_draw_stream() {
     assert_eq!(game.replay.requests.iter().map(Vec::len).sum::<usize>(),48);
     assert_eq!(game.replay.battle.result().unwrap().winner,Some(SideId::P2));
     assert!(submitted(42,&root.join("2.team"),&root.join("1.team"),&root.join("commands")).is_err());
+}
+
+#[test]
+fn interrupted_prefix_keeps_a_lone_first_seat_without_qualifying_a_pair() {
+    let mut pairs=Pairs::default();
+    let mut stop=Interruption {reference:Path::new("."),first:41,failed:42,seat:SideId::P1};
+    assert!(pairs.interrupted(&stop).is_err());
+    pairs.record(41,SideId::P1).unwrap();
+    assert!(pairs.interrupted(&stop).is_err());
+    pairs.record(41,SideId::P2).unwrap();
+    pairs.interrupted(&stop).unwrap();
+    let mut wrong=Pairs(pairs.0.clone());
+    wrong.record(42,SideId::P2).unwrap();
+    pairs.record(42,SideId::P1).unwrap();
+    assert!(pairs.interrupted(&stop).is_err());
+    stop.seat=SideId::P2;
+    pairs.interrupted(&stop).unwrap();
+    assert!(wrong.interrupted(&stop).is_err());
+    assert!(pairs.complete().is_err());
+    pairs.record(42,SideId::P2).unwrap();
+    assert!(pairs.interrupted(&stop).is_err());
+    pairs.complete().unwrap();
+}
+
+#[test]
+fn interrupted_prefix_requires_exact_contiguous_seeds_before_failure() {
+    let mut pairs=Pairs::default();
+    let mut stop=Interruption {reference:Path::new("."),first:20,failed:22,seat:SideId::P1};
+    for seed in [20,22] {
+        for seat in SideId::BOTH { pairs.record(seed,seat).unwrap(); }
+    }
+    assert!(pairs.interrupted(&stop).is_err());
+    stop.failed=19;
+    assert!(pairs.interrupted(&stop).is_err());
+    stop.failed=u64::MAX;
+    assert!(pairs.interrupted(&stop).is_err());
+    stop.first=22;
+    stop.failed=22;
+    stop.seat=SideId::P2;
+    let mut one=Pairs::default();
+    one.record(22,SideId::P1).unwrap();
+    one.interrupted(&stop).unwrap();
 }

@@ -871,3 +871,29 @@ with 203800576 bytes peak process RSS. The release oracle SHA-256 was
 `cf2ba97bc1295bfd3992bfa1ee1acb81f4a56d0ef510b4c2e8b2e2039cdceef1`.
 The native tests also reject the attempt to select Power Whip after
 Switcheroo. The Showdown request marked all three alternatives disabled.
+
+## Interrupted arena blocks
+
+A request can fail after the first seat of a pair has finished.
+Use `oracle interrupted` for a mechanics comparison when the original
+archive lacks a pair receipt. Provide a reference block with the same
+frozen pair identity, the scheduled first seed and the failing seed
+and challenger seat from the error log. For example, from the 250 ms
+[Platinum experiment](challenger.md#a-slow-v11-request), run
+
+```sh
+oracle interrupted "$ORACLE" a044-fit a000-fit 1032193408 1032193430 P2 checked
+```
+
+Require every earlier seed in the block exactly once in each seat.
+On a P2 failure also require the completed P1 game at the failing
+seed. Reject gaps, duplicates, other games, mismatched manifests
+and blocks that already have a receipt. The output `prefix.tsv`
+records only the completed games. Keep `oracle paired` for full
+blocks. Neither command can qualify an interrupted tournament.
+
+The example compared 45 games with pinned Showdown including the
+last unpaired P1 game. Changing the failure seed or seat, pointing
+at the 500 ms reference, or supplying the complete a000-fit as
+input failed without publishing a prefix. The regular paired check
+accepted all 64 games in a000-fit.
