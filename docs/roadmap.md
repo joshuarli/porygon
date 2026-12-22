@@ -271,8 +271,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    under possible trapping agreed, including 110 refusals. Preserve
    the conservative upstream policy. The [512 v3 games](laboratory.md#v3-intervention-replay)
    passed the same differential. The single-factor replay cleared
-   all 12 Avalanche cases. V9 retained 18 of 33 discrepancies. Trace
-   the remaining cases, Choice item, Throat Chop and Substitute warnings.
+   all 12 Avalanche cases. V9 retained 18 of 33 discrepancies. The
+   [transition audit](arena.md#move-order-and-same-name-volatiles)
+   isolated four retracted Scarf assignments and two premature Throat
+   Chop removals. V6 retained both Substitute effects. Check the
+   order and volatile controls on unseen channels before a live change.
    The [same-update guard](arena.md#same-update-guard) retained 312
    entries at seven events including 419430433 P2 request 18.
    Restoring the [public Tera tag](arena.md#tera-on-an-illusion-users-return)

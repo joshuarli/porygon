@@ -32,6 +32,7 @@ import foul_play_v8
 import foul_play_v9
 import foul_play_v10
 import foul_play_menus
+import foul_play_controls as controls
 from foul_play_v8 import preceding_hit, slow_start_speed, upstream_speed
 
 upstream_form_change = protocol.form_change
@@ -156,11 +157,13 @@ def comatose_boots(battle: Battle, following: list[str]) -> None:
 
 class Audit(logging.Handler):
     def __init__(self, helper: Path | None = None, *, menus: bool = False,
-                 illusions: bool = False, control: str | None = None) -> None:
+                 illusions: bool = False, control: str | None = None, transitions: bool = False) -> None:
         super().__init__()
         self.helper = helper
         self.menus = menus
         self.illusions = illusions
+        self.transitions = transitions
+        self.move_handler = protocol.move
         self.reveal: str | None = None
         self.entry_tera: str | None = None
         self.context = {}
@@ -168,6 +171,27 @@ class Audit(logging.Handler):
         self.control = control
         self.inputs: dict[str, dict] = {}
         self.original = inference._do_check
+
+    def transition(self, event: str, **fields) -> None:
+        key = {k: self.context[k] for k in ("seed", "seat", "request")}
+        print(json.dumps({**key, "event": event, **fields}), flush=True)
+
+    def check_scarf(self, battle: Battle, lines: list[str]) -> None:
+        actor = battle.opponent.active
+        old = actor.item if actor else None
+        inference.check_choicescarf(battle, lines)
+        if actor and old != actor.item and actor.item == constants.CHOICE_SCARF:
+            actions = [protocol.normalize_name(line.split("|")[3]) for line in lines if line.startswith("|move|")]
+            self.transition("scarf", actor=actor.name, status=actor.status, moves=actions)
+
+    def track_move(self, battle: Battle, fields: list[str]) -> None:
+        side = battle.opponent if protocol.is_opponent(battle, fields) else battle.user
+        actor = side.active
+        action = protocol.normalize_name(fields[3])
+        active = action in {"substitute", "magnetrise", "throatchop"} and action in actor.volatile_statuses
+        self.move_handler(battle, fields)
+        if active and actor is side.active:
+            self.transition("volatile", actor=actor.name, action=action, kept=action in actor.volatile_statuses)
 
     def switch(self, battle: Battle, split_msg: list[str], switch_or_drag: str = "switch") -> None:
         if protocol.is_opponent(battle, split_msg):
@@ -197,6 +221,10 @@ class Audit(logging.Handler):
 
     @override
     def emit(self, record: logging.LogRecord) -> None:
+        if self.transitions:
+            if record.name == protocol.logger.name and record.levelno >= logging.WARNING:
+                self.transition("warning", message=record.getMessage())
+            return
         if self.menus:
             return
         message = record.getMessage()
@@ -304,6 +332,7 @@ def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False, re
         request = json.loads(line.removeprefix("|request|"))
         if request["side"]["id"] != audit.context["seat"].lower():
             raise ValueError("wrong perspective")
+        audit.context["request"] = request["rqid"]
         if request.get("teamPreview"):
             if audit.menus:
                 random.seed(1)
@@ -311,7 +340,7 @@ def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False, re
             lines = [line]
         if battle is None:
             raise ValueError("missing preview")
-        audit.context.update(request=request["rqid"], events=lines[:-1])
+        audit.context["events"] = lines[:-1]
         if not update(battle, "\n".join(normalize(battle, lines))):
             raise ValueError("unexpected wait")
         lines.clear()
@@ -344,16 +373,21 @@ def main() -> None:
                          help="inspect raw and constrained roots instead of damage warnings (v4 through v10)")
     reports.add_argument("--illusions", action="store_true",
                          help="trace reverse checks against a disguise revealed in the same update")
+    reports.add_argument("--transitions", action="store_true",
+                         help="trace inferred Choice Scarves, repeated volatile moves and protocol warnings")
     reports.add_argument("--roll-inputs", action="store_true",
                          help="include active stats, stages and native maxima for empty intersections")
-    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined", "stages", "scrappy", "illusion", "entry"),
-                        help="isolate a reverse check on v8 through v10, or guard same-update Illusion reveals on any adapter")
+    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined", "stages",
+                                              "scrappy", "illusion", "entry", "order", "throat"),
+                        help="isolate a reverse or protocol check on v8 through v10, or guard Illusion on any adapter")
     args = parser.parse_args()
+    if args.transitions and args.control not in {None, "order", "throat"}:
+        parser.error("--transitions supports only the order and throat controls")
     if args.control == "illusion":
         if args.menus or args.avalanche or args.shields_down or args.slow_start:
             parser.error("Illusion control requires the adapter's original damage checks")
     elif args.control and (args.adapter not in {"v8", "v9", "v10"} or args.menus or args.illusions):
-        parser.error("--control requires v8 through v10 reverse checks")
+        parser.error("--control requires v8 through v10 damage or transition checks")
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
     if revision != REVISION or version("poke-engine") != "0.0.48":
@@ -373,7 +407,8 @@ def main() -> None:
         FoulPlayConfig.search_time_ms = 5
     if args.illusions and args.avalanche:
         parser.error("--illusions requires the adapter's own damage checks")
-    audit = Audit(args.avalanche, menus=args.menus, illusions=args.illusions, control=args.control)
+    audit = Audit(args.avalanche, menus=args.menus, illusions=args.illusions, control=args.control,
+                  transitions=args.transitions)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
     live_rolls = args.adapter in {"v8", "v9", "v10"}
@@ -387,6 +422,14 @@ def main() -> None:
     boots = comatose_boots if args.control in {"comatose", "combined"} else inference.check_heavydutyboots
     observe = args.illusions or args.control == "illusion"
     switch = audit.switch if args.control == "entry" else upstream_switch
+    if args.transitions:
+        protocol.logger.addHandler(audit)
+    if args.control == "throat":
+        audit.move_handler = controls.throat_chop
+    elif args.adapter in {"v6", "v7"} or live_rolls:
+        audit.move_handler = foul_play_v6.move
+    priority = controls.priority_uncertain if args.control == "order" else controls.upstream_priority
+    modified = controls.speed_uncertain if args.control == "order" else controls.upstream_speed
     with patch.object(inference, "_do_check", audit.check), \
          patch.object(protocol, "switch_or_drag", switch), \
          patch.object(protocol, "check_heavydutyboots", boots), \
@@ -395,7 +438,10 @@ def main() -> None:
          patch.object(protocol, "get_damage_dealt", audit.observe if observe else upstream_damage), \
          patch.object(Battle, "get_effective_speed", speed), \
          patch.object(protocol, "form_change", shields_down if args.shields_down else form), \
-         patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7"} or live_rolls else protocol.move), \
+         patch.object(protocol, "move", audit.track_move if args.transitions else audit.move_handler), \
+         patch.object(inference, "can_have_priority_modified", priority), \
+         patch.object(inference, "can_have_speed_modified", modified), \
+         patch.object(protocol, "check_choicescarf", audit.check_scarf if args.transitions else protocol.check_choicescarf), \
          patch.object(protocol, "curestatus", cure_by_identity), \
          patch.object(protocol, "end_volatile_status", end_effect):
         replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter not in {"v3", "v4"},

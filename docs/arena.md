@@ -113,8 +113,9 @@ The [independent switch check](qualification.md#alternative-switches)
 accepted four alternatives at each of 491520048 P1 requests 14 and 15.
 It refused all three at 491520032 P2 request 14 and the single one at
 491520090 P1 request 39. The 16 empty reverse checks in 13 games and
-the Comfey Choice-item warning at 494796944 P1 reproduced on the
-recorded channels.
+the [Comfey inference](#move-order-and-same-name-volatiles) at
+494796944 (challenger P1, Foul Play P2) reproduced on the recorded
+channels.
 
 ```sh
 target/release/examples/channel blocks probes/search/evidence/v10-paced > "$TMPDIR/v10.channel"
@@ -1205,3 +1206,52 @@ on seed, seat, request and direction preserved the other 44 warnings
 including delivered events and rejected rows. On the shared M5 Max
 the three replays used 160.63, 161.44 and 318.36 CPU s. Maximum
 process RSS was 78659584 bytes.
+
+## Move order and same-name volatiles
+
+The offline [transition ledger](../probes/search/evidence/oracle/protocol.tsv)
+records the **Foul Play seat** and the request that delivered the
+events. A Scarf row records a new inference, never a confirmed item.
+A volatile row says whether an existing effect survived processing a
+move of the same name, before any explicit end. These controls leave
+the live adapters unchanged.
+
+```sh
+channel blocks probes/search/evidence/v10-paced > "$TMPDIR/v10.channel"
+python3 tools/foul_play_audit.py --adapter v10 --transitions "$PRIOR" < "$TMPDIR/v10.channel"
+python3 tools/foul_play_audit.py --adapter v10 --transitions --control order "$PRIOR" < "$TMPDIR/v10.channel"
+```
+
+On 1024 v10 games the order control removed two records. At
+494796944 P2 request 7 Comfey used Giga Drain. Upstream inferred
+Choice Scarf and retracted it on request 10 after a different move.
+The pinned Showdown Triage hook adds three priority stages on the
+heal flag. When Triage is known or still possible, skip order-based
+speed and item deductions on those moves. Also skip those deductions
+for a statused actor with unresolved Quick Feet. The pinned speed
+check handles paralysis but misses poison. Known Quick Feet already
+enters effective speed. The other 63 assignments and 25 volatile
+records matched. Both runs together took 589.47 CPU s with 78430208
+bytes peak process RSS on the shared M5 Max.
+
+For the selected group replay both seats at 494796944 plus four
+channels from the [reply archive](../probes/search/evidence/replies/paired.tar.gz).
+Run `channel` on a03-fit, a06-fit, a27-fit and b13-fit. Keep games
+642252896 P2, 642252995 P1, 642253686 P1 and 645530020 P2 respectively.
+Use v10 alone, then each control separately. The same rule prevented
+two additional Comfey assignments and one for badly poisoned Ursaring
+using Facade. Each had a subsequent retraction. Typhlosion was
+unaffected. These selected cases cannot estimate incidence.
+
+Use `--control throat` to keep the Throat Chop effect on the user
+through its own use of that move until the explicit end event.
+Lycanroc-Dusk lost the effect too soon at 642253686 P1 request 12.
+The same issue affected Bisharp at 412876815 P2 request 11. Run
+`channel nine0` from the [calibration archive](../probes/search/evidence/v9-calibration/games.tar.gz)
+and use v9 alone and with the control. The 32-game replays retained
+all three Scarf assignments and removed the single warning. Replay
+`channel blocks probes/search/evidence/v5` with v5 then v6 to
+reproduce the earlier six losses (four Magnet Rise and two Substitute)
+and zero after the v6 fix. The v9 and v5 comparisons took 18.87 and
+295.33 CPU s respectively. These are protocol effects on recorded
+choices. They do not measure downstream changes in strength.
