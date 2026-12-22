@@ -2000,3 +2000,41 @@ took 821.34 s elapsed, 753.43 CPU s and 32423936 bytes peak RSS.
 Keep both six-batch budgets and the 9110250 executable. Retire the
 unused confirmation. Alternate the two windows by block index,
 starting with one worker and using up to three more when available.
+
+## Direct tests of the next generation
+
+Assign separate Sets matches to the two [reply forecasts](#predicting-the-next-generation).
+Both face the first fitted filter with six fixed follow-up batches
+and the shared guard. Keep shortlist mass, vote weights and legal
+action checks fixed across all three policies. The refit changes
+only the eight coefficients fitted to the parent's self-play. The
+masked model also uses the five features from a second set of five
+searches. Conceal our private set from that second set of searches
+using the public battle history. Its visits predict replies only.
+Always charge the cost of these searches to the player.
+
+Run `transfer reserve-children windows.tsv` to extend the
+[sampled-reply schedule](#sampling-predicted-replies). The first
+five new rows cover refit and the last five cover masked. Each uses
+four smoke pairs, 256 calibration pairs, 256 pairs for a spending
+correction if needed, then two disjoint windows of 1024 pairs.
+The first draws are 924057600 and 940441600 respectively. Each
+subsequent window begins 3276800 draws later. Exclude all these
+rosters from other tests even when a comparison is skipped.
+
+Require passing forecast coverage and use only training coefficients.
+Test whether better prediction translates into better action selection.
+Treat the direct tests separately from forecast accuracy. Check the
+sum of player CPU across both seats within 5% of the parent in
+calibration and in **each** scoring window. Only spending may guide
+one budget correction. Require complete replay and a one-sided
+lower bound above 50% in each window for each candidate. Use
+threshold 1600 for the four comparisons, spending 0.0025 in total.
+A direct win still needs replication against independent opponents.
+
+The [new reservation](../probes/search/evidence/children/windows.tsv)
+matched the previous schedule byte for byte through 4931511 displayed
+rosters. It ended with 4941767 distinct rosters and no substitutions.
+Start the refit at six follow-up batches and the masked model at
+three. If the masked model overdraws with three batches, shorten
+only its two timed follow-ups. Keep the shared deadline.

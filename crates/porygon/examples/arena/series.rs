@@ -8,10 +8,17 @@ pub const SERIES: [(&str,u64,usize);7] = [
     ("test",829030400,1024),
 ];
 
-pub const SAMPLED: [(&str,u64,usize);5] = [
-    ("smoke",907673600,4),
-    ("calibration",910950400,256),
-    ("confirmation",914227200,256),
-    ("a",917504000,1024),
-    ("b",920780800,1024),
-];
+const fn duel(first: u64) -> [(&'static str,u64,usize);5] {
+    let stride = 3276800;
+    [
+        ("smoke",first,4),
+        ("calibration",first+stride,256),
+        ("confirmation",first+2*stride,256),
+        ("a",first+3*stride,1024),
+        ("b",first+4*stride,1024),
+    ]
+}
+
+pub const SAMPLED: [(&str,u64,usize);5] = duel(907673600);
+pub const REFIT: [(&str,u64,usize);5] = duel(924057600);
+pub const MASKED: [(&str,u64,usize);5] = duel(940441600);

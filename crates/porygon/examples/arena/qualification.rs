@@ -119,23 +119,24 @@ const V11: [(&str,u64,usize);4] = [
     ("x",894566400,8),("y",897843200,8),("a",901120000,64),("b",904396800,64),
 ];
 
-#[derive(Clone,Copy)]
-pub(super) enum Through { Replies, Series, Guard, V11, Sampled }
+#[derive(Clone,Copy,PartialEq,Eq,PartialOrd,Ord)]
+pub(super) enum Through { Replies, Series, Guard, V11, Sampled, Children }
 
 pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
     let (mut schedule,_) = reserved()?;
     let mut text = String::from("window\tfirst\tpairs\tdistinct\n");
     let prior = [("joint-x",789708800,8),("joint-y",792985600,8)].into_iter().chain(REPEAT)
         .map(|(window,first,blocks)| (window,first,32*blocks));
-    let direct = series::SERIES.into_iter().filter(|_| !matches!(through,Through::Replies));
+    let direct = series::SERIES.into_iter().filter(|_| through>=Through::Series);
     let guard = std::iter::once(("guard-smoke",855244800,4))
         .chain(GUARDED.map(|(name,first,blocks)| (name,first,blocks*32)))
-        .filter(|_| !matches!(through,Through::Replies|Through::Series));
+        .filter(|_| through>=Through::Guard);
     let v11 = std::iter::once(("v11-smoke",891289600,4))
         .chain(V11.map(|(name,first,blocks)| (name,first,blocks*32)))
-        .filter(|_| matches!(through,Through::V11|Through::Sampled));
-    let sampled = series::SAMPLED.into_iter().filter(|_| matches!(through,Through::Sampled));
-    for (window,first,n) in prior.chain(direct).chain(guard).chain(v11).chain(sampled) {
+        .filter(|_| through>=Through::V11);
+    let sampled = series::SAMPLED.into_iter().filter(|_| through>=Through::Sampled);
+    let children = series::REFIT.into_iter().chain(series::MASKED).filter(|_| through>=Through::Children);
+    for (window,first,n) in prior.chain(direct).chain(guard).chain(v11).chain(sampled).chain(children) {
         let draws = schedule.reserve(first,"sets",n,true)?;
         if !draws.into_iter().eq(first..first+n as u64) { return Err("replication seed drift".into()); }
         text.push_str(&format!("{window}\t{first}\t{n}\t{}\n",schedule.seen.len()));
@@ -326,10 +327,12 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     let mut insert = |first,n| {
         for seed in first..first+n as u64 { assert!(used.insert(seed),"duplicate draw {seed}"); }
     };
-    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED) { insert(first,n); }
+    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED) {
+        insert(first,n);
+    }
     for first in [855244800,891289600] { insert(first,4); }
     for windows in [REPEAT,GUARDED,V11] {
         for (_,first,blocks) in windows { insert(first,32*blocks); }
     }
-    assert_eq!(used.len(),3*(2*256+2*2048)+2*(4+2*256+2*1024)+4096+1024+8);
+    assert_eq!(used.len(),3*(2*256+2*2048)+4*(4+2*256+2*1024)+4096+1024+8);
 }
