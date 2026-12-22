@@ -192,8 +192,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    schedule at 1097728000. Retire the deadline smoke at 1064960000.
    Test the selected policy in two fresh matched-CPU windows. Use
    [symmetric decision deadlines](arena.md#symmetric-decision-deadlines)
-   on new tournaments. Reserve 256 pairs at 1101004800 for
-   [window verification](arena.md#verifying-a-full-deadline-window).
+   on new tournaments. Retire the [256 rehearsal pairs](arena.md#a-real-late-decision-in-the-rehearsal)
+   at 1101004800. One late Foul Play request incurred a forfeit.
+   Both players passed reliability, but the challenger underspent
+   by 10.03%. Calibrate on fresh draws before any new tournament.
    Preserve all frozen rules, draws and v4 through v11.
    [V11](arena.md#v11-and-taunt-on-the-last-affected-turn) fixes
    the last-turn Taunt projection on a pivot replacement. Retire

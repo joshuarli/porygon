@@ -1,0 +1,5 @@
+late seed=1101004964 challenger=P2 side=P1 first=8
+id=cf578d1fc14cfd6d9939eee141b21499c9ffa7eb0d1548150587d065c439fcd3 first=1101004800 pairs=256 blocks=8 digest=41b79756b10fdf0c0d572c38370c1bc6fe0553fd0af2621fd2b0f48c34e4b7f4
+challenger=Costs { decisions: 14292, cpu_ns: 388276775000, peak_ns: 57871000, late: 0, affected: 0 } reliable=true
+rival=Costs { decisions: 14656, cpu_ns: 431552566000, peak_ns: 267101000, late: 1, affected: 1 } reliable=true
+matched=false

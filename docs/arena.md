@@ -1428,6 +1428,38 @@ native verifier and pinned Showdown. Use these draws only for
 checking the tournament procedure. Exclude them from training,
 selection and competitive claims.
 
+### A real late decision in the rehearsal
+
+**Both players passed reliability. Aggregate CPU matching failed.**
+The [eight blocks](../probes/search/evidence/deadlines/window.tar.gz)
+cover all [256 reserved pairs](../probes/search/evidence/deadlines/window.tsv).
+The [window check](../probes/search/evidence/deadlines/window.txt)
+reconstructed 28948 charges. Foul Play took 267.101 ms on request
+8 as P1 at 1101004964. It forfeited that game under the deadline
+rule. Play continued through request 34 and all spending counted.
+The `costs` run disclosed neither competitive score.
+
+| Player | Decisions | Late | Peak CPU ms | Total CPU s |
+| --- | ---: | ---: | ---: | ---: |
+| Guarded fitted replies | 14292 | 0 | 57.871 | 388.276775 |
+| Foul Play v11 | 14656 | 1 | 267.101 | 431.552566 |
+
+The challenger spent 10.03% less CPU. Keep the 5% tolerance and
+retire these draws. The [work ledger](../probes/search/evidence/deadlines/window-work.tsv)
+records 269476700 iterations, 1639 wall-clock stops, 14 stops
+without an iteration in that call and 216 fallbacks. The 60 ms
+wall guard can cut work on a shared host. These observations alone
+cannot isolate the cause of the mismatch.
+
+Use the 7d624b1 checker and the manifest ID above on a fresh
+extraction. Expect exit 1 with `matched=false`. Run `porygon verify`
+and `oracle paired` on each block. The [Showdown differential](../probes/search/evidence/oracle/multiclock.tsv.gz)
+and native replay verified 512 games with 51259 draws, 32928
+requests and 28948 accepted actions. One worker on the shared
+M5 Max collected the games in 1227.64 s with 835.79 CPU s and
+85590016 bytes peak RSS. The window check took 0.25 s and
+Showdown took 39.99 s with 26.60 CPU s and 277987328 bytes peak RSS.
+
 ## Checking v11 move order against recorded items
 
 Replayed all 8192 games played by the fitted challenger in the
