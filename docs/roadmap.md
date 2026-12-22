@@ -364,8 +364,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    all 12 Avalanche cases. V9 retained 18 of 33 discrepancies. The
    [transition audit](arena.md#move-order-and-same-name-volatiles)
    isolated four retracted Scarf assignments and two premature Throat
-   Chop removals. V6 retained both Substitute effects. Check the
-   order and volatile controls on unseen channels before a live change.
+   Chop removals. V6 retained both Substitute effects. On
+   [8192 v11 channels](arena.md#checking-v11-move-order-against-recorded-items)
+   the order control removed four errors and one correct assignment.
+   Throat Chop survived both same-name uses. Keep v11 frozen. Test
+   the remaining Illusion case before considering a new adapter.
    The [same-update guard](arena.md#same-update-guard) retained 312
    entries at seven events including 419430433 P2 request 18.
    Restoring the [public Tera tag](arena.md#tera-on-an-illusion-users-return)

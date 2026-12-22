@@ -8,6 +8,8 @@ mod packed;
 mod batch;
 #[path = "oracle/coverage.rs"]
 mod coverage;
+#[path = "oracle/order.rs"]
+mod order;
 #[path = "oracle/random.rs"]
 mod random;
 #[path = "../src/interrupt.rs"]
@@ -43,6 +45,9 @@ oracle paired PATH/TO/oracle.mjs ARENA_ARCHIVE NEW_DIR
   Compare up to 4096 complete seat pairs in one pinned Node process.
   Save results.tsv after a complete pass and retain the first failing scenario and trace.
   Example: oracle paired ./showdown-oracle/oracle.mjs probes/search/evidence/v10-paced receipts
+oracle order ARENA_ARCHIVE
+  Offline only. Check both roles and report pre-turn Choice Scarf status for move-order audits.
+  Example: oracle order a00-fit > order.tsv
 oracle coverage HEURISTIC_ARCHIVE
   Replay the million-game Gen 9 OU corpus against all 245 recorded totals.
   Report registrations, observed move outcomes and explicit effect witnesses as TSV.
@@ -63,6 +68,7 @@ oracle imprison check TRACE
 
 #[derive(Default)]
 struct Triggers {
+    order: Vec<order::Actor>,
     moves: usize,
     locked: usize,
     trapped: usize,
@@ -81,6 +87,7 @@ impl Triggers {
         let own = OwnOverlay::from_request(&battle.request_data(seat));
         self.reviving += usize::from(own.mons.iter().any(|p| p.reviving));
         if let Some(active) = own.active[0] {
+            self.order.push(order::Actor::snapshot(&own,seat,request,battle.format())?);
             self.moves += 1;
             self.tera += usize::from(active.can_terastallize.is_some());
             self.trapped += usize::from(active.trapped);
@@ -255,6 +262,7 @@ fn seats(input: &Path) -> Result<[Manifest; 2]> {
 }
 
 enum Mode {
+    Order(String),
     Emit,
     Check,
     Paired(batch::Oracle),
@@ -297,6 +305,10 @@ fn process(mut mode: Mode, input: &Path, directory: &Path) -> Result<u64> {
             Mode::Emit => {
                 return fs::write(directory.join(format!("{key}.json")),game.json()?).map_err(|e| format!("{key}: {e}"));
             }
+            Mode::Order(out) => {
+                pairs.record(tape.match_seed,challenger)?;
+                return order::add(out,&game,tape.match_seed,challenger,&tape.decisions);
+            }
             Mode::Check => game.check(&directory.join(format!("{key}.trace")),challenger.foe()),
             Mode::Paired(server) => {
                 pairs.record(tape.match_seed,challenger)?;
@@ -310,6 +322,10 @@ fn process(mut mode: Mode, input: &Path, directory: &Path) -> Result<u64> {
     if n == 0 { return Err("empty archive".into()); }
     match mode {
         Mode::Emit => {}
+        Mode::Order(out) => {
+            pairs.complete()?;
+            print!("{out}");
+        }
         Mode::Check => print!("{summary}"),
         Mode::Paired(server) => {
             server.finish().map_err(|e| e.to_string())?;
@@ -500,6 +516,13 @@ fn main() -> Result<()> {
         fs::create_dir(out).map_err(|e| format!("{out:?}: {e}"))?;
         let server = batch::Oracle::new(oracle.as_ref()).map_err(|e| e.to_string())?;
         let result = process(Mode::Paired(server),input.as_ref(),out.as_ref());
+        interrupt::checkpoint();
+        eprintln!("{} games",result?);
+        return Ok(());
+    }
+    if let [command,input] = args.as_slice() && command == "order" {
+        interrupt::watch_signals().map_err(|e|e.to_string())?;
+        let result=process(Mode::Order(order::HEADER.to_owned()),input.as_ref(),input.as_ref());
         interrupt::checkpoint();
         eprintln!("{} games",result?);
         return Ok(());

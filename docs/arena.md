@@ -1396,3 +1396,64 @@ ceilings. On separate test copies, setting P1, P2 or both sides to
 points. Adjudicated points became 2, 3 and 2.5 respectively. The
 P2-only case also failed aggregate CPU matching. No altered game
 enters the evidence.
+
+## Checking v11 move order against recorded items
+
+Replayed all 8192 games played by the fitted challenger in the
+[matched v11 trial](paired-search.md#v11-competitive-result). The
+[511 Scarf claims](../probes/search/evidence/oracle/order.tsv.gz)
+are keyed by seed, Foul Play seat and request **receiving** the
+events. Each matches exactly one pre-turn record, the actual actor
+and first move. Uncompressed SHA-256 is
+`37723b4606e76ab181f475636fee68dee25ea33c5596717b776639d8ab909b03`.
+
+| Window | Original claims | Held Scarf | Order control claims | Held Scarf |
+|---|---:|---:|---:|---:|
+| A | 264 | 262 | 262 | 262 |
+| B | 247 | 244 | 244 | 243 |
+
+The order control removed four errors and one correct assignment.
+Ursaring had Quick Feet at 901120241, P1 request 17. Comfey had
+Triage at 901120585 P1 request 5, 904397751 P1 request 14 and
+904397779 P1 request 34. At 904396821 P2 request 34 Ditto had
+both Triage and a Scarf. Priority alone could explain the order,
+so the conservative rule did not infer the item. Both methods
+mistook the item of a paralyzed Zoroark-Hisui disguised as Iron
+Jugulis at 904398582 P1 request 24. The audit measures correctness
+when making an assignment. It gives no recall estimate and no
+evidence that changing the inference improves play.
+
+Use the same v11 environment and extracted fitted blocks as in
+the matched comparison. Generate one Foul Play channel per eight
+consecutive blocks in each panel, in index order. For example:
+
+```sh
+channel "$blocks"/a0[0-7]-fit > a0.channel
+python3 tools/foul_play_audit.py --adapter v11 --transitions "$PRIOR" < a0.channel
+python3 tools/foul_play_audit.py --adapter v11 --transitions --control order "$PRIOR" < a0.channel
+oracle order "$blocks/a00-fit" > a00.tsv
+```
+
+Run the last command on every fitted block. Only the offline
+oracle sees the challenger's private overlay. The oracle checks
+both seat manifests, both complete action tapes and the outcome.
+For each pair of consecutive requests to the rival, require a
+simultaneous move request at the earlier one and a first move by
+the challenger before any switch. Read the active's held item and
+ability from that earlier request, even if Illusion ends or an item
+changes later. Join the Scarf records on the first three TSV
+columns. Require matching species and first normalized move and
+one row per key. Ignore opportunities without an assignment.
+The two transition passes took 3507.61 s elapsed and 5572.59 CPU s
+on two shared M5 Max workers, peak process RSS 79101952 bytes.
+The 128 single-process oracle calls yielded 71182 possible joins
+in 19.27 s elapsed, 8.81 CPU s and 9895936 bytes peak RSS.
+
+For the separate Throat Chop control, retain complete games
+containing the literal `|Throat Chop|` and replay those same
+channels with `--transitions --control throat`. Across 415 games
+(206 A and 209 B), all 22 Scarf and both Substitute transitions
+matched. The control preserved the volatile during Ting-Lu's move
+at 901121877 P2 request 33 and Bisharp's at 904397318 P2 request
+6. The latter lost its warning on request 7. No live adapter or
+benchmark changed.
