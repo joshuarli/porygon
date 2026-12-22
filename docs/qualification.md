@@ -726,3 +726,19 @@ trapped. These included 383 successes and 319 refusals for rivals.
 Both checks together used 756.53 CPU s in 286.63 s elapsed with peak
 process RSS 295141376 bytes on the shared M5 Max. The missing games
 and the search deadline failure remain outside this comparison.
+
+## Matched v11 differential
+
+Run the [paired oracle](#silver-challenger-differential) on all
+384 extracted [v11 score blocks](paired-search.md#v11-competitive-result).
+The [per-match ledger](../probes/search/evidence/oracle/v11.tsv.gz)
+covers 24576 distinct matches on 4096 team draws, both seats and
+three native policies. All matched the reference, including 2472582
+chance draws, 1580040 requests, 1385424 submitted choices and 654
+Illusion replacements. The additional switch checks agreed on 857
+accepted and 1179 refused attempts. Those totals include 527 and
+507 respectively for Foul Play's side. Two concurrent workers on the
+shared M5 Max took 355.20 s elapsed and 867.35 CPU s with peak RSS
+293535744 bytes. The comparison validates the recorded battle paths
+and these alternative switches. It cannot validate what either
+player inferred about the opponent.

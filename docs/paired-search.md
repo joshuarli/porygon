@@ -2062,8 +2062,9 @@ and its paired gains were primary.
 Extract the [archive](../probes/search/evidence/v11/paired.tar.gz)
 into an empty directory. Run `porygon verify` on each of its 384
 blocks and `transfer v11` on the directory. All 24576 games passed
-native verification before and after extraction. The
-[ledger](../probes/search/evidence/v11/paired.tsv) and
+native verification before and after extraction and the
+[Showdown differential](qualification.md#matched-v11-differential).
+The [ledger](../probes/search/evidence/v11/paired.tsv) and
 [latencies](../probes/search/evidence/v11/paired-latency.tsv)
 cover 691611 native decisions. Of 166 guard stops, one in the
 unrestricted control produced zero iterations for that sample.
