@@ -34,7 +34,12 @@ random zero
 random rollout
   Compare lead-number and full-observation samples at the first decision.
   Write one row per player opening to stdout and the paired report to stderr.
-  Example: cargo run --offline --locked --release -p porygon --example random -- rollout > rollout.tsv";
+  Example: cargo run --offline --locked --release -p porygon --example random -- rollout > rollout.tsv
+
+random responses
+  Hold the matched worlds fixed and compare three simulated opponent policies.
+  Write one row per player opening to stdout and the paired report to stderr.
+  Example: cargo run --offline --locked --release -p porygon --example random -- responses > responses.tsv";
 
 #[derive(Clone,Copy,Debug,Eq,Ord,PartialEq,PartialOrd)]
 enum Fact {
@@ -151,7 +156,8 @@ fn main() -> Result<()> {
     match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
         [mode] if mode == "prior" => score(),
         [mode] if mode == "zero" => zero::run(),
-        [mode] if mode == "rollout" => trial::run(),
+        [mode] if mode == "rollout" => trial::run(rollout::Experiment::Prior),
+        [mode] if mode == "responses" => trial::run(rollout::Experiment::Replies),
         [] => { println!("{HELP}"); Ok(()) }
         [mode] if matches!(mode.as_str(), "-h" | "--help") => { println!("{HELP}"); Ok(()) }
         _ => Err(HELP.into()),

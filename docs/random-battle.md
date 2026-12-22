@@ -233,3 +233,40 @@ and compare to the decompressed TSV. Expect exit 1 after the
 verified line. Process CPU was 1996.56 s with peak RSS of 65880064
 bytes on the shared M5 Max. The executable SHA-256 was
 `f1984abb032b5daf6f0c4ebbfb7b6b50fcf49cceee2e00dd77e4f1d507411930`.
+
+## Simulated replies
+
+On the [opening records](../probes/search/evidence/random/rollout.tsv.gz),
+changes exactly at the four-half-point cutoff cost 53 net points
+across 4166 openings against Simple. They gained 71 across 4115
+against Exchange48. Changes to a switch cost 31 across 2987 on
+Simple and gained 123 across 3168 in self-play. Recompute by grouping
+the exact changes by `scores_exact[exact] − scores_exact[base]` or by
+the selected entry in `menu`. Sum half the difference in actual
+points. These exploratory groups could reflect differences in
+opponent behavior. They do not isolate the cause.
+
+Hold the observed opening, exact proposals and matched chance fixed.
+Evaluate each opening action on eight sampled worlds with the same
+Exchange48 continuation as before. In each world play once against
+the Exchange48 reply policy and once against the Simple reply policy.
+Use the eight mirror replies alone, the eight Simple replies alone
+and a mixture using mirror replies on the first four worlds and
+Simple on the last four. Reuse branch tapes in the mixture. Each
+policy uses eight outcomes per displayed action. Use the original
+threshold, tie order and fallback. The policy receives no indication
+of which opponent it will face.
+
+Freeze 8192 draws per rival at 566886400 against Simple and 570163200
+against Exchange48. Use both seats and all four live arms including
+the unmodified control, with fresh roster checks including the two
+earlier experiments. Retire test keys at 573440000–573440006. For each
+opponent compare the matching reply policy with the incumbent and
+with the other reply policy. Compare the mixture with the incumbent
+on each opponent to test transfer without naming the rival. Require
+positive paired lower bounds at threshold 120 across the six tests.
+Report each contrast separately and reject a complete pass if any
+fails. Use the [opening protocol](#opening-rollout-protocol) for
+all other settings, running `random responses` in place of
+`random rollout`. This comparison holds action simulations fixed.
+The opponents have different computation costs.
