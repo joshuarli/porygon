@@ -1266,3 +1266,36 @@ as development checks and cannot confirm new strength.
    support against the previous audit. A pass advances to
    a distinct allocation test and then fresh games. A miss
    leaves the incumbent sampler in place.
+
+### Replaying the full-prior forecast
+
+Use the same input directories as in [the five-world replay](#replaying-hypothesis-comparisons).
+The `prior` subcommand fits the mixing weight on the checked
+calibration archive in each invocation before reading the requested
+panel. For the calibration invocation it repeats the 768 games
+to check the fitted forecast. No calibration rows enter A or B.
+
+```sh
+"$engine" random-match prior calibration calibration > rehearsal.tsv
+"$engine" random-match prior a calibration trial > a.tsv
+"$engine" random-match prior b calibration trial > b.tsv
+```
+
+For each unseen switch let `y` mark the selected species. The fit
+accumulates the two sums of squared error `P` and `Q` and the sum
+`E` of squared distances between the two forecasts. Clip
+`(P − Q + E) / (2E)` to the unit interval. This counts the unit
+error of a target outside the catalogue in both losses. Break
+equal candidate scores by ascending species ID and equal removal
+costs by bench order. Draw non-lead tickets from the Teams stream
+with the original key XOR `0x31ecd21575cb4f19`.
+
+The first fifteen output columns retain the five-world layout.
+`pool` now counts all remaining prior species. Frequency expansion
+takes the place of Spread. The next three columns sum the fitted
+probability on distinct offered hidden responses in each menu.
+All three sums use the same fitted distribution. The final
+`actual_species` is the normalized destination from the verified
+rival action. Only the scoring pass sees this label. The
+calibration switch counts, missing files and changed input
+digests are checked before publishing a fitted coefficient.

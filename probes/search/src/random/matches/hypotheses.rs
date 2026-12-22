@@ -1,9 +1,10 @@
 use super::{Donor,LegalActions,PlayerView,Pool,Result,Sampling,SpeciesId,Stream,WORLDS,bench,
-    bench::name,rng_for};
+    bench::name,rng_for,target};
 use crate::{Action,distill::replies::switches::Threat,intervention::{estimate,lower_at}};
 use std::collections::{BTreeMap,BTreeSet};
 
 pub(super) const FIELDS:&str="visible\tpool\toriginal\tspread\ttarget\tfrequency\tprediction\tprior_brier\tmodel_brier\toriginal_distinct\tspread_distinct\ttarget_distinct";
+pub(super) const FULL_FIELDS:&str="visible\tpool\toriginal\tfrequency_expansion\ttarget\tfrequency\tprediction\tprior_brier\tmodel_brier\toriginal_distinct\tfrequency_distinct\ttarget_distinct\toriginal_mass\tfrequency_mass\ttarget_mass\tactual_species";
 const WEIGHTS:&str=include_str!("../../../evidence/pressure/destinations/model.txt");
 const HEADER:&str="switch-target-1 36704b5d6565b3b251dbcd80045ac97d5f2a07b04b27ad5287eaa51e89de1f1e";
 const SALT:u64=0x6e2d_09d1_0a55_b9af;
@@ -24,6 +25,10 @@ impl Model {
         fields.next().is_none().then_some(Self(weights))
     }
 
+    pub(super) fn value(self, threat:Threat, id:SpeciesId) -> f64 {
+        threat.features(id).iter().zip(self.0).map(|(x,w)|x*w).sum()
+    }
+
     pub(super) fn frozen() -> Result<Self> {
         Self::parse(WEIGHTS).ok_or_else(||"invalid switch destination model".into())
     }
@@ -34,7 +39,7 @@ struct Candidate {
     hidden:Vec<SpeciesId>,
 }
 
-type Forecast=BTreeMap<SpeciesId,[f64;2]>;
+pub(super) type Forecast=BTreeMap<SpeciesId,[f64;2]>;
 type Group=[Vec<Candidate>;WORLDS];
 
 fn forecast(groups:&Group, threat:Threat, model:Model) -> Option<Forecast> {
@@ -44,7 +49,7 @@ fn forecast(groups:&Group, threat:Threat, model:Model) -> Option<Forecast> {
     }
     let mut total=[0.;2];
     for (&id,p) in &mut mass {
-        let value=threat.features(id).iter().zip(model.0).map(|(x,w)|x*w).sum::<f64>();
+        let value=model.value(threat,id);
         p[1]=p[0]*value.exp();
         for i in 0..2 { total[i]+=p[i]; }
     }
@@ -111,12 +116,17 @@ pub(super) struct Snapshot {
     mass:Forecast,
 }
 
-pub(super) fn snapshot(pool:&Pool, v:&PlayerView<'_>, legal:&LegalActions, seed:u64, model:Model) -> Option<Snapshot> {
+#[derive(Clone,Copy)]
+pub(super) enum Scope { Sample, Fit, Full(f64) }
+
+pub(super) fn snapshot(pool:&Pool, v:&PlayerView<'_>, legal:&LegalActions, seed:u64,
+                       model:Model, scope:Scope) -> Option<Snapshot> {
     let sampling=pool.sampling(v,&mut rng_for(seed,Stream::Teams))?;
-    let chosen=plan(pool,&sampling,Threat::public(v)?,model,seed)?;
+    let threat=Threat::public(v)?;
+    let known=v.foe_side().mons.iter().map(|m|name(m.species)).collect();
     let mut offered=BTreeMap::<String,[usize;3]>::new();
-    for (i,donors) in [&sampling.original,&chosen.spread,&chosen.target].into_iter().enumerate() {
-        for state in pool.project(v,legal,&sampling,donors)? {
+    let mut add=|i:usize,worlds:Vec<super::State>| {
+        for state in worlds {
             for action in state.root_get_all_options().1 {
                 if let Action::Switch(index)=action {
                     let species=state.side_two.pokemon.pkmn[index as usize].id.to_string();
@@ -124,9 +134,27 @@ pub(super) fn snapshot(pool:&Pool, v:&PlayerView<'_>, legal:&LegalActions, seed:
                 }
             }
         }
-    }
-    let known=v.foe_side().mons.iter().map(|m|name(m.species)).collect();
-    Some(Snapshot {known,offered,mass:chosen.mass})
+    };
+    let mass=match scope {
+        Scope::Sample=>{
+            let chosen=plan(pool,&sampling,threat,model,seed)?;
+            for (i,donors) in [&sampling.original,&chosen.spread,&chosen.target].into_iter().enumerate() {
+                add(i,pool.project(v,legal,&sampling,donors)?);
+            }
+            chosen.mass
+        }
+        Scope::Fit=>target::forecast(pool,&sampling,threat,model,1.)?,
+        Scope::Full(weight)=>{
+            let mass=target::forecast(pool,&sampling,threat,model,weight)?;
+            add(0,pool.project(v,legal,&sampling,&sampling.original)?);
+            for column in 0..2 {
+                let benches=target::expand(pool,&sampling,&mass,column,seed)?;
+                add(1+column,pool.complete(v,legal,&sampling,benches)?);
+            }
+            mass
+        }
+    };
+    Some(Snapshot {known,offered,mass})
 }
 
 pub(super) struct Observation {
@@ -136,6 +164,8 @@ pub(super) struct Observation {
     distinct:[usize;3],
     forecast:[f64;2],
     brier:[f64;2],
+    energy:f64,
+    covered:[f64;3],
 }
 
 impl Snapshot {
@@ -146,10 +176,17 @@ impl Snapshot {
         if support.iter().any(|&n|n>WORLDS) { return Err("duplicate switch in one world".into()); }
         let mut forecast=[0.;2];
         let mut brier=[0.;2];
+        let mut energy=0.;
+        let mut covered=[0.;3];
         if !visible {
             brier=[1.;2];
             for (&id,row) in &self.mass {
-                if name(id)==label {
+                let species=name(id);
+                energy+=(row[1]-row[0]).powi(2);
+                if let Some(support)=self.offered.get(&species) {
+                    for i in 0..3 { if support[i]>0 { covered[i]+=row[1]; } }
+                }
+                if species==label {
                     if forecast[0]>0. { return Err("ambiguous target label".into()); }
                     forecast=*row;
                 }
@@ -160,17 +197,22 @@ impl Snapshot {
                 return Err("switch outside proposal pool".into());
             }
         }
-        Ok(Observation {visible,support,pool:self.mass.len(),distinct,forecast,brier})
+        Ok(Observation {visible,support,pool:self.mass.len(),distinct,forecast,brier,energy,covered})
     }
 }
 
 impl Observation {
-    pub(super) fn describe(&self) -> String {
+    pub(super) fn describe(&self,scope:Scope,actual:&str) -> String {
         let [a,b,c]=self.support;
         let [x,y,z]=self.distinct;
         let [p,q]=self.forecast;
         let [u,v]=self.brier;
-        format!("{}\t{}\t{a}\t{b}\t{c}\t{p}\t{q}\t{u}\t{v}\t{x}\t{y}\t{z}",usize::from(self.visible),self.pool)
+        let mut row=format!("{}\t{}\t{a}\t{b}\t{c}\t{p}\t{q}\t{u}\t{v}\t{x}\t{y}\t{z}",usize::from(self.visible),self.pool);
+        if matches!(scope,Scope::Full(_)) {
+            let [a,b,c]=self.covered;
+            row.push_str(&format!("\t{a}\t{b}\t{c}\t{actual}"));
+        }
+        row
     }
 }
 
@@ -180,6 +222,8 @@ pub(super) struct Results {
     in_pool:usize,
     brier:[f64;2],
     deltas:[Vec<f64>;2],
+    energy:f64,
+    covered:[f64;3],
 }
 
 impl Results {
@@ -194,6 +238,8 @@ impl Results {
             if !obs.visible {
                 self.in_pool+=usize::from(obs.forecast[0]>0.);
                 hidden+=1;
+                self.energy+=obs.energy;
+                for i in 0..3 { self.covered[i]+=obs.covered[i]; }
                 for i in 0..2 {
                     self.brier[i]+=obs.brier[i];
                     gains[i]+=offered[2] as f64-offered[i] as f64;
@@ -203,13 +249,28 @@ impl Results {
         for i in 0..2 { self.deltas[i].push(gains[i]/f64::from(hidden.max(1))); }
     }
 
-    pub(super) fn report(&self, label:&str) -> bool {
+    pub(super) fn calibrate(&self) -> Result<f64> {
+        if self.counts[0][0]!=717 || self.counts[1][0]!=218 || self.energy<=0. {
+            return Err("incomplete calibration switches".into());
+        }
+        let [p,q]=self.brier;
+        let weight=((p-q+self.energy)/(2.*self.energy)).clamp(0.,1.);
+        if !weight.is_finite() { return Err("invalid prior weight".into()); }
+        eprintln!("fit hidden=717 prior_sum={p} raw_sum={q} energy={} weight={weight}",self.energy);
+        Ok(weight)
+    }
+
+    pub(super) fn report(&self, label:&str, scope:Scope) -> bool {
         let [hidden,known]=self.counts;
         let n=hidden[0] as f64;
         eprintln!("{label} pairs={} hidden={hidden:?} known={known:?} in_pool={} frequency_brier={:.9} model_brier={:.9}",
             self.deltas[0].len(),self.in_pool,self.brier[0]/n,self.brier[1]/n);
         let mut pass=hidden[0]>0 && known[3]>=known[1] && self.brier[1]<self.brier[0];
-        for (control,gains) in ["original","spread"].into_iter().zip(&self.deltas) {
+        let comparison=if matches!(scope,Scope::Full(_)) {
+            eprintln!("{label} hidden_mass={:?}",self.covered.map(|v|v/n));
+            "frequency"
+        } else { "spread" };
+        for (control,gains) in ["original",comparison].into_iter().zip(&self.deltas) {
             let (mean,se)=estimate(gains);
             let lower=lower_at(gains,1600.);
             eprintln!("{label} vs={control} gain={mean:.8} se={se:.8} lower={lower:.8}");
@@ -285,6 +346,25 @@ mod tests {
     }
 
     #[test]
+    fn fit_minimizes_brier_over_the_whole_forecast_and_clamps_at_the_endpoints() {
+        let mut sample=Results::default();
+        assert!(sample.calibrate().is_err());
+        sample.counts[1][0]=218;
+        for i in 0..717 {
+            let menu=Snapshot {known:vec![],offered:BTreeMap::new(),
+                mass:BTreeMap::from([(SpeciesId(1),[0.5,0.75]),(SpeciesId(2),[0.5,0.25])])};
+            let id=SpeciesId(if i<430 { 1 } else { 2 });
+            sample.pair(&[menu.observe(&name(id)).unwrap()]);
+        }
+        let expected=(430./717.-0.5)/0.25;
+        assert!((sample.calibrate().unwrap()-expected).abs()<1e-12);
+        sample.brier=[0.,1000.];
+        assert_eq!(sample.calibrate().unwrap(),0.);
+        sample.brier=[1000.,0.];
+        assert_eq!(sample.calibrate().unwrap(),1.);
+    }
+
+    #[test]
     fn score_unrepresented_targets_and_include_draws_without_a_switch() {
         assert!(Model::parse(&WEIGHTS.replace(HEADER,"unregistered")).is_none());
         assert!(Model::parse(&format!("{WEIGHTS}0\n")).is_none());
@@ -297,6 +377,6 @@ mod tests {
         panel.pair(&[]);
         assert_eq!(panel.counts,[[1,0,0,0],[0;4]]);
         assert_eq!(panel.deltas[0],[0.,0.]);
-        assert!(!panel.report("missing"));
+        assert!(!panel.report("missing",Scope::Sample));
     }
 }

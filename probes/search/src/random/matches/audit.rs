@@ -1,7 +1,7 @@
 use super::{Agent,BattleRng,Choice,FIT,Fnv1a,LegalActions,Mode,Mutex,Path,Player,PlayerView,Pool,
     Request,Result,Screen,SideId,Stream,Trace,blocks,fs,generate,hex,io,play,points,prior,rng_for};
 use crate::distill::replies::pressure::{FIELDS,Label,Menu,label,probe};
-use super::hypotheses;
+use super::hypotheses::{self,Scope};
 use std::{collections::BTreeMap,io::Write};
 
 const PLAYER: &str = "projection-PacedVisits(10)-c772f0bc16c465304336da00c5ad2644cc3f3b6cf9bb2338fee8d626bb32a50a-fitted-replies-6-a3a1f516ee0c15d29bfe4bede84382fb5cf65330445618ca443333bb89eae62a-guarded";
@@ -36,12 +36,12 @@ impl Agent for Rival<'_> {
 }
 
 #[derive(Clone,Copy)]
-pub(super) enum Analysis { Forecast, Bench, Compare(hypotheses::Model) }
+pub(super) enum Analysis { Forecast, Bench, Compare(hypotheses::Model,Scope) }
 
 enum Evidence {
     Forecast(Menu),
     Bench(super::bench::Snapshot),
-    Compare(hypotheses::Snapshot),
+    Compare(Scope,hypotheses::Snapshot),
 }
 
 struct Reanalysis<'a> {
@@ -65,7 +65,7 @@ impl Agent for Reanalysis<'_> {
                 Some(match self.analysis {
                     Analysis::Forecast => Evidence::Forecast(probe(worlds()?,legal,seed)?),
                     Analysis::Bench => Evidence::Bench(super::bench::snapshot(pool,v,&worlds()?)?),
-                    Analysis::Compare(model) => Evidence::Compare(hypotheses::snapshot(pool,v,legal,seed,model)?),
+                    Analysis::Compare(model,scope) => Evidence::Compare(scope,hypotheses::snapshot(pool,v,legal,seed,model,scope)?),
                 })
             } else { None };
             record(&self.menus,v.public.turn,v.own.updated,menu)?;
@@ -98,11 +98,12 @@ fn game(screen: &Screen<Pool>, opponent: &dyn Agent, draw: u64, me: SideId, line
                 let Some(target)=played.switch() else { continue; };
                 snapshot.describe(&screen.bank,target)?
             }
-            Evidence::Compare(snapshot) => {
+            Evidence::Compare(scope,snapshot) => {
                 let Some(target)=played.switch() else { continue; };
                 let obs=snapshot.observe(target)?;
-                let row=obs.describe();
+                let row=(!matches!(scope,Scope::Fit)).then(||obs.describe(scope,target));
                 switches.push(obs);
+                let Some(row)=row else { continue; };
                 row
             }
         };
@@ -120,14 +121,26 @@ fn read(path: &Path, expected: &str) -> Result<String> {
 }
 
 pub(super) fn run(dir:&Path, analysis:Analysis) -> Result<()> {
-    panel(dir,"calibration",analysis)
+    panel(dir,"calibration",analysis).map(drop)
 }
 
 pub(super) fn compare(name:&str, dir:&Path) -> Result<()> {
-    panel(dir,name,Analysis::Compare(hypotheses::Model::frozen()?))
+    panel(dir,name,Analysis::Compare(hypotheses::Model::frozen()?,Scope::Sample)).map(drop)
 }
 
-fn panel(dir:&Path, name:&str, analysis:Analysis) -> Result<()> {
+pub(super) fn prior(args:&[String]) -> Result<()> {
+    let (name,calibration,inputs)=match args {
+        [name,dir] if name=="calibration"=>(name,dir,dir),
+        [name,dir,trial] if matches!(name.as_str(),"a"|"b")=>(name,dir,trial),
+        _=>return Err(super::HELP.into()),
+    };
+    let model=hypotheses::Model::frozen()?;
+    let fit=panel(Path::new(calibration),"calibration",Analysis::Compare(model,Scope::Fit))?;
+    let scope=Scope::Full(fit.calibrate()?);
+    panel(Path::new(inputs),name,Analysis::Compare(model,scope)).map(drop)
+}
+
+fn panel(dir:&Path, name:&str, analysis:Analysis) -> Result<hypotheses::Results> {
     let (stage,skip,count,digest)=match name {
         "calibration" => ("calibration",0,3,None),
         "a" => ("trial",0,96,Some("5b52195ca273c6f14b90377e2a63fe82d2f0d81b28ec4f18bcd3bf2e492daaeb")),
@@ -151,9 +164,11 @@ fn panel(dir:&Path, name:&str, analysis:Analysis) -> Result<()> {
     let fields=match analysis {
         Analysis::Forecast => FIELDS,
         Analysis::Bench => super::bench::FIELDS,
-        Analysis::Compare(_) => hypotheses::FIELDS,
+        Analysis::Compare(_,Scope::Sample) => hypotheses::FIELDS,
+        Analysis::Compare(_,Scope::Full(_)) => hypotheses::FULL_FIELDS,
+        Analysis::Compare(_,Scope::Fit) => "",
     };
-    println!("draw\tseat\tturn\t{fields}");
+    if !fields.is_empty() { println!("draw\tseat\tturn\t{fields}"); }
     let mut panel=hypotheses::Results::default();
     let mut window=hypotheses::Results::default();
     for (b,source) in data {
@@ -166,25 +181,25 @@ fn panel(dir:&Path, name:&str, analysis:Analysis) -> Result<()> {
                 game(&screen,rival,draw,me,rows.next().ok_or("short archive")?,analysis,&mut switches)
                     .map_err(|e|format!("draw {draw} {me:?}: {e}"))?;
             }
-            if matches!(analysis,Analysis::Compare(_)) {
+            if matches!(analysis,Analysis::Compare(..)) {
                 window.pair(&switches);
                 panel.pair(&switches);
             }
         }
         if rows.next().is_some() { return Err("trailing fitted game".into()); }
         let (_,first,n)=super::WINDOWS[b.window];
-        if matches!(analysis,Analysis::Compare(_)) && b.start+b.pairs as u64==first+n as u64 {
-            window.report(rival.name());
+        if let Analysis::Compare(_,scope)=analysis && !fields.is_empty() && b.start+b.pairs as u64==first+n as u64 {
+            window.report(rival.name(),scope);
             window=hypotheses::Results::default();
         }
     }
     io::stdout().flush().map_err(|e|e.to_string())?;
-    if matches!(analysis,Analysis::Compare(_)) {
-        let qualifies=panel.report(name);
+    if let Analysis::Compare(_,scope)=analysis && !fields.is_empty() {
+        let qualifies=panel.report(name,scope);
         eprintln!("panel={name} input={} gates={qualifies}",hex(&id.digest()));
         if digest.is_some() && !qualifies { return Err("switch coverage test failed".into()); }
     }
-    Ok(())
+    Ok(panel)
 }
 
 #[test]

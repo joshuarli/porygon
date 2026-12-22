@@ -8,6 +8,7 @@ mod adjudicate;
 mod audit;
 mod bench;
 mod hypotheses;
+mod target;
 
 pub(crate) const HELP: &str = "porygon-search random-match reserve
   Check prior and full-game rosters against all earlier Random Battle trials.
@@ -27,6 +28,10 @@ porygon-search random-match hypotheses calibration|a|b DIRECTORY
   Compare original, diverse and targeted switch support on retired fitted games.
   Supply all files of the original calibration or trial. Write switch rows to stdout.
   Example: porygon-search random-match hypotheses a trial > a.tsv
+porygon-search random-match prior calibration CALIBRATION
+porygon-search random-match prior a|b CALIBRATION TRIAL
+  Calibrate the full switch prior on the original 768 games, then score one archived panel.
+  Example: porygon-search random-match prior a calibration trial > a.tsv
 porygon-search random-match adjudicate reserve
   Check all earlier Random Battle rosters and print the Narrow transfer schedule.
 porygon-search random-match adjudicate play STAGE BATCHES BLOCK
@@ -51,6 +56,7 @@ const FIT: usize = 2;
 struct Pool {
     teams: Vec<Team>,
     members: HashMap<SpeciesId,Vec<(usize,usize)>>,
+    candidates:Vec<target::Species>,
 }
 
 fn number(s: SpeciesId) -> i16 {
@@ -84,7 +90,7 @@ impl Pool {
     }
 
     fn build(source: &TeamGenerator, n: usize) -> Result<Self> {
-        let mut pool = Self { teams:Vec::with_capacity(n), members:HashMap::new() };
+        let mut pool = Self { teams:Vec::with_capacity(n), members:HashMap::new(), candidates:Vec::new() };
         for i in 0..n {
             let team = generate(source,prior::BANK+i as u64)?;
             for (j,set) in team.sets.iter().enumerate() {
@@ -92,6 +98,7 @@ impl Pool {
             }
             pool.teams.push(team);
         }
+        pool.candidates=target::catalogue(&pool);
         Ok(pool)
     }
 
@@ -123,6 +130,11 @@ impl Pool {
 
     fn project(&self, v:&PlayerView<'_>, legal:&LegalActions, draws:&Sampling,
                donors:&[Donor;WORLDS]) -> Option<Vec<State>> {
+        self.complete(v,legal,draws,donors.map(|d|bench(&self.teams[d.team],&draws.numbers,d.start)))
+    }
+
+    fn complete<'a,I:IntoIterator<Item=&'a crate::PokemonSet>>(&self,v:&PlayerView<'_>,legal:&LegalActions,
+               draws:&Sampling,benches:[I;WORLDS]) -> Option<Vec<State>> {
         let seen=v.foe_side();
         let mut common = State::default();
         let own = &mut common.side_one;
@@ -130,14 +142,14 @@ impl Pool {
         own.force_switch = matches!(legal.request(),Request::ForceSwitch { .. }) && own.get_active_immutable().hp>0;
         conditions(own,v.my_side());
         field(&mut common,v)?;
-        draws.visible.iter().zip(donors).map(|(tickets,donor)| {
+        draws.visible.iter().zip(benches).map(|(tickets,hidden)| {
             let mut state = common.clone();
             let foe = &mut state.side_two;
             for (k,&(i,j)) in tickets.iter().enumerate() {
                 foe.pokemon.pkmn[k] = enemy(&seen.mons[k],&self.teams[i].sets[j])?;
             }
             let mut k = draws.numbers.len();
-            for set in bench(&self.teams[donor.team],&draws.numbers,donor.start) {
+            for set in hidden {
                 let m = MonView { species:set.species, details_species:set.species, level:set.level,
                     ..MonView::default() };
                 foe.pokemon.pkmn[k] = enemy(&m,set)?;
@@ -451,6 +463,9 @@ fn reserve(extra: &[(&str,u64,usize)]) -> Result<()> {
 pub(crate) fn run(args: &[String]) -> Result<()> {
     if let [cmd,stage,dir] = args && cmd=="hypotheses" {
         return audit::compare(stage,Path::new(dir));
+    }
+    if let [cmd,rest @ ..] = args && cmd=="prior" {
+        return audit::prior(rest);
     }
     if let [cmd,rest @ ..] = args && cmd=="adjudicate" {
         return adjudicate::run(rest);
