@@ -81,6 +81,9 @@ The [first Visits-trained judges](paired-search.md#first-visits-trained-judges)
 used the same 138 positions. Visits scored 31/64 against v7, Value
 27/64 and Policy 26/64. All 192 games replayed. No arm met CPU
 tolerance. Retire 334233600–334233631. Keep Visits as teacher.
+On [123 disjoint development roots](paired-search.md#out-of-training-preference-check)
+neither model improved seed-averaged score. Keep both as rejected
+controls. Avoid scaling the same training recipe.
 
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
@@ -114,9 +117,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    implementation separately. Investigate the remaining eleven cases,
    starting with per-hit damage attribution for Beat Up and Icicle Spear.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Check both frozen judges on unseen Visits continuation labels before
-   increasing the training budget. Report preference loss, ties and
-   change frequency by team seed. Calibrate actual spending separately
+   Test whether repeated independent particle draws preserve the sign
+   of a Visits advantage when the original eight trials disagree.
+   Compare selective overrides against keeping the leader on ties
+   using disjoint training and evaluation seeds. Calibrate spending separately
    from the screen. Require two fresh matched-CPU windows before
    promotion. Only a replicated improvement can teach a second generation.
    Ablate the prior, search and fallback on common draws

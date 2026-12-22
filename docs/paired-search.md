@@ -405,3 +405,48 @@ only 13 contributing training seeds, two judges that change roughly
 half the eligible decisions and no demonstrated improvement, neither
 model qualifies to teach a second generation. Check held-out preference
 prediction and spending before scaling this training recipe.
+
+## Out-of-training preference check
+
+Use d33a4d1 for the exact model fits above because their identities
+include source bytes. With the subsequent scoring probe, replay the
+123 transfer roots from v7-0-visits. The models were frozen before
+this check. The development ledger was previously analyzed and is
+disjoint from fitting. This is not a blind promotion holdout.
+
+Score each action by the mean terminal score over the eight Visits
+trials. Leader advantage equals leader score minus runner-up score.
+An override changes the estimated score by the negative advantage.
+Measure regret relative to whichever candidate has the higher sample
+mean, retaining ties as zero. Average gain within each team seed
+before computing the mean and its standard error across 16 seeds.
+
+```sh
+for arm in policy value; do
+    "$s" score-search "$g/$arm.txt" "$e/transfer.tsv" "$r/matches/v7-0-visits" > "$r/$arm-holdout.tsv"
+    cmp "$r/$arm-holdout.tsv" "$g/$arm-holdout.tsv"
+    jaq --from tsv -s '
+def avg: add/length;
+.[1:] | (group_by(.[1]) | map(map(-.[2]*.[3])|avg)) as $d |
+($d|length) as $n | ($d|avg) as $m |
+{n:length, changed:(map(.[3])|add), ties:(map(select(.[2]==0))|length),
+ leader_wrong:(map(select(.[2]<0))|length),
+ judge_wrong:(map(select(.[2]*(1-2*.[3])<0))|length),
+ regret:(map([0, -.[2]*(1-2*.[3])]|max)|avg),
+ leader_regret:(map([0,-.[2]]|max)|avg),
+ seeds:$n, gain:$m, se:($d|map((.-$m)*(.-$m))|add/($n*($n-1))|sqrt)}
+    ' "$g/$arm-holdout.tsv"
+done
+```
+
+| Rule | Overrides / 123 | Errors / 61 decisive | Mean regret per root | Seed mean gain ± SE |
+| --- | ---: | ---: | ---: | ---: |
+| Visit leader | 0 | 28 | 0.04675 | 0 |
+| Policy | 63 | 30 | 0.04472 | −0.00554 ± 0.01068 |
+| Value | 56 | 33 | 0.05488 | −0.00685 ± 0.00849 |
+
+The other 62 roots tied. Policy slightly reduced pooled regret while
+its equal-seed gain was negative. Neither judge improved both measures.
+These are outcomes under the sampled continuations. They do not
+estimate the impact of using the judge at every subsequent decision.
+Keep both frozen models as rejected controls.

@@ -77,6 +77,7 @@ impl Comparison {
 const REPEATS: &str = "root\tseed\tside\tturn\tparticles\tleader\trunner_up\tstudent32\tvisits\tvisits_repeat";
 
 enum SearchTraining {
+    Score { judge: Box<Student>, out: String },
     Relabel(String),
     Value,
     Policy,
@@ -143,8 +144,8 @@ impl Study {
                         if let Some(training) = &mut self.training {
                             if let Some(row) = self.rows.remove(&key) {
                                 let fields: Vec<_> = row.split('\t').collect();
-                                let [s,side,turn,n,i,j,student,a,b,extra @ ..] = fields.as_slice() else {
-                                    return Err("short stability row".into());
+                                let [s,side,turn,n,i,j,student,a,rest @ ..] = fields.as_slice() else {
+                                    return Err("short comparison row".into());
                                 };
                                 let first = at(i.parse()?)?;
                                 let second = at(j.parse()?)?;
@@ -154,9 +155,14 @@ impl Study {
                                     || trials(particles, me, &mask, chance, &self.agent, &self.agent).as_deref() != Some(*student)
                                 { return Err(format!("stability drift {key}").into()); }
                                 let example = Example::new(&view, &mask, first).ok_or("unencodable pair")?;
-                                match training {
-                                    SearchTraining::Relabel(out) => {
-                                        if !extra.is_empty() { return Err("unexpected probability".into()); }
+                                match (training, rest) {
+                                    (SearchTraining::Score { judge, out }, []) => {
+                                        let advantage = 2. * target(a, 8)?[0] - 1.;
+                                        let choice = judge.decide(&view, &mask, &mut draw).ok_or("no prediction")?;
+                                        if !mask.is_legal(&choice) { return Err("invalid prediction".into()); }
+                                        writeln!(out, "{key}\t{seed}\t{advantage}\t{}", u8::from(choice == second))?;
+                                    }
+                                    (SearchTraining::Relabel(out), [b]) => {
                                         let scores = self.visits.rank(&view, &shown, &mut draw).ok_or("unsupported root")?;
                                         let mass = |choice| scores.iter().filter(|x| map(x.0, &shown) == Some(choice))
                                             .map(|x| x.1).sum::<f64>();
@@ -165,11 +171,11 @@ impl Study {
                                         search_target(a, b, p, false)?;
                                         writeln!(out, "{key}\t{row}\t{p}")?;
                                     }
-                                    SearchTraining::Value | SearchTraining::Policy => {
-                                        let [p] = extra else { return Err("expected visit probability".into()); };
-                                        let y = search_target(a, b, p.parse()?, matches!(training, SearchTraining::Value))?;
+                                    (mode @ (SearchTraining::Value | SearchTraining::Policy), [b, p]) => {
+                                        let y = search_target(a, b, p.parse()?, matches!(mode, SearchTraining::Value))?;
                                         self.examples.push(example.with_distribution(y)?);
                                     }
+                                    _ => return Err("wrong comparison column count".into()),
                                 }
                             }
                         } else if self.repeats == 0 {
@@ -226,6 +232,13 @@ pub fn run(args: Vec<String>) -> Result<()> {
         _ => None,
     };
     let (repeats, text, dirs) = match args.as_slice() {
+        [cmd, model, path, dirs @ ..] if cmd == "score-search" => {
+            training = Some(SearchTraining::Score {
+                judge: Box::new(Student::decode(&fs::read_to_string(model)?)?),
+                out: String::from("root\tseed\tleader_advantage\toverride\n"),
+            });
+            (0, fs::read_to_string(path)?, dirs)
+        }
         [cmd, path, dirs @ ..] if cmd == "relabel" => {
             training = Some(SearchTraining::Relabel(format!("{REPEATS}\tprobability\n")));
             (0, fs::read_to_string(path)?, dirs)
@@ -250,6 +263,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     if let Some(mode) = &training {
         let header = input.next().ok_or("missing stability header")?;
         let valid = match mode {
+            SearchTraining::Score { .. } => header == REPEATS.trim_end_matches("\tvisits_repeat"),
             SearchTraining::Relabel(_) => header == REPEATS,
             _ => header == format!("{REPEATS}\tprobability"),
         };
@@ -315,7 +329,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     if !study.rows.is_empty() { return Err("unmatched rows".into()); }
     if let Some((_, ledger)) = study.comparison { print!("{ledger}"); }
     match study.training {
-        Some(SearchTraining::Relabel(out)) => print!("{out}"),
+        Some(SearchTraining::Relabel(out) | SearchTraining::Score { out, .. }) => print!("{out}"),
         None if repeats == 0 => (),
         _ => print!("{}", Student::fit(&mut study.examples, true, digest.digest())?),
     }
