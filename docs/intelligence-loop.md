@@ -338,3 +338,54 @@ SQLite file layout may change with the version. Compare the logical
 exports for reproduction. This verifies replay and indexing only.
 The [independent simulator check](qualification.md#full-archive-comparison)
 has its own acceptance criteria.
+
+### Roster and lead interventions
+
+Can the [opening estimates](#million-game-catalog) help their source
+policy make a better choice? Keep heuristic-v2 as the hero in every
+continuation. This experimental trial does not supply labels for
+Visits. Team selection changes the roster distribution. It cannot
+count toward fixed-roster competitive milestones.
+
+For species i let H be its total half points and N its observations as
+a team member. Set m = (H − N)/(N + 256). For observations as the lead
+use l = (H − N + 256m)/(N + 256), which returns m for an unseen lead.
+Check the exact exported weights before use. Construct a placebo by
+shuffling the paired coefficients across the 450 sorted species IDs
+with the pinned battle RNG and seed 0x72416e6b53687566.
+
+Freeze three windows of 8192 draws each. Use heuristic-v2 at 619315200,
+Simple at 622592000 and Exchange48 at 625868800. Reserve three test
+draws at 629145600. For zero-based offset j draw nine independent
+Sets teams with the team stream on keys FIRST + 9j through FIRST +
+9j + 8. Check all sorted rosters against the training keys including
+reversals and every other evaluation roster. A collision invalidates
+the trial. Use the last team for the rival. Rank the first eight before
+seeing the rival. Play **every** team against the rival in both seats
+with battle seed FIRST + j. Score the member sum against taking the
+first roster, maximizing the sum of all base stats and maximizing the
+shuffled member sum.
+
+On the first roster also force each of the six possible leads with
+the other slots in their original speed order. Check that forcing
+the original lead reproduces every baseline decision and outcome.
+Compare the highest l with the original fastest lead and the
+highest shuffled l. All selectors take the earliest slot on ties.
+The real and shuffled lookups do identical work on a shared payoff
+table. This tests decisions at fixed simulation work. There is no
+separate process CPU match for selected games of different lengths.
+
+Require 688128 completed games verified by replay. Average both seats
+per draw, with ties worth half. Use the one-sided 99-bet bound at
+threshold 300 for 15 comparisons. The roster gate requires all nine
+lower bounds above zero. The lead gate separately requires all six.
+Exit nonzero on either failure and retain the completed matrices.
+Each seat column lists half points for the eight teams then each of
+the six leads on team zero in registration order. The digest covers
+the complete tapes. All columns use zero-based indices.
+
+```sh
+cargo test --offline --locked --release -p porygon --example roster
+cargo build --offline --locked --release -p porygon --example roster
+target/release/examples/roster trial > scores.tsv 2> report.txt
+```
