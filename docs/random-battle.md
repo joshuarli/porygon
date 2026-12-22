@@ -123,3 +123,33 @@ cargo build --release --locked --offline -p porygon --example random
 
 The source fingerprint includes the CLI. Use 444173c for the
 original opening-prior fingerprint. Its score rows stay unchanged.
+
+## Zero-shot results
+
+At cc58441 all 524288 games finished and replayed on 278528 unique
+rosters including the prior schedules. All three nonlinear policies
+beat epoch 64 on Simple. Only Student32 and Exchange48 also cleared
+the bound against Max Base Power. The soft student's closer agreement
+with Visits on OU observations did not carry over to stronger play
+than either of those two policies here.
+
+| Frozen policy | Simple score | Gain over epoch 64, lower | Max Base Power score | Gain over epoch 64, lower |
+| --- | ---: | ---: | ---: | ---: |
+| Epoch 64 | 51.973% | — | 92.104% | — |
+| Student32 | 60.181% | +7.178 pp | 94.067% | +1.447 pp |
+| Exchange48 | 60.945% | +7.938 pp | 93.762% | +1.134 pp |
+| Soft Visits student | 55.455% | +2.414 pp | 92.601% | −0.054 pp |
+
+Exchange48 had the highest two-opponent mean, 77.354%. Relative
+to Student32 it gained 0.764 percentage points on Simple (paired
+SE 0.243, lower −0.263) and lost 0.305 on Max Base Power (SE 0.121,
+lower −0.798). Use Exchange48 to study opening search. The evidence
+does not distinguish a winner between those two policies.
+
+The [draws](../probes/search/evidence/random/zero.tsv.gz) and
+[report](../probes/search/evidence/random/zero.txt) include every
+contrast, work counts and the run digest. The process used 116.66 CPU s
+and 23216128 bytes peak RSS on a busy M5 Max. The release binary had
+SHA-256 `63ba17f4b3bb2bae836ff0f5e79bd15647acac39bcbcfbf75206e7ec4c70a358`.
+Run the protocol at cc58441 and compare the decompressed TSV and
+standard error report byte for byte, excluding the external timer.

@@ -1,0 +1,28 @@
+epoch64 linear-6666cff397ff5235bd40c4061e02699ffdbfa4251f816364647ed81a61774fbc
+student32 student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62
+exchange48 exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7
+soft student-ea0affa2bfbf5bee34b3fa4e448f8cf88f248dc0ca5e8d35d5db888cbdc09448
+gen9randombattle-zero-1 rosters=278528 workers=4 threshold=240
+pikapro-simple-setup-tera start=524288000 pairs=32768 games=262144
+epoch64 half_points=68122 score=0.51972961 draws=0 turns=1358946 decisions=3296364 refused=1185
+student32 half_points=78880 score=0.60180664 draws=0 turns=1354358 decisions=3280089 refused=748
+student32 vs epoch64 gain=0.08207703 se=0.00244345 lower=0.07178333 passed=true
+exchange48 half_points=79882 score=0.60945129 draws=0 turns=1171790 decisions=2909351 refused=736
+exchange48 vs epoch64 gain=0.08972168 se=0.00245480 lower=0.07938078 passed=true
+exchange48 vs student32 gain=0.00764465 se=0.00243128 lower=-0.00263210 passed=false
+soft half_points=72686 score=0.55455017 draws=0 turns=1267099 decisions=3111723 refused=194
+soft vs epoch64 gain=0.03482056 se=0.00252495 lower=0.02413964 passed=true
+soft vs student32 gain=-0.04725647 se=0.00235663 lower=-0.05723235 passed=false
+soft vs exchange48 gain=-0.05490112 se=0.00244606 lower=-0.06527892 passed=false
+pikapro-max-base-power start=527564800 pairs=32768 games=262144
+epoch64 half_points=120722 score=0.92103577 draws=0 turns=1312507 decisions=3147599 refused=1079
+student32 half_points=123296 score=0.94067383 draws=0 turns=1266999 decisions=3056766 refused=378
+student32 vs epoch64 gain=0.01963806 se=0.00127360 lower=0.01446518 passed=true
+exchange48 half_points=122896 score=0.93762207 draws=0 turns=1061154 decisions=2632159 refused=743
+exchange48 vs epoch64 gain=0.01658630 se=0.00128855 lower=0.01134442 passed=true
+exchange48 vs student32 gain=-0.00305176 se=0.00121295 lower=-0.00798206 passed=false
+soft half_points=121374 score=0.92601013 draws=0 turns=1203195 decisions=2947770 refused=62
+soft vs epoch64 gain=0.00497437 se=0.00134943 lower=-0.00053884 passed=false
+soft vs student32 gain=-0.01466370 se=0.00122556 lower=-0.01965804 passed=false
+soft vs exchange48 gain=-0.01161194 se=0.00126026 lower=-0.01675300 passed=false
+verified=524288 digest=cd089eb0527258fda2bd89da858125516f0624f38de772eb974ebf2c15af03ad

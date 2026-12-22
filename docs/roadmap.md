@@ -250,8 +250,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Python bridge support separately. The [Random Battle opening prior](random-battle.md#opening-calibration)
    improved lead move and Tera forecasts. Reserve error rose. Retire
    the 131072 bank keys at 514457600, 8192 evaluation draws at
-   517734400 and the tests at 521011200–521011202. Measure zero-shot
-   transfer and isolate the effect of opening proposals in agent trials.
+   517734400 and the tests at 521011200–521011202. [Zero-shot play](random-battle.md#zero-shot-results)
+   cleared the epoch 64 comparisons for Student32 and Exchange48
+   against both donor policies. Retire 32768 draws apiece at 524288000
+   and 527564800 and tests at 530841600–530841607. Compare opening
+   proposals with Exchange48 continuations in this format.
 
 ## North star and constraints
 
