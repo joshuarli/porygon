@@ -1063,3 +1063,64 @@ both failed before publication. On the shared M5 Max the first
 pass used 6.63 CPU s over 10.67 s with peak RSS 15859712 bytes.
 The second used 6.64 CPU s over 10.32 s with peak RSS 15843328
 bytes.
+
+## Targeting unseen switch responses
+
+Use the [OU destination model](#ou-switch-preference-result) as a
+proposal distribution over *possible switch responses*. Keep the
+public information and all sampled sets for displayed opponents
+identical. Do not train on Random Battle responses. Compare three
+ways to fill the remaining slots of the same five worlds.
+
+* Original uses the active donor and its cyclic offset as before.
+* Spread keeps the first world. For each of the other four, list
+  its original bench first, then 15 further benches sampled from
+  the compatible active tickets with independent cyclic offsets.
+  Choose the bench adding the most distinct species to the worlds
+  built so far. Keep the first on ties.
+* Target uses the same 65 bench proposals. Break ties on additional
+  species count by the largest total estimated switch mass on
+  **new** species. Break remaining ties by original proposal order.
+
+Retain the public active, known sets, positions, displayed team
+size, species exclusions and the lead constraint. Each proposed
+hidden group comes from one actual prior team. Its donor has a
+compatible active set. Keeping the original sampled active set
+can still mix different donors. These are hypotheses and the same
+limitations as [full battles](#full-battle-verification) apply.
+
+Compute a frequency distribution on the unseen species in the
+65 benches. For Target, multiply each frequency by the exponential
+of its OU logit and normalize over the same support. This models
+which species could enter given a switch to an unseen opponent.
+It does not replace the prior probability of a Pokémon being on
+the team. The frequencies give a calibration control. Report
+multiclass Brier loss including switches to unrepresented species,
+which receive probability zero. Use a separate random stream for
+alternate benches. Keep the five original worlds when all species
+are displayed. Never read the opposing command while sampling.
+
+### Five-world coverage protocol
+
+Use the [original calibration positions](#which-switches-the-sampler-can-see)
+for replay checks. Then replay the fitted policy's 24576 games
+in the [retired full trial](#full-battle-result). The archived
+players and results are fixed. The first 96 blocks form A and
+the other 96 form B. Each panel includes Simple, Exchange48 and
+Student32 in order, 2048 paired draws per opponent. Use only
+the original player's searched move requests. Verify both actions
+and outcomes before joining the target. Report exact target
+availability in root menus before search, including every
+previously known switch. A miss in all five worlds counts as
+zero even if the species occurs in another proposal.
+
+For each draw average the differences in exact coverage over
+unseen switches in both seats, assigning zero if none occur.
+In each panel require a positive paired lower bound on Target's
+advantage over Original and over Spread. Use threshold 1600
+in the 99-bet bound, spending at most 0.0025 on four endpoints.
+Require no fewer known targets represented than Original, and
+lower average Brier loss than frequency alone in each panel.
+Report each rival separately. A pass warrants measuring retention
+after search and decision quality in fresh matched games. It
+cannot change the old scores or qualify a player.
