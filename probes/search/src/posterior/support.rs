@@ -11,8 +11,8 @@ const V9: Dataset = Dataset {
     manifest: "d0ba656464c1fdef1f99c7447db92945d584f38d0c4b51a076af513da9bcdd1c",
 };
 
-pub(in crate::posterior) fn sets(source: &Teams, n: u64, displayed: bool)
-    -> Result<HashMap<SpeciesId,Vec<PokemonSet>>> {
+pub(crate) fn sets(source: &Teams, n: u64, displayed: bool)
+    -> std::result::Result<HashMap<SpeciesId,Vec<PokemonSet>>,String> {
     let mut sets = HashMap::<_,Vec<_>>::new();
     for seed in 72000..72000+n {
         for set in source.generate(seed)?.sets {
@@ -23,7 +23,7 @@ pub(in crate::posterior) fn sets(source: &Teams, n: u64, displayed: bool)
     Ok(sets)
 }
 
-fn empirical(classes: &[&Class]) -> Vec<f64> {
+pub(super) fn empirical(classes: &[&Class]) -> Vec<f64> {
     let n = classes.iter().map(|c| c.members.len()).sum::<usize>() as f64;
     classes.iter().map(|c| c.members.len() as f64 / n).collect()
 }

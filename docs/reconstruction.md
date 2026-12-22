@@ -314,3 +314,31 @@ pinned [probe build](paired-search.md#reproduction).
 target/search/release/porygon-search support > "$TMPDIR/support.tsv"
 gzip -dc probes/search/evidence/priors/support.tsv.gz | cmp - "$TMPDIR/support.tsv"
 ```
+
+### Live prior controls
+
+Use `paced-visits:10` (base), `wide-sets:10` (wide) and
+`systematic-sets:10` (cycle). Both new policies group the wide
+sample by class, apply Fit on an active opponent's move requests
+and use empirical class probabilities for the remaining slots.
+A draw inside a class selects an original member in proportion
+to multiplicity. Wide draws independently. Cycle draws one fresh
+32-bit phase per slot at each decision and adds j/5 modulo one for
+sample j in 0 through 4, preserving each slot's marginal distribution
+up to discretization. This can introduce correlations between samples.
+Use only the observed request and the player's RNG. Keep the pace,
+deadlines, search kernel and Exchange48 fallback unchanged.
+
+The [smoke archive](../probes/search/evidence/support/smoke.tar.gz)
+replayed 24 games on four Simple pairs at 655360000. The
+[ledger](../probes/search/evidence/support/smoke.tsv) records no
+fallback. Freeze executable SHA-256
+`13de2417cfd0e6a7a850054581c52bac708747fd28d2094419956269a083f5e2`.
+Use v10 with its unchanged prior. Calibrate the three modes separately
+from scoring on 256 pairs each against v10 at 658636800 and Simple
+at 661913600. Use four workers, blocks of 32 pairs, 5 ms samples and a
+250 ms cap. Interleave rivals and rotate arms left by block plus rival
+index, both zero based. Require all 3072 games to replay, all arms
+within 5% of base process CPU on each rival and within 5% of v10 CPU
+on the v10 window. Report whole-process costs separately. Generating
+the larger prior at startup is outside the per-decision clock.

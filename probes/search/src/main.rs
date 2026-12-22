@@ -190,6 +190,8 @@ enum Policy {
     Visits21k,
     Visits22k,
     PacedVisits(u32),
+    Wide(u32),
+    Systematic(u32),
     Inference(posterior::Model),
     SmallPrior,
     HeuristicFallback,
@@ -210,7 +212,7 @@ impl Policy {
             | Self::Values | Self::Stratified | Self::Advice => (5, 4000),
             Self::ExchangeOnly => (0, 0),
             Self::BudgetedVisits(iterations) => (5, iterations),
-            Self::PacedVisits(batches) => (5, batches / 3 * 1000),
+            Self::PacedVisits(batches) | Self::Wide(batches) | Self::Systematic(batches) => (5, batches / 3 * 1000),
             Self::Deep => (2, 10000),
             Self::Race => (7, 2000),
             Self::Broad => (10, 2000),
@@ -220,7 +222,7 @@ impl Policy {
     fn iterations(self, index: usize) -> u32 {
         match self {
             Self::Visits21k if index == 2 => 5000,
-            Self::PacedVisits(batches) => {
+            Self::PacedVisits(batches) | Self::Wide(batches) | Self::Systematic(batches) => {
                 let slot = match index { 1 => 0, 3 => 1, 4 => 2, _ => return 0 };
                 (batches / 3 + u32::from(slot < batches % 3)) * 1000
             }
@@ -240,7 +242,7 @@ impl Policy {
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
             Self::Visits | Self::Visits21k | Self::Visits22k | Self::Inference(_) | Self::SmallPrior | Self::HeuristicFallback
-            | Self::PacedVisits(_) | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
+            | Self::PacedVisits(_) | Self::Wide(_) | Self::Systematic(_) | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
                 f64::from(node.visits) / f64::from(iterations.max(1))
             }
             Self::Values | Self::Race | Self::Broad => f64::from(node.average_score()),
@@ -270,18 +272,14 @@ struct Projection {
 
 impl Projection {
     fn new(policy: Policy) -> Result<Self, String> {
-        let mut prior: HashMap<_, Vec<_>> = HashMap::new();
-        let source = Teams::gen9ou_sets()?;
+        let wide = matches!(policy,Policy::Wide(_) | Policy::Systematic(_));
         let count = match policy {
             Policy::SmallPrior => 1024,
             Policy::ExchangeOnly => 0,
+            Policy::Wide(_) | Policy::Systematic(_) => 65536,
             _ => 4096,
         };
-        for seed in 72000..72000+count {
-            for set in source.generate(seed)?.sets {
-                prior.entry(set.species).or_default().push(set);
-            }
-        }
+        let mut prior = posterior::support::sets(&Teams::gen9ou_sets()?,count,wide)?;
         if policy == Policy::Stratified {
             for pool in prior.values_mut() {
                 pool.sort_by_cached_key(|s| {
@@ -302,10 +300,15 @@ impl Projection {
             id.write(include_bytes!("../../../poke-engine/src/mcts.rs"));
         }
         id.write(fallback.name().as_bytes());
-        let posterior = if let Policy::Inference(model) = policy {
+        id.write(include_bytes!("posterior/support.rs"));
+        let posterior = match policy {
+            Policy::Inference(model) => Some(model),
+            Policy::Wide(_) | Policy::Systematic(_) => Some(posterior::Model::Calibrated),
+            _ => None,
+        }.map(|model| {
             id.write(include_bytes!("posterior.rs"));
-            Some((posterior::Pool::new(&prior), model))
-        } else { None };
+            (posterior::Pool::new(&prior),model)
+        });
         Ok(Self { policy, prior, posterior, fallback, judge: None, allocation: None, forecast: None,
             #[cfg(porygon_leaf)]
             leaf: None,
@@ -341,11 +344,25 @@ impl Projection {
         let foe = &mut state.side_two;
         for (i, m) in view.foe_side().mons.iter().enumerate() {
             let sets = self.prior.get(&m.details_species)?;
-            if let Some((pool, model)) = &self.posterior && legal.request() == Request::Move
-                && view.foe_side().slots[0].row == Some(i as u8)
-            {
-                foe.pokemon.pkmn[i] = enemy(m, sets.get(pool.draw(*model, view, rng)?)?)?;
-                continue;
+            if let Some((pool,model)) = &self.posterior {
+                let active = legal.request()==Request::Move && view.foe_side().slots[0].row==Some(i as u8);
+                let index = match self.policy {
+                    Policy::Wide(_) | Policy::Systematic(_) => {
+                        let phase = || {
+                            if matches!(self.policy,Policy::Systematic(_)) {
+                                if draw==0 { offsets[i] = rng.next_u32() as usize; }
+                                posterior::quantile(offsets[i] as u32,draw)
+                            } else { posterior::quantile(rng.next_u32(),0) }
+                        };
+                        Some(pool.at(view,m,active.then_some(*model),phase)?)
+                    }
+                    _ if active => Some(pool.draw(*model,view,rng)?),
+                    _ => None,
+                };
+                if let Some(index) = index {
+                    foe.pokemon.pkmn[i] = enemy(m,sets.get(index)?)?;
+                    continue;
+                }
             }
             let compatible: Vec<_> = sets.iter().filter(|s| compatible(m, s)).collect();
             if compatible.is_empty() { return None; }
@@ -451,7 +468,7 @@ impl Projection {
                 rows.push(forecast::Sample::new(root, &result));
             }
             if matches!(self.policy, Policy::Visits21k | Policy::Visits22k | Policy::PacedVisits(_)
-                | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
+                | Policy::Wide(_) | Policy::Systematic(_) | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
                 if work > 0 {
                     assert_eq!(result.iteration_count, work, "donor iteration drift");
                 } else if result.iteration_count == 0 || !result.iteration_count.is_multiple_of(1000) {
@@ -548,9 +565,13 @@ impl Agent for Projection {
 }
 
 fn pace(text: &str) -> Result<Policy, &'static str> {
+    batches(text).map(Policy::PacedVisits)
+}
+
+fn batches(text: &str) -> Result<u32, &'static str> {
     match text.parse() {
-        Ok(n @ 3..=30) => Ok(Policy::PacedVisits(n)),
-        _ => Err("paced-visits requires 3 to 30 fixed batches"),
+        Ok(n @ 3..=30) => Ok(n),
+        _ => Err("paced search requires 3 to 30 fixed batches"),
     }
 }
 
@@ -579,6 +600,9 @@ Use visits-21k for up to five samples of 4000, 4000, 5000, 4000 and 4000 iterati
 Use visits-22k for up to five samples of 4000, 5000, 4000, 5000 and 4000 iterations.
 Controls for visits-22k: small-prior uses 1024 teams, heuristic-fallback changes unsupported decisions,
 exchange-only skips search and uses Exchange48 on all non-forced decisions.
+wide-sets:N and systematic-sets:N use the displayed 65536-team prior and calibrated active sets.
+Both use paced Visits budgets. The latter rotates five equally spaced draws per foe.
+Example: PORYGON_SEARCH=systematic-sets:10 porygon-search projection simple 5 250 655360000 2 trial
 uniform-sets and calibrated-sets use visits-22k with uniform or fitted active foe set weights on move requests.
 Example: PORYGON_SEARCH=calibrated-sets porygon-search projection simple 5 250 373555200 2 trial
 {}
@@ -662,6 +686,8 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok(mode) if leaf::accepts(mode) => {
                 return arena::run(Some(Box::new(leaf::engine(mode)?)), None);
             }
+            Ok(mode) if mode.starts_with("wide-sets:") => Policy::Wide(batches(&mode[10..])?),
+            Ok(mode) if mode.starts_with("systematic-sets:") => Policy::Systematic(batches(&mode[16..])?),
             Ok("uniform-sets") => Policy::Inference(posterior::Model::Uniform),
             Ok("calibrated-sets") => Policy::Inference(posterior::Model::Calibrated),
             Ok("small-prior") => Policy::SmallPrior,

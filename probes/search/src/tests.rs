@@ -211,3 +211,23 @@ fn choice_lock_only_applies_to_choice_items_and_disable_is_independent() {
     restrict_replies(&mut foe, &public);
     assert!(foe.get_active().moves.m0.disabled);
 }
+
+#[test]
+fn wide_samples_keep_the_paced_budget_and_hide_unseen_sets() {
+    for policy in [Policy::Wide(10),Policy::Systematic(10)] {
+        for i in 0..5 { assert_eq!(policy.limit(i),Policy::PacedVisits(10).limit(i)); }
+        check_isolation(policy);
+    }
+}
+
+#[test]
+fn cyclic_quintiles_cover_every_fifth_for_each_phase() {
+    for phase in [0,1,u32::MAX/5,u32::MAX/2,u32::MAX-1,u32::MAX] {
+        let mut bins = [0;5];
+        for i in 0..5 {
+            let q = posterior::quantile(phase,i);
+            bins[(5.*q) as usize] += 1;
+        }
+        assert_eq!(bins,[1;5]);
+    }
+}

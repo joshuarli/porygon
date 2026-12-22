@@ -74,12 +74,23 @@ impl Pool {
 
     pub(super) fn draw(&self, model: Model, v: &PlayerView<'_>, rng: &mut BattleRng) -> Option<usize> {
         let (_, mon) = v.foe_side().active(0)?;
+        self.at(v,mon,Some(model),|| quantile(rng.next_u32(),0))
+    }
+
+    pub(super) fn at(&self, v: &PlayerView<'_>, mon: &MonView, model: Option<Model>, next: impl FnOnce() -> f64)
+        -> Option<usize> {
         let classes = self.candidates(mon);
         if classes.is_empty() { return None; }
-        let rows: Vec<_> = classes.iter().map(|c| features(v, mon, c)).collect();
-        let w = match model { Model::Uniform => &[0.;D], Model::Calibrated => &FIT };
-        let p = distribution(w, &rows);
-        let mut point = f64::from(rng.next_u32()) / 4294967296.;
+        let mut point = next();
+        if !(0.0..1.).contains(&point) { return None; }
+        let p = match model {
+            Some(Model::Uniform) => vec![1./classes.len() as f64; classes.len()],
+            Some(Model::Calibrated) => {
+                let rows: Vec<_> = classes.iter().map(|c| features(v,mon,c)).collect();
+                distribution(&FIT,&rows)
+            }
+            None => support::empirical(&classes),
+        };
         for (class, prob) in classes.iter().zip(p) {
             if point < prob {
                 let i = (point / prob * class.members.len() as f64) as usize;
@@ -89,6 +100,10 @@ impl Pool {
         }
         None
     }
+}
+
+pub(super) fn quantile(phase: u32, draw: usize) -> f64 {
+    (f64::from(phase) / 4294967296. + draw as f64 / 5.).fract()
 }
 
 fn speed_conflict(v: &PlayerView<'_>, mon: &MonView, set: &PokemonSet, scarf: ItemId) -> bool {
