@@ -309,8 +309,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Retire 999424000 through 1012531200 and keep the full player menu.
    The [paired attempts](paired-search.md#fitted-intervention-result)
    replayed 19766 continuations under the fitted parent. Both
-   override rules failed on the diagnostic split. Keep the vote
-   winner and reserve both splits for development.
+   override rules failed on the diagnostic split. The [tactical
+   rankings](paired-search.md#close-action-ranking-result) recovered
+   all 2037 decisive training pairs. None cleared its lower bound
+   on the diagnostic split. Keep the vote winner and reserve both
+   splits for development.
    Keep the independent opponent requirement
    for general promotion.
    Both [full-policy fits](paired-search.md#full-policy-results)

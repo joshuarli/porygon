@@ -1,0 +1,9 @@
+games=4096 pairs=[3940, 3970] requests=70239 conservation=214 first_second=[1007, 1030] tied=5873
+Meter { ns: 17270210262000, peak: 60653000, calls: 706216, samples: 6288110, iterations: 16302846200, partial: 6094, forced: 22439, fallback: 13661 }
+training=a89fa091f3cc6da2ef3fc76356705b8b3373c7da8cd63b9a5e0c2ec9523f0ca2 available_half_points=4074/4074
+games=1024 pairs=[987, 986] requests=17756 conservation=43 first_second=[257, 265] tied=1451
+Meter { ns: 4595677924000, peak: 60507000, calls: 179283, samples: 1589709, iterations: 3862053700, partial: 7055, forced: 5601, fallback: 3517 }
+diagnostic draws=1024 encoded=1973/1973
+linear changes=988 better=140 worse=118 gain=0.01074219 se=0.00780910 lower=-0.02018353 eligible=false
+nonlinear changes=982 better=134 worse=127 gain=0.00341797 se=0.00792174 lower=-0.02791173 eligible=false
+agree changes=873 better=121 worse=107 gain=0.00683594 se=0.00734095 lower=-0.02201505 eligible=false

@@ -3199,3 +3199,28 @@ Use the training, training-pair, diagnostic and diagnostic-pair files
 in the same order as `distill branches fit`. The command replays
 the two original inputs per split, verifies both continuations
 and records every target weight and diagnostic decision.
+
+### Close-action ranking result
+
+Keep the fitted parent's visit winner. None of the three choices
+qualified for a live pruning test. At 741829c, the [training ledger](../probes/search/evidence/branches/preference/training.tsv.gz)
+recovered all 4074 half points of regret from the 2037 decisive
+pairs in 7910 close decisions. The evaluator encoded all 1973
+[diagnostic decisions](../probes/search/evidence/branches/preference/diagnostic.tsv.gz).
+The two continuations agreed on the terminal score on 1451 of them.
+
+| Rule | Changes | Better | Worse | Gain pp | Paired SE pp | Lower pp |
+|---|---:|---:|---:|---:|---:|---:|
+| Linear | 988 | 140 | 118 | +1.074 | 0.781 | −2.018 |
+| Nonlinear | 982 | 134 | 127 | +0.342 | 0.792 | −2.791 |
+| Agreement | 873 | 121 | 107 | +0.684 | 0.734 | −2.202 |
+
+The [two fitted models and report](../probes/search/evidence/branches/preference)
+used the staged executable with SHA-256
+`3a351c864dc417bdc8d26aebf5429381ce54ae4d12db5db48119181fe784191b`.
+Verification and fitting took 47.46 s elapsed and 18.58 CPU s
+with peak process RSS 27803648 bytes on the shared M5 Max.
+A truncated training archive and a substituted diagnostic record
+both failed before publication. The estimates compare one
+intervention per seat on reused development data. They provide
+no evidence of successive full-game improvements.
