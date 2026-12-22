@@ -436,3 +436,31 @@ shortened gimmick, trailing whitespace and a Mega command. The
 keep the old results replayable under their original identifiers.
 Regenerate the million-game and catalog checksums at the recorded
 commits. The new build produces different manifest and match IDs.
+
+## Streaming paired comparisons
+
+Use the same Rust checker with the pinned [batch oracle](#full-archive-comparison)
+for complete arena blocks. Passing this comparison checks the recorded
+game paths and the alternative switches. Run the schedule-specific
+checker separately for the assigned policies, windows, costs and
+number of pairs. No search calls enter the reference simulator.
+
+```sh
+o=target/search/release/examples/oracle
+"$o" paired "$ORACLE" probes/search/evidence/v10-paced "$TMPDIR/v10-live"
+cmp "$TMPDIR/v10-live/results.tsv" probes/search/evidence/oracle/v10.tsv
+```
+
+The new command requires both distinct seats once per seed and at
+most 4096 pairs. It writes results only after the framed process
+exits cleanly. On a rejected scenario or first mismatch the new
+directory holds the exact JSON, returned trace or error and comparison
+message for that game. Use a fresh directory per block. The existing
+emit and check commands still support separate reference captures.
+
+All 1024 v10 rows matched the separate-process archive byte for byte.
+The shared M5 Max run took 20.57 s, 22.26 CPU s with peak process RSS
+305889280 bytes. The individual-game output schema is unchanged.
+The million-game block digest includes the checker source. Use its
+[recorded revision](#million-game-differential-results) for the
+original hashes.

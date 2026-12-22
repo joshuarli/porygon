@@ -25,6 +25,10 @@ const HELP: &str = "oracle emit ARCHIVE NEW_DIR | oracle check ARCHIVE DIR
   Ctrl-C discards uncommitted work after the current game (130), twice stops immediately.
   Example: oracle emit probes/search/evidence/v8-21k cases
   See docs/qualification.md for the pinned capture command.
+oracle paired PATH/TO/oracle.mjs ARENA_ARCHIVE NEW_DIR
+  Compare up to 4096 complete seat pairs in one pinned Node process.
+  Save results.tsv after a complete pass and retain the first failing scenario and trace.
+  Example: oracle paired ./showdown-oracle/oracle.mjs probes/search/evidence/v10-paced receipts
 oracle batch PATH/TO/oracle.mjs HEURISTIC_ARCHIVE FIRST COUNT NEW_DIR
   Compare 1 to 8192 consecutive heuristic Sets games in one pinned Node process.
   Keep discrepancies, print a TSV summary and exit nonzero on any divergence.
@@ -179,7 +183,11 @@ impl Game {
         let meta = path.metadata().map_err(|e| format!("{path:?}: {e}"))?;
         if !meta.is_file() || meta.len() > 16*1024*1024 { return Err("invalid capture size or type".into()); }
         let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let reveals = self.compare_trace(&text)?;
+        self.row(&text,rival)
+    }
+
+    fn row(&self,text: &str,rival: SideId) -> Result<String> {
+        let reveals = self.compare_trace(text)?;
         let t = &self.triggers;
         let requests = self.replay.requests.iter().map(Vec::len).sum::<usize>();
         let cases = if t.requests.is_empty() { "-".into() } else { t.requests.join(",") };
@@ -221,7 +229,34 @@ fn seats(input: &Path) -> Result<[Manifest; 2]> {
     porygon::shard::recorded_seats(&format!("{challenger}/{rival}"),id)
 }
 
-fn process(emit: bool, input: &Path, directory: &Path) -> Result<u64> {
+enum Mode {
+    Emit,
+    Check,
+    Paired(batch::Oracle),
+}
+
+#[derive(Default)]
+struct Pairs(std::collections::BTreeMap<u64,[bool;2]>);
+
+impl Pairs {
+    fn record(&mut self,seed: u64,seat: SideId) -> Result<()> {
+        let filled = &mut self.0.entry(seed).or_default()[seat.index()];
+        if *filled { return Err(format!("duplicate seat {seed} {seat:?}")); }
+        *filled = true;
+        if self.0.len()>4096 { return Err("more than 4096 pairs".into()); }
+        Ok(())
+    }
+
+    fn complete(&self) -> Result<()> {
+        if self.0.is_empty() || self.0.values().any(|seats| *seats!=[true,true]) {
+            return Err("expected both seats on every draw".into());
+        }
+        Ok(())
+    }
+}
+
+fn process(mut mode: Mode, input: &Path, directory: &Path) -> Result<u64> {
+    let mut pairs = Pairs::default();
     let source = Teams::gen9ou_sets()?;
     let manifests = seats(input)?;
     let mut summary = String::from("seed\tmatch\tdraws\trequests\tchoices\tmoves\ttrapped\tmaybe_trapped\tlocked\trecharge\treviving\ttera\treplace\tswitch_accepted\tswitch_trapped\trival\trival_accepted\trival_trapped\tprobes\n");
@@ -233,18 +268,30 @@ fn process(emit: bool, input: &Path, directory: &Path) -> Result<u64> {
             tape.manifest_hash == seat.hash() && tape.match_id == match_id(seat, tape.match_seed, false)
         }).ok_or_else(|| format!("unrecognized arena seat {key}"))?;
         let game = Game::replay(&source, tape).map_err(|e| format!("{key}: {e}"))?;
-        if emit {
-            fs::write(directory.join(format!("{key}.json")), game.json()?).map_err(|e| format!("{key}: {e}"))?;
-        } else {
-            let row = game.check(&directory.join(format!("{key}.trace")), challenger.foe())
-                .map_err(|e| format!("{key}: {e}"))?;
-            writeln!(summary, "{}\t{}\t{row}", tape.match_seed, tape.match_id).map_err(|e| e.to_string())?;
-        }
+        let row = match &mut mode {
+            Mode::Emit => {
+                return fs::write(directory.join(format!("{key}.json")),game.json()?).map_err(|e| format!("{key}: {e}"));
+            }
+            Mode::Check => game.check(&directory.join(format!("{key}.trace")),challenger.foe()),
+            Mode::Paired(server) => {
+                pairs.record(tape.match_seed,challenger)?;
+                server.paired(&game,challenger.foe(),directory,&key)
+            }
+        }.map_err(|e| format!("{key}: {e}"))?;
+        writeln!(summary, "{}\t{}\t{row}", tape.match_seed, tape.match_id).map_err(|e| e.to_string())?;
         Ok(())
     })?;
     if interrupt::pending() { return Err("interrupted".into()); }
     if n == 0 { return Err("empty archive".into()); }
-    if !emit { print!("{summary}"); }
+    match mode {
+        Mode::Emit => {}
+        Mode::Check => print!("{summary}"),
+        Mode::Paired(server) => {
+            server.finish().map_err(|e| e.to_string())?;
+            pairs.complete()?;
+            fs::write(directory.join("results.tsv"),summary).map_err(|e| e.to_string())?;
+        }
+    }
     Ok(n)
 }
 
@@ -252,7 +299,7 @@ fn export(input: &Path, output: &Path) -> Result<u64> {
     if output.try_exists().map_err(|e| e.to_string())? { return Err(format!("{output:?} exists")); }
     let stage = output.with_file_name(format!(".oracle-{}.pending", std::process::id()));
     fs::create_dir(&stage).map_err(|e| format!("{stage:?}: {e}"))?;
-    let result = process(true, input, &stage).and_then(|n| {
+    let result = process(Mode::Emit, input, &stage).and_then(|n| {
         fs::rename(&stage, output).map_err(|e| format!("{output:?}: {e}"))?;
         Ok(n)
     });
@@ -354,6 +401,15 @@ fn main() -> Result<()> {
         print!("{}", ice_channel(&game)?);
         return Ok(());
     }
+    if let [command,oracle,input,out] = args.as_slice() && command == "paired" {
+        interrupt::watch_signals().map_err(|e| e.to_string())?;
+        fs::create_dir(out).map_err(|e| format!("{out:?}: {e}"))?;
+        let server = batch::Oracle::new(oracle.as_ref()).map_err(|e| e.to_string())?;
+        let result = process(Mode::Paired(server),input.as_ref(),out.as_ref());
+        interrupt::checkpoint();
+        eprintln!("{} games",result?);
+        return Ok(());
+    }
     if let [command,oracle,input,first,count,out] = args.as_slice() && command == "batch" {
         interrupt::watch_signals().map_err(|e| e.to_string())?;
         let first = first.to_str().and_then(|n| n.parse::<u64>().ok()).ok_or("invalid first seed")?;
@@ -366,7 +422,7 @@ fn main() -> Result<()> {
     interrupt::watch_signals().map_err(|e| e.to_string())?;
     let result = match command.to_str() {
         Some("emit") => export(input.as_ref(), output.as_ref()),
-        Some("check") => process(false, input.as_ref(), output.as_ref()),
+        Some("check") => process(Mode::Check, input.as_ref(), output.as_ref()),
         _ => usage(),
     };
     interrupt::checkpoint();
@@ -438,4 +494,19 @@ fn hidden_struggle_preserves_tera_for_a_later_switch() {
     assert!(tera[0].0>struggles[4]);
     assert_eq!(tera[0].1,"|-terastallize|p1a: Iron Moth|Fire");
     assert_eq!(game.words.len(),125);
+}
+
+#[test]
+fn both_seats_are_required_once_per_arena_draw() {
+    let mut pairs = Pairs::default();
+    assert!(pairs.complete().is_err());
+    pairs.record(17,SideId::P2).unwrap();
+    assert!(pairs.record(17,SideId::P2).is_err());
+    pairs.record(18,SideId::P1).unwrap();
+    assert!(pairs.complete().is_err());
+    pairs.record(17,SideId::P1).unwrap();
+    pairs.record(18,SideId::P2).unwrap();
+    pairs.complete().unwrap();
+    for seed in 19..4113 { pairs.record(seed,SideId::P1).unwrap(); }
+    assert!(pairs.record(4113,SideId::P1).is_err());
 }

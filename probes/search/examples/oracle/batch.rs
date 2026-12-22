@@ -6,7 +6,7 @@ const MAX_TRACE: usize = 16*1024*1024;
 const PROGRAM: &str = concat!(env!("CARGO_MANIFEST_DIR"),"/../../tools/oracle_batch.mjs");
 const HEADER: &str = "first\tcount\tpassed\tfailed\tp1\tp2\tties\tturns\tdraws\trequests\tchoices\tmoves\ttrapped\tmaybe\tlocked\trecharge\treviving\ttera\treplace\tswitches\trefusals\tmanifest\tdigest";
 
-struct Oracle(Child);
+pub(super) struct Oracle(Child);
 
 enum Capture {
     Trace(String),
@@ -27,7 +27,7 @@ fn frame(mut input: impl Read) -> io::Result<Capture> {
 }
 
 impl Oracle {
-    fn new(oracle: &Path) -> io::Result<Self> {
+    pub(super) fn new(oracle: &Path) -> io::Result<Self> {
         Command::new("node").args(["--max-old-space-size=512",PROGRAM]).arg(oracle)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map(Self)
     }
@@ -42,7 +42,22 @@ impl Oracle {
         frame(self.0.stdout.as_mut().unwrap())
     }
 
-    fn finish(mut self) -> io::Result<()> {
+    pub(super) fn paired(&mut self, game: &Game, rival: super::SideId, out: &Path, key: &str) -> Result<String> {
+        let json = game.json()?;
+        let (trace,result) = match self.run(&json).map_err(|e| format!("{key}: {e}"))? {
+            Capture::Trace(text) => {
+                let result = game.row(&text,rival);
+                (text,result)
+            }
+            Capture::Error(text) => (text,Err("Showdown rejected the scenario".into())),
+        };
+        if let Err(error) = &result {
+            retain(out,key,&json,&trace,error)?;
+        }
+        result
+    }
+
+    pub(super) fn finish(mut self) -> io::Result<()> {
         drop(self.0.stdin.take());
         if self.0.stdout.as_mut().unwrap().read(&mut [0])? != 0 {
             return Err(io::Error::new(io::ErrorKind::InvalidData,"extra Showdown output"));
@@ -59,6 +74,13 @@ impl Drop for Oracle {
             let _ = self.0.wait();
         }
     }
+}
+
+fn retain(out: &Path,key: &str,json: &str,trace: &str,error: &str) -> Result<()> {
+    for (extension,text) in [("json",json),("trace",trace),("error",error)] {
+        fs::write(out.join(format!("{key}.{extension}")),text).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn replay(source: &Teams, tape: &Shard, manifest: &Manifest, seed: u64) -> Result<Game> {
@@ -124,9 +146,7 @@ pub(super) fn compare(oracle: &Path, input: &Path, first: u64, count: u64, out: 
                 id.write(b"pass");
             }
             Err(error) => {
-                for (extension,text) in [("json",json),("trace",trace),("error",error)] {
-                    fs::write(out.join(format!("{seed}.{extension}")),text).map_err(|e| e.to_string())?;
-                }
+                retain(out,&seed.to_string(),&json,&trace,&error)?;
                 id.write(b"failed");
                 failed += 1;
             }
