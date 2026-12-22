@@ -1220,3 +1220,41 @@ at 583270400 against v10 and 586547200 against Simple. Use the same
 four-arm order, rotation and six workers. Keep this distinct schedule
 separate from the fixed batches. Require spending within 5% of the
 original on each opponent and within 5% of v10 CPU in its window.
+
+### Blended leaf screen
+
+At 65fc55b the [odd-turn calibration](../probes/search/evidence/leaf/odd.tar.gz)
+replayed all 2048 games. The [ledger](../probes/search/evidence/leaf/odd.tsv)
+shows that the full model spent 7.073% more CPU than the Visits
+control in its v10 window. It failed calibration even though it
+matched its own v10 opponent. The blend and both controls met every
+spending check. Advance only the blend. Combined process CPU was
+1672.24 s and maximum peak RSS was 89014272 bytes.
+
+| Arm | Native / v10 CPU s, 256 games | Native CPU s vs Simple, 256 games |
+| --- | ---: | ---: |
+| Visits 10 | 144.649 / 145.134 | 106.907 |
+| Slope 10 | 147.449 / 145.810 | 107.954 |
+| Full odd 6 | 154.880 / 153.100 | 104.786 |
+| Blend odd 6 | 149.743 / 145.074 | 108.178 |
+
+Freeze the calibration executable with SHA-256
+`6238dc790ff5b0ab2d0984fb90ca3fcbe94dc3229f5efb9f6e4db352e8df0e78`,
+the original 4096-team prior and v10 bridge. Test `paced-visits:10`
+(base), `scaled-leaf:10` (scale) and `blended-odd:6` (blend) with
+six workers and the same 5 ms sample time and 250 ms cap. Use
+553779200 and 557056000 against v10 and 560332800 and 563609600
+against Simple. Each window has 32 blocks of 32 pairs. Interleave
+windows by block and rotate the three arms left by block plus
+window index, both starting at zero.
+
+Require 24576 complete replay-verified games. Use the
+[forecast checker](#forecast-calibration-and-screen) criteria including
+separate 5% spending checks for every window. Pool both seats per
+draw and both windows per opponent. Require positive paired 99-bet
+lower bounds versus both controls on each opponent at threshold
+160, allowing for both candidate evaluators. Verify each extracted
+block with `porygon verify` and run `transfer leaf DIRECTORY`.
+Preflight requires 32608 distinct rosters across the learning, prior,
+development and screen schedules. Positive results still need fresh
+replication before a new generation can use the policy.
