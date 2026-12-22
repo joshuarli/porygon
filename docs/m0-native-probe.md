@@ -153,9 +153,9 @@ verified, and it is not a qualification claim for the donor.
 | [Pokémon Showdown 7aa073fb](https://github.com/smogon/pokemon-showdown/tree/7aa073fb2e466ad984fa24619312f87e42543a46) | MIT simulator code. The [differential matrix](qualification.md) uses this Node oracle offline. |
 | [poke-engine bcf13823](https://github.com/pmariglia/poke-engine/tree/bcf13823abc162a608e187b26bbf683f759f385e) | MIT Rust. The [search probe](../probes/search/Cargo.toml) enables Tera at this pin, superseding the original f7b147f1 source screen. Preserve the [notice](../probes/search/LICENSE.poke-engine). Pikapro adjudicates games. See the [projection limits](projection.md). |
 | [Foul Play 8f541f80](https://github.com/pmariglia/foul-play/tree/8f541f80f91f960603673796559f796b10ccf0fb) | GPL-3.0 Python opponent in a separate offline process. The [arena](arena.md) records actual play, adapter revisions and unresolved inference cases. It shares search code with the challenger. |
-| [vgc-engine 250c98d2](https://github.com/colefoster/vgc-engine/tree/250c98d2d8b8976879d1a9373218cd53234970c0) | Rust workspace declares MIT or Apache-2.0. Review its [third-party notices](https://github.com/colefoster/vgc-engine/blob/250c98d2d8b8976879d1a9373218cd53234970c0/NOTICE) before reuse. The [battle source](https://github.com/colefoster/vgc-engine/blob/250c98d2d8b8976879d1a9373218cd53234970c0/crates/vgc-engine-core/src/battle.rs) defines doubles by default, singles slot handling and an action queue. Its golden fixtures cover both formats. Source inspection only. Branch isolation and oracle parity remain untested here. |
-| [pkmn/engine 0d7a6e36](https://github.com/pkmn/engine/tree/0d7a6e3692fdb9a1b94f041069e7bb8c55cdde40) | MIT Zig; its roadmap is still implementing the Gen I/II stage. Use as a historical performance reference, not a Gen 9 backend. |
-| [battler 2126bc4a](https://github.com/jackson-nestelroad/battler/tree/2126bc4a81b633a2362899441f881e9380adcf1e) | Rust with an extensive optional services workspace; no license grant established in this screen. No incorporation or comparison. |
+| [vgc-engine 250c98d2](https://github.com/colefoster/vgc-engine/tree/250c98d2d8b8976879d1a9373218cd53234970c0) | Rust workspace declares MIT or Apache-2.0. Review its [third-party notices](https://github.com/colefoster/vgc-engine/blob/250c98d2d8b8976879d1a9373218cd53234970c0/NOTICE) before reuse. [Core and branching checks](#vgc-engine) passed. The external golden comparison remains open. |
+| [pkmn/engine 0d7a6e36](https://github.com/pkmn/engine/tree/0d7a6e3692fdb9a1b94f041069e7bb8c55cdde40) | MIT Zig. The [Gen 1 C layouts](#compact-gen-1-state) compiled for all three targets. The [Zig module](https://github.com/pkmn/engine/blob/0d7a6e3692fdb9a1b94f041069e7bb8c55cdde40/src/lib/pkmn.zig) exports Gen 1 and 2. No Gen 9 API at this pin. |
+| [battler 2126bc4a](https://github.com/jackson-nestelroad/battler/tree/2126bc4a81b633a2362899441f881e9380adcf1e) | The [core](https://github.com/jackson-nestelroad/battler/blob/2126bc4a81b633a2362899441f881e9380adcf1e/battler/Cargo.toml#L8) and [data types](https://github.com/jackson-nestelroad/battler/blob/2126bc4a81b633a2362899441f881e9380adcf1e/battler-data/Cargo.toml#L8) declare MIT. [Four synthetic games](#battler) exercise the request boundary. Rights to the separate battle data remain unsettled. |
 
 The two fixture sets are authored here for the probe. The search
 evidence includes generated match archives and locally fitted models.
@@ -212,3 +212,96 @@ sleep-move clauses to explicit bans. The general OU validator
 accepts team sizes one through six. The registered battle interface
 requires six. Checksums bind the remaining rule entries. Behavioral
 qualification still needs battle fixtures and differential replay.
+
+## Alternate mechanics references
+
+These checks use separate source directories outside the builds of
+Porygon and its search probe. No dependencies, datasets or binaries
+from these three projects ship with Porygon. Run the commands from
+the Porygon root with `ref` set to the absolute path of an empty
+scratch directory. Preserve the donor licenses and notices with each
+source tree. The results qualify individual interfaces only. The
+production backend and any fallback still require legal Gen 9 OU
+workloads and an independent rules comparison.
+
+### Compact Gen 1 state
+
+Save the [pinned header](https://github.com/pkmn/engine/blob/0d7a6e3692fdb9a1b94f041069e7bb8c55cdde40/src/include/pkmn.h)
+as `$ref/pkmn.h`. Its SHA-256 is
+`0f72076fed6076498f19451379ce4616145fe2e9fb1aad4aad46b98caecd9f5c`.
+
+```sh
+for target in aarch64-macos x86_64-linux-musl aarch64-linux-musl
+do
+  zig cc -target "$target" -std=c11 -I"$ref" -Werror -c -o "$ref/$target.o" probes/references/gen1.c
+  zig cc -target "$target" -std=c11 -I"$ref" -Werror -DPKMN_SHOWDOWN -c -o "$ref/$target-showdown.o" probes/references/gen1.c
+done
+```
+
+Zig 0.17.1 compiled all six objects. The [assertions](../probes/references/gen1.c)
+pin both function signatures, 216 bytes of shared immutable teams,
+the mutable suffix at byte 216 (192 bytes with Showdown or 256 by
+default) and 128 bytes of options. This checks the boundary at compile
+time. The [library build](https://github.com/pkmn/engine/blob/0d7a6e3692fdb9a1b94f041069e7bb8c55cdde40/build.zig.zon)
+requires at least 0.18.0-dev.1708+99ab0934a. No linked run, throughput
+or cross-generation size comparison follows.
+
+### VGC engine
+
+Use 250c98d2d8b8976879d1a9373218cd53234970c0 under `$ref/vgc`.
+For core tests the root manifests and lock, `crates/` and
+`data/mods/` suffice. The [build script](https://github.com/colefoster/vgc-engine/blob/250c98d2d8b8976879d1a9373218cd53234970c0/crates/vgc-engine-data/build.rs)
+reads an external dex. The [localdex 0.1.1 package](https://registry.npmjs.org/localdex/-/localdex-0.1.1.tgz)
+matched the registry SHA-512 integrity field and had SHA-256
+`af6c0d60799eac93bb3c2e1f9856966a594a9ca731ae718008464c517cb512bb`.
+Extract it under `$ref/dex`, including `package/LICENSE` and
+`package/NOTICE.md`. The latter attributes its tables to @pkmn/dex.
+Keep the original game rights separate from code and data notices.
+
+```sh
+export VGC_DEX_DIR="$ref/dex/package/data" CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1
+cargo test --manifest-path "$ref/vgc/Cargo.toml" --locked -p vgc-engine-core --lib
+cargo test --manifest-path "$ref/vgc/Cargo.toml" --locked -p vgc-engine-core --lib --features chance,ps-rng
+```
+
+On macOS arm64 with rustc 1.100.1, 1359 passed and one was ignored
+by default. With both features 1412 passed and two were ignored.
+All 12 enabled [chance tests](https://github.com/colefoster/vgc-engine/blob/250c98d2d8b8976879d1a9373218cd53234970c0/crates/vgc-engine-core/src/chance.rs)
+passed. They include unit mass on a switch, preservation of the parent,
+child state hashes, the 16 confusion damage buckets and Tera timing.
+The fang status/flinch test and solver comparison remain unverified.
+The separate `vgc-engine-golden` library test could not compile with
+this input set. Its replay dependency also embeds two monthly Smogon
+tables (2026-08 and 2026-09) and a bring-four reveal file, all outside
+the selected inputs. No comparative oracle result.
+
+### Battler
+
+Use the [0.10.0 published crate](https://static.crates.io/crates/battler/battler-0.10.0.crate),
+SHA-256 `31c142721fe3bab14f8c56efcd36b1849af6b48c53834b62d059fa35b18074f2`.
+Its release commit is 53d8bc76570036009363bb754c520d756f0675e8.
+Every one of its 89 files under `src/` matched the corresponding Git
+blob under `battler/src/` at 2126bc4a. Use the published lock.
+Its library builds, but `cargo test --lib` cannot resolve the
+workspace-only `battler_test_utils` in the published crate.
+
+Extract the crate into a new `$ref/battle` directory. The following
+separate workspace keeps the probe out of the production manifests.
+
+```sh
+crate="$ref/battle/battler-0.10.0"
+printf '%s\n' '[workspace]' 'members = ["battler-0.10.0"]' 'resolver = "2"' > "$ref/battle/Cargo.toml"
+cp "$crate/Cargo.lock" "$ref/battle/"
+cp probes/references/battler.rs "$crate/reference.rs"
+printf '\n[[example]]\nname = "reference"\npath = "reference.rs"\n' >> "$crate/Cargo.toml"
+cargo +nightly-2026-11-16 run --manifest-path "$crate/Cargo.toml" --locked --example reference
+```
+
+The [fixture](../probes/references/battler.rs) supplies a synthetic
+species, move and data store with team validation enabled. The four
+seed-37 singles games completed in two turns each on macOS arm64.
+An illegal slot was rejected, the pending opponent request stayed
+unchanged after submission, and play waited for both choices.
+In each seating, reversing submission order reproduced all 35 log
+entries. The faster side won from either seat. There is no real
+roster, hidden-set model or OU coverage in this test.
