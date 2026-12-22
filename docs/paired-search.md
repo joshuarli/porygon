@@ -885,3 +885,37 @@ for set in train test; do
 done
 "$s" distill value "$TMPDIR/train.tsv" "$TMPDIR/test.tsv" "$TMPDIR/value"
 ```
+
+### Value calibration in self-play
+
+At 7d15139 the [fixed model and per-game losses](../probes/search/evidence/value)
+reproduced byte for byte on two fits. All 2560 games passed replay.
+The trainer projected 104506 fitting requests and 27368 test requests.
+It could not project 2394 and 367 respectively. Unknown item warnings
+covered Light Clay, Leppa Berry and Scope Lens. Both comparisons used
+the same states, including those warnings.
+
+| Scope | Absolute donor | Recalibrated donor | Visits value |
+| --- | ---: | ---: | ---: |
+| 2048 training games | 0.169504 | 0.167962 | 0.149013 |
+| 512 test games | 0.164264 | 0.163603 | 0.147998 |
+
+The Brier reduction against the recalibrated donor was 0.015606
+(SE 0.003647, simultaneous lower bound 0.002115). Against the raw
+scale it was 0.016267 (SE 0.003931, lower bound 0.002375).
+Neither comparison measures move quality.
+
+### External value check
+
+Freeze `value/value.txt` from the preceding fit. Use the two
+[preassigned v10 windows](arena.md#v10-mixed-budget-calibration).
+At each non-preview, non-retry Porygon request, draw one projected
+position as above, indexing by request number. Use identical inputs
+and the same two controls. Exclude the rival's requests. Score each
+game separately, average the two seats within the seed, and require
+positive 99-bet lower bounds at threshold 40 for both reductions in
+Brier loss over the 512 pairs. Require both complete windows, full
+replay and rosters disjoint from training and the prior. CPU matching
+is a separate test of the competitive baseline. This transfer test
+uses ten batches against Foul Play after training on eleven-batch
+self-play. A pass licenses a live research screen only.

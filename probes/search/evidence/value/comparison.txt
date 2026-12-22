@@ -1,0 +1,7 @@
+train b3371b5ff93180daa3e69f3dfa374de9701ed9bfa84b7a8dc4a8da6ddbd20b28 games=2048 positions=104506 unavailable=2394
+donor=0.16950386 calibrated=0.16796193 value=0.14901308
+test 0bf044a55188f7de6c647cd67716a060bef3d73880c5fd1d3462016dcaf9ef5e games=512 positions=27368 unavailable=367
+donor=0.16426421 calibrated=0.16360323 value=0.14799755
+vs donor gain=0.01626666 se=0.00393102 lower=0.00237533
+vs calibrated gain=0.01560568 se=0.00364657 lower=0.00211489
+passed=true
