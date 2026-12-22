@@ -345,3 +345,32 @@ cargo build --release --offline --locked -p porygon --example random
 gzip -dc probes/search/evidence/random/responses.tsv.gz |
   target/release/examples/random select > select.tsv 2> select.txt
 ```
+
+### Common selector results
+
+At f007801 the six-way screen failed. The learned selector beat the
+unmodified Exchange48 opening on all three rivals, including held-out
+Student32. It did not establish an advantage over simply pooling the
+same simulations on any rival. Keep pooling as the ablation for further
+work. The table gives paired gains and simultaneous lower bounds in
+percentage points.
+
+| Rival | Over Exchange48 | Lower | Over pooled | Lower |
+| --- | ---: | ---: | ---: | ---: |
+| Simple | +2.499 | +1.826 | +0.272 | −0.210 |
+| Exchange48 | +1.877 | +1.271 | +0.101 | −0.396 |
+| Student32 | +0.954 | +0.250 | −0.177 | −0.686 |
+
+[Scores](../probes/search/evidence/random/select.tsv.gz) contain
+196608 openings in paired order. All 1179648 terminal games replayed,
+including 229 openings without a compatible sample. The trial used
+23174698 live turns, 56766048 decisions and 19742 refused choices.
+The shared proposals cost 40846736 simulated games. The
+[report](../probes/search/evidence/random/select.txt) includes
+coefficients, histograms, game digest and timing. On the shared M5 Max
+with six workers the full run took 2226.54 s elapsed, 12636.47 s user
+and 19.74 s system with 178126848 bytes maximum RSS. The uncompressed
+scores hash to
+`cc90952c30853d7098beab242c0577b22e7df63afae7e1203e47b3a2bb5cd23b`
+with SHA-256. The nonzero exit follows verification and records the
+failed statistical gate.

@@ -277,8 +277,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    3.06 points against Simple with a matching reply policy and
    replicated the self-play gain. The mixture cleared only one rival.
    Retire 8192 pairs apiece at 566886400 and 570163200 and tests at
-   573440000–573440006. Test a common selector on fresh openings
-   and a held-out rival, without access to opponent identity.
+   573440000–573440006. The [common selector](random-battle.md#common-selector-results)
+   cleared all three unmodified openings, including the held-out
+   rival. Zero gains cleared the pooled control. Retire 32768 pairs
+   each at 596377600, 599654400 and 602931200 and the six tests at
+   606208000. Test whether pooled simulations transfer to subsequent
+   decisions without revealed-set or clock leakage.
 
 ## North star and constraints
 

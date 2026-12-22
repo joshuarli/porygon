@@ -1,0 +1,42 @@
+responses=d7cbb2c1d983678a65d9a605178bf90ce091e65ea2424dd4f8135c70aefe47ff simple=22068 mirror=22010
+coefficients=[[-0.03281104532136546, 0.016480746262681895, 0.2323644435216069, -0.03659003326057554, 0.00303897405128675, 0.08216641655276945, -0.021058073930336915, 0.012364257932090467, 0.009060598639080918, -0.0030304028904660344, 0.014449348527223519, 0.03927283248391126, -0.012321084113457923, 0.018483968976429687, -0.014996035821053797, 0.007420439929912784], [-0.03305195068640636, 0.10807180118617353, 0.10329070601001356, -0.06603614884543044, 0.019271859980627713, 0.07121284871391108, 0.025033366389147507, 0.03715847778531648, 0.015407122341105101, -6.262939129269444e-5, 0.012216441909533613, 0.034076106988198726, -0.02046130760340857, 0.031141247104909103, -0.010194940501969781, -0.007599851320187835]]
+unique_rosters=540672
+gen9randombattle-select-1 policy=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 workers=6
+rival=pikapro-simple-setup-tera start=596377600
+pairs=32768 half_points=[79926, 79792, 83472, 82102, 82846, 83202] changed=[37912, 35020, 36071, 21898, 34143] unsupported=87
+trial Cost { games: 393216, turns: 7055967, decisions: 17500432, refused: 4133 }
+rollouts Cost { games: 13613392, turns: 254852956, decisions: 629081084, refused: 199693 }
+learned vs base gain=0.02499390 se=0.00169822 lower=0.01826378 hist=[210, 0, 4425, 0, 22010, 0, 5763, 0, 360]
+learned vs pooled gain=0.00271606 se=0.00123862 lower=-0.00210379 hist=[78, 0, 2891, 0, 26655, 0, 3063, 0, 81]
+rival=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=599654400
+pairs=32768 half_points=[65536, 67725, 66511, 67255, 67864, 67996] changed=[37755, 34977, 36067, 21874, 34051] unsupported=71
+trial Cost { games: 393216, turns: 7540246, decisions: 18565353, refused: 6950 }
+rollouts Cost { games: 13616720, turns: 254830590, decisions: 629087166, refused: 200171 }
+learned vs base gain=0.01876831 se=0.00153714 lower=0.01271015 hist=[0, 0, 4482, 0, 22574, 0, 5712, 0, 0]
+learned vs pooled gain=0.00100708 se=0.00127373 lower=-0.00395791 hist=[60, 0, 3189, 0, 26226, 0, 3211, 0, 82]
+rival=student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 start=602931200
+pairs=32768 half_points=[64458, 64148, 64520, 64244, 65940, 65708] changed=[37872, 35068, 36077, 22120, 34011] unsupported=71
+trial Cost { games: 393216, turns: 8578485, decisions: 20700263, refused: 8659 }
+rollouts Cost { games: 13616624, turns: 254964530, decisions: 629335991, refused: 201504 }
+learned vs base gain=0.00953674 se=0.00176722 lower=0.00250369 hist=[321, 0, 5082, 0, 21371, 0, 5639, 0, 355]
+learned vs pooled gain=-0.00177002 se=0.00130227 lower=-0.00685820 hist=[106, 0, 3287, 0, 26087, 0, 3193, 0, 95]
+verified=1179648 digest=0f26bb07573dbe6a21dde06614af2208c08ce92675d87b547040153c0ffd5b36 passed=false
+Error: "opening screen failed"
+     2226.54 real     12636.47 user        19.74 sys
+           178126848  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               13261  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  19  voluntary context switches
+             4058289  involuntary context switches
+     151193630318061  instructions retired
+      45441256154079  cycles elapsed
+           123093448  peak memory footprint
