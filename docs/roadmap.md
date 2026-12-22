@@ -212,14 +212,16 @@ target/release/examples/transfer leads "$f/lead48.txt"
    spending windows from 1045299200 through 1051852800. Keep six
    fixed batches. Retire the [12288 selection games](paired-search.md#choosing-on-match-scores)
    starting at 1055129600. Narrow scored 53.61% on training.
-   Require both lower bounds above 50% in each independent window
-   at 1058406400 and 1061683200. No fallback to another contender.
-   Only a pass opens the [paired v11 transfer test](challenger.md#transferring-the-narrower-reply-policy).
-   Reserve the five stages from 1127219200 through 1146880000.
+   [Narrow validation](paired-search.md#narrow-validation-result)
+   scored 52.20% and 54.00% at 1058406400 and 1061683200.
+   The first lower bound was 49.25%. Retire both windows and
+   close [paired v11 transfer](challenger.md#transferring-the-narrower-reply-policy)
+   without trying a different contender. Keep all five stages
+   from 1127219200 through 1146880000 excluded.
    Retire all 8192 draws at each of 1140326400 and 1143603200
    after roster collisions before play. All 16 [smoke games](challenger.md#paired-deadline-smoke-result)
    replayed without late requests. Both cost checks missed. Retire
-   1127219200 and retain the conditional six-batch calibration.
+   1127219200. The conditional calibration was never opened.
    [Estimate what each reply is worth](paired-search.md#what-one-opponent-reply-is-worth)
    by playing every distinct move the three searches choose.
    The [learned intervention](paired-search.md#marginal-reply-result)
@@ -235,7 +237,7 @@ target/release/examples/transfer leads "$f/lead48.txt"
    [two additional direct tests](paired-search.md#direct-tests-of-marginal-replies-and-search-depth)
    reserve separate draws from 1068236800 through the final
    schedule at 1097728000. Retire the deadline smoke at 1064960000.
-   Test the selected policy in two fresh matched-CPU windows. Use
+   Require fresh matched-CPU comparisons for each policy. Use
    [symmetric decision deadlines](arena.md#symmetric-decision-deadlines)
    on new tournaments. Retire the [256 rehearsal pairs](arena.md#a-real-late-decision-in-the-rehearsal)
    at 1101004800. One late Foul Play request incurred a forfeit.
@@ -507,11 +509,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    996147200. The [reply audit](random-battle.md#which-replies-survive-search)
    found 238 of Simple's 239 Tera moves in sampled worlds. Only
    31 survived pruning. OU self-play and Simple had opposite
-   switch forecast errors. Reserve the [Narrow transfer windows](random-battle.md#narrow-reply-search-in-random-battle)
+   switch forecast errors. Close the [Narrow transfer windows](random-battle.md#narrow-reply-search-in-random-battle)
    through 1189478400. Retire 1150156800 after all [48 smoke games](random-battle.md#narrow-deadline-smoke-result)
-   replayed. Only a pass in both direct holdouts opens calibration
-   at 1153433600. Require matched CPU and positive
-   paired gains under both scoring rules for all three rivals.
+   replayed. Narrow missed direct validation. Keep the remaining
+   windows excluded without playing them.
 
 ## North star and constraints
 

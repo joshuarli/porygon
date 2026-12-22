@@ -1,0 +1,80 @@
+policy=focus-replies batches=6 window=smoke pairs=4 digest=f90d1eeb0b640647d07b7f1ba928e27df422c67e1696dcf625e7d703d1eb55f4 matched=false reliable=true
+candidate Costs { decisions: 214, cpu_ns: 4688665000, peak_ns: 41251000, late: 0, affected: 0 } Meter { ns: 4688665000, peak: 41251000, calls: 214, samples: 1620, iterations: 4057000, partial: 0, forced: 9, fallback: 27 } reliable=true
+parent Costs { decisions: 212, cpu_ns: 4296525000, peak_ns: 38664000, late: 0, affected: 0 } Meter { ns: 4296525000, peak: 38664000, calls: 212, samples: 1515, iterations: 3677000, partial: 0, forced: 5, fallback: 42 } reliable=true
+policy=focus-replies batches=6 window=calibration pairs=256 digest=d2ecec03234d55190700acdca9f3a3484c41d46d7c457260bea74f025f576892 matched=true reliable=true
+candidate Costs { decisions: 15780, cpu_ns: 399678227000, peak_ns: 63686000, late: 0, affected: 0 } Meter { ns: 399678227000, peak: 56002000, calls: 15781, samples: 139733, iterations: 341104300, partial: 197, forced: 368, fallback: 330 } reliable=true
+parent Costs { decisions: 15872, cpu_ns: 405113917000, peak_ns: 60430000, late: 0, affected: 0 } Meter { ns: 405113917000, peak: 60430000, calls: 15873, samples: 140621, iterations: 340011300, partial: 189, forced: 398, fallback: 259 } reliable=true
+policy=focus-replies batches=6 window=selection pairs=1024 digest=7d7d2f02c0bf8f5228636fd55244c1a57c97d5383e643c7965fb3cb7b545186e matched=true reliable=true
+candidate Costs { decisions: 60668, cpu_ns: 1434129073000, peak_ns: 60579000, late: 0, affected: 0 } Meter { ns: 1434129073000, peak: 60579000, calls: 60668, samples: 493943, iterations: 1079944000, partial: 17864, forced: 1498, fallback: 1582 } reliable=true
+parent Costs { decisions: 61078, cpu_ns: 1449094898000, peak_ns: 58299000, late: 0, affected: 0 } Meter { ns: 1449094898000, peak: 58299000, calls: 61078, samples: 496560, iterations: 1076557400, partial: 17905, forced: 1656, fallback: 1429 } reliable=true
+terminal points=1092 score=0.53320312 lower=0.49330757 hist=[132, 0, 692, 0, 200]
+adjudicated points=1092 score=0.53320312 lower=0.49330757 hist=[132, 0, 692, 0, 200]
+policy=narrow-replies batches=6 window=smoke pairs=4 digest=14f68fc8ad0a1f752cc0a64f9e4bb4642382861b19e3084388345cd33da34aa1 matched=false reliable=true
+candidate Costs { decisions: 211, cpu_ns: 4857406000, peak_ns: 43687000, late: 0, affected: 0 } Meter { ns: 4857406000, peak: 43687000, calls: 211, samples: 1675, iterations: 4082000, partial: 0, forced: 6, fallback: 21 } reliable=true
+parent Costs { decisions: 207, cpu_ns: 4506651000, peak_ns: 39007000, late: 0, affected: 0 } Meter { ns: 4506651000, peak: 39007000, calls: 207, samples: 1589, iterations: 3915000, partial: 1, forced: 6, fallback: 28 } reliable=true
+policy=narrow-replies batches=6 window=calibration pairs=256 digest=6f4c08a7e0f2c4902c868f5b82ca3a64779d3ba5b5776164a508ed019d20b9fd matched=true reliable=true
+candidate Costs { decisions: 15510, cpu_ns: 390019240000, peak_ns: 60777000, late: 0, affected: 0 } Meter { ns: 390019240000, peak: 60777000, calls: 15510, samples: 136672, iterations: 334549800, partial: 429, forced: 368, fallback: 289 } reliable=true
+parent Costs { decisions: 15605, cpu_ns: 395409251000, peak_ns: 60333000, late: 0, affected: 0 } Meter { ns: 395409251000, peak: 60333000, calls: 15605, samples: 137843, iterations: 336131100, partial: 428, forced: 383, fallback: 226 } reliable=true
+policy=narrow-replies batches=6 window=selection pairs=1024 digest=96a7f762508a75851f2cbfafe7b2f08346b7c2fa1eec26e6bcc14b09180dc0ce matched=true reliable=true
+candidate Costs { decisions: 60311, cpu_ns: 1431715724000, peak_ns: 56823000, late: 0, affected: 0 } Meter { ns: 1431715724000, peak: 56823000, calls: 60311, samples: 486928, iterations: 1054369800, partial: 19232, forced: 1504, fallback: 1683 } reliable=true
+parent Costs { decisions: 60836, cpu_ns: 1447743433000, peak_ns: 70394000, late: 0, affected: 0 } Meter { ns: 1447743433000, peak: 57027000, calls: 60838, samples: 490429, iterations: 1055655700, partial: 19527, forced: 1635, fallback: 1454 } reliable=true
+terminal points=1098 score=0.53613281 lower=0.49528528 hist=[137, 0, 676, 0, 211]
+adjudicated points=1098 score=0.53613281 lower=0.49528528 hist=[137, 0, 676, 0, 211]
+policy=wide-replies batches=6 window=smoke pairs=4 digest=3234a5a726fc8806f45017f08208c58185c0f7de60902ec597758c1112ce6a6b matched=false reliable=true
+candidate Costs { decisions: 210, cpu_ns: 4103480000, peak_ns: 38076000, late: 0, affected: 0 } Meter { ns: 4103480000, peak: 38076000, calls: 210, samples: 1390, iterations: 3401000, partial: 0, forced: 6, fallback: 51 } reliable=true
+parent Costs { decisions: 213, cpu_ns: 4874440000, peak_ns: 36509000, late: 0, affected: 0 } Meter { ns: 4874440000, peak: 36509000, calls: 213, samples: 1620, iterations: 3903000, partial: 0, forced: 11, fallback: 23 } reliable=true
+policy=wide-replies batches=6 window=calibration pairs=256 digest=0f2ce789e96916e2b7d58e72c6f59c60e300b10417adea6167b16772c3adce04 matched=true reliable=true
+candidate Costs { decisions: 15456, cpu_ns: 393412755000, peak_ns: 60235000, late: 0, affected: 0 } Meter { ns: 393412755000, peak: 60235000, calls: 15456, samples: 134419, iterations: 324670400, partial: 606, forced: 438, fallback: 298 } reliable=true
+parent Costs { decisions: 15191, cpu_ns: 384283922000, peak_ns: 60470000, late: 0, affected: 0 } Meter { ns: 384283922000, peak: 60470000, calls: 15191, samples: 133385, iterations: 321696500, partial: 582, forced: 364, fallback: 301 } reliable=true
+policy=wide-replies batches=6 window=selection pairs=1024 digest=0e0923a2aa8ef6f4f779932267dcd8ecd3f947dd692bce6c5c69ad5dae8bd4e8 matched=true reliable=true
+candidate Costs { decisions: 58531, cpu_ns: 1400467281000, peak_ns: 59830000, late: 0, affected: 0 } Meter { ns: 1400467281000, peak: 59830000, calls: 58531, samples: 461880, iterations: 966134800, partial: 21516, forced: 1764, fallback: 1168 } reliable=true
+parent Costs { decisions: 57777, cpu_ns: 1378091832000, peak_ns: 59887000, late: 0, affected: 0 } Meter { ns: 1378091832000, peak: 59887000, calls: 57778, samples: 459007, iterations: 966891600, partial: 21072, forced: 1484, fallback: 1345 } reliable=true
+terminal points=896 score=0.43750000 lower=0.39635364 hist=[243, 0, 666, 0, 115]
+adjudicated points=896 score=0.43750000 lower=0.39635364 hist=[243, 0, 666, 0, 115]
+policy=uncertain-replies batches=6 window=smoke pairs=4 digest=ce25a58f0babe1baf9cd5a5c398542917d6dbd869b9ae28768c2a97ff9796826 matched=false reliable=true
+candidate Costs { decisions: 198, cpu_ns: 4527748000, peak_ns: 38779000, late: 0, affected: 0 } Meter { ns: 4527748000, peak: 38779000, calls: 198, samples: 1535, iterations: 3813000, partial: 0, forced: 5, fallback: 24 } reliable=true
+parent Costs { decisions: 202, cpu_ns: 4244630000, peak_ns: 37649000, late: 0, affected: 0 } Meter { ns: 4244630000, peak: 37649000, calls: 202, samples: 1489, iterations: 3795800, partial: 1, forced: 7, fallback: 30 } reliable=true
+policy=uncertain-replies batches=6 window=calibration pairs=256 digest=cc1ba3b8daebdd2ccd441cec9a44a9707c4208856edc73f0368700a7b3e929b1 matched=true reliable=true
+candidate Costs { decisions: 16027, cpu_ns: 408398740000, peak_ns: 59915000, late: 0, affected: 0 } Meter { ns: 408398740000, peak: 59915000, calls: 16027, samples: 141851, iterations: 347383700, partial: 401, forced: 423, fallback: 211 } reliable=true
+parent Costs { decisions: 16029, cpu_ns: 406147148000, peak_ns: 60024000, late: 0, affected: 0 } Meter { ns: 406147148000, peak: 60024000, calls: 16029, samples: 141521, iterations: 342809600, partial: 403, forced: 404, fallback: 275 } reliable=true
+policy=uncertain-replies batches=6 window=selection pairs=1024 digest=a885455f49b0fccb82185b02809cd65df72fbed6ceaa84106fc16a5df5ee20e3 matched=true reliable=true
+candidate Costs { decisions: 60650, cpu_ns: 1441203481000, peak_ns: 58359000, late: 0, affected: 0 } Meter { ns: 1441203481000, peak: 58359000, calls: 60650, samples: 491275, iterations: 1064923600, partial: 18485, forced: 1580, fallback: 1450 } reliable=true
+parent Costs { decisions: 60633, cpu_ns: 1440242667000, peak_ns: 59550000, late: 0, affected: 0 } Meter { ns: 1440242667000, peak: 59550000, calls: 60634, samples: 492273, iterations: 1068881400, partial: 18174, forced: 1594, fallback: 1410 } reliable=true
+terminal points=1037 score=0.50634766 lower=0.46649282 hist=[156, 0, 699, 0, 169]
+adjudicated points=1037 score=0.50634766 lower=0.46649282 hist=[156, 0, 699, 0, 169]
+policy=budget-replies batches=6 window=smoke pairs=4 digest=088a427919f12d5130a71bad98848a47d22624e29e455ac385496cfb4a193415 matched=false reliable=true
+candidate Costs { decisions: 197, cpu_ns: 4508560000, peak_ns: 37427000, late: 0, affected: 0 } Meter { ns: 4508560000, peak: 37427000, calls: 197, samples: 1585, iterations: 4229000, partial: 0, forced: 7, fallback: 16 } reliable=true
+parent Costs { decisions: 194, cpu_ns: 4042779000, peak_ns: 36599000, late: 0, affected: 0 } Meter { ns: 4042779000, peak: 36599000, calls: 194, samples: 1395, iterations: 3501000, partial: 0, forced: 6, fallback: 34 } reliable=true
+policy=budget-replies batches=6 window=calibration pairs=256 digest=ae846db34dc744a144b6f436785767584dc0fca0f788fd62dd02893774dba503 matched=true reliable=true
+candidate Costs { decisions: 15522, cpu_ns: 392474808000, peak_ns: 55979000, late: 0, affected: 0 } Meter { ns: 392474808000, peak: 55979000, calls: 15522, samples: 137159, iterations: 338843800, partial: 228, forced: 400, fallback: 247 } reliable=true
+parent Costs { decisions: 15590, cpu_ns: 393041182000, peak_ns: 58300000, late: 0, affected: 0 } Meter { ns: 393041182000, peak: 58300000, calls: 15590, samples: 137355, iterations: 342887900, partial: 209, forced: 408, fallback: 273 } reliable=true
+policy=budget-replies batches=6 window=selection pairs=1024 digest=6de8aa10090a74d2d2f5f06a711fba37c929ffb6383792d662f71a84ae32577b matched=true reliable=true
+candidate Costs { decisions: 60359, cpu_ns: 1426086067000, peak_ns: 57118000, late: 0, affected: 0 } Meter { ns: 1426086067000, peak: 57118000, calls: 60360, samples: 493556, iterations: 1078099600, partial: 16968, forced: 1536, fallback: 1407 } reliable=true
+parent Costs { decisions: 60405, cpu_ns: 1422055456000, peak_ns: 59136000, late: 0, affected: 0 } Meter { ns: 1422055456000, peak: 59136000, calls: 60405, samples: 491775, iterations: 1075319200, partial: 16931, forced: 1626, fallback: 1408 } reliable=true
+terminal points=1032 score=0.50390625 lower=0.46562763 hist=[146, 0, 724, 0, 154]
+adjudicated points=1032 score=0.50390625 lower=0.46562763 hist=[146, 0, 724, 0, 154]
+policy=regret-replies batches=6 window=smoke pairs=4 digest=62eb44d688e4de2c196a4e11847e265b7fafb77d0860d06e892d0402cd8d9929 matched=false reliable=true
+candidate Costs { decisions: 195, cpu_ns: 4454545000, peak_ns: 35791000, late: 0, affected: 0 } Meter { ns: 4454545000, peak: 35791000, calls: 195, samples: 1565, iterations: 3840000, partial: 0, forced: 5, fallback: 19 } reliable=true
+parent Costs { decisions: 200, cpu_ns: 4158024000, peak_ns: 37487000, late: 0, affected: 0 } Meter { ns: 4158024000, peak: 37487000, calls: 200, samples: 1475, iterations: 3866000, partial: 0, forced: 4, fallback: 33 } reliable=true
+policy=regret-replies batches=6 window=calibration pairs=256 digest=c0a212adb432bda0c713964085f520353bf45ba584af3ea90b109de826e33b09 matched=true reliable=true
+candidate Costs { decisions: 15439, cpu_ns: 389753233000, peak_ns: 63377000, late: 0, affected: 0 } Meter { ns: 389753233000, peak: 57859000, calls: 15440, samples: 136769, iterations: 339331100, partial: 140, forced: 380, fallback: 246 } reliable=true
+parent Costs { decisions: 15533, cpu_ns: 391468968000, peak_ns: 59742000, late: 0, affected: 0 } Meter { ns: 391468968000, peak: 59742000, calls: 15533, samples: 136708, iterations: 336177200, partial: 152, forced: 412, fallback: 294 } reliable=true
+policy=regret-replies batches=6 window=selection pairs=1024 digest=8ea20eeb5d421efe2c147baf0a688152592b0dab96e11ec1b32589228d6da1ee matched=true reliable=true
+candidate Costs { decisions: 60488, cpu_ns: 1420346085000, peak_ns: 58779000, late: 0, affected: 0 } Meter { ns: 1420346085000, peak: 58779000, calls: 60488, samples: 488528, iterations: 1058910100, partial: 19408, forced: 1525, fallback: 1327 } reliable=true
+parent Costs { decisions: 60858, cpu_ns: 1424194808000, peak_ns: 53730000, late: 0, affected: 0 } Meter { ns: 1424194808000, peak: 53730000, calls: 60858, samples: 487449, iterations: 1046804800, partial: 19733, forced: 1664, fallback: 1490 } reliable=true
+terminal points=1065 score=0.52001953 lower=0.47919216 hist=[151, 0, 681, 0, 192]
+adjudicated points=1065 score=0.52001953 lower=0.47919216 hist=[151, 0, 681, 0, 192]
+selected=narrow-replies batches=6 selection_score=0.53613281
+policy=narrow-replies batches=6 window=a pairs=2048 digest=e8c8a27020f0a15dba995a1d7fb22bdf0812f6aa929644983bd9e9ad9d3bc4ab matched=true reliable=true
+candidate Costs { decisions: 124117, cpu_ns: 2966945116000, peak_ns: 60758000, late: 0, affected: 0 } Meter { ns: 2966945116000, peak: 60758000, calls: 124119, samples: 1059678, iterations: 2463949700, partial: 19896, forced: 3013, fallback: 2330 } reliable=true
+parent Costs { decisions: 124808, cpu_ns: 2983881970000, peak_ns: 60851000, late: 0, affected: 0 } Meter { ns: 2983881970000, peak: 60851000, calls: 124808, samples: 1061800, iterations: 2456037800, partial: 20073, forced: 3270, fallback: 2272 } reliable=true
+terminal points=2138 score=0.52197266 lower=0.49245020 hist=[305, 0, 1348, 0, 395]
+adjudicated points=2138 score=0.52197266 lower=0.49245020 hist=[305, 0, 1348, 0, 395]
+window=a passed=false
+policy=narrow-replies batches=6 window=b pairs=2048 digest=2c506c507f7d71a9d8e871867ac68016d3f6d97f0266a7a33f38361311d9820e matched=true reliable=true
+candidate Costs { decisions: 123195, cpu_ns: 2950774771000, peak_ns: 60411000, late: 0, affected: 0 } Meter { ns: 2950774771000, peak: 60411000, calls: 123197, samples: 1051141, iterations: 2446779700, partial: 17960, forced: 3075, fallback: 2752 } reliable=true
+parent Costs { decisions: 124384, cpu_ns: 2982102879000, peak_ns: 60528000, late: 0, affected: 0 } Meter { ns: 2982102879000, peak: 60528000, calls: 124385, samples: 1055865, iterations: 2445199400, partial: 18234, forced: 3415, fallback: 2717 } reliable=true
+terminal points=2212 score=0.54003906 lower=0.51023025 hist=[280, 0, 1324, 0, 444]
+adjudicated points=2212 score=0.54003906 lower=0.51023025 hist=[280, 0, 1324, 0, 444]
+window=b passed=true
+Error: "allocation qualification failed"

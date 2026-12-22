@@ -3204,6 +3204,45 @@ The selection scores and bounds are descriptive. Keep both holdouts
 at six batches, with `narrow-replies` alone facing the guarded
 six-batch teacher.
 
+### Narrow validation result
+
+**Narrow failed the first independent window.** Keep the guarded
+six-batch fitted teacher. Close both conditional transfers and
+do not substitute a different selection candidate. Narrow's
+selection used game results without changing the learned weights.
+
+| Start | Points / games | Terminal and adjudicated | Lower | Narrow CPU s | Teacher CPU s |
+|---|---:|---:|---:|---:|---:|
+| 1058406400 | 2138 / 4096 | 52.20% | 49.25% | 2966.945 | 2983.882 |
+| 1061683200 | 2212 / 4096 | 54.00% | 51.02% | 2950.775 | 2982.103 |
+
+Both windows matched aggregate CPU. The [replay](../probes/search/evidence/regret/trial.txt)
+counts 496504 decisions and five retries, no late decisions and
+peak charges of 60.758 and 60.851 ms. The [ledger](../probes/search/evidence/regret/trial-work.tsv)
+and replay agree on 9811966600 iterations and 10071 fallbacks.
+The log summaries omit 1590 samples before fallback. The first
+32 offsets used two workers and the next two groups of 16 used
+one each. Their elapsed times were 4990.57, 4747.14 and 4832.04 s.
+They spent 11938.18 CPU seconds in aggregate, at peak process RSS
+32161792 bytes on the shared M5 Max.
+
+After the selection replay above, extract the [trial](../probes/search/evidence/regret/trial.tar.gz).
+Use the same c236a10 staged release. Both cost and replay checks
+exit successfully. The joint qualification intentionally exits
+nonzero after reporting both windows because A missed the bound.
+
+```sh
+tar -xzf probes/search/evidence/regret/trial.tar.gz -C panels
+for window in a b; do
+  "$engine" distill series allocate verify narrow-replies 6 "$window" panels/narrow-replies
+done
+"$engine" distill series allocate qualify panels
+```
+
+Joint verification took 14.39 s elapsed and 13.98 CPU s with
+18677760 bytes peak RSS. Both independent verifications matched
+the corresponding trial rows byte for byte.
+
 ### Which close action deserves protection
 
 The [first paired fit](#fitted-intervention-result) used aggregate
