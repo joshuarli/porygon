@@ -60,7 +60,7 @@ impl Agent for Reanalysis<'_> {
 
 fn game(screen: &Screen<Pool>, opponent: &dyn Agent, draw: u64, me: SideId, line: &str) -> Result<()> {
     let teams = [generate(&screen.source,2*draw)?,generate(&screen.source,2*draw+1)?];
-    let actor = Player { screen,search:Some(&screen.fit),trace:Mutex::new(Trace::new(Some(line))?) };
+    let actor = Player { rule:super::Rule::Strict,screen,search:Some(&screen.fit),trace:Mutex::new(Trace::new(Some(line))?) };
     let player = Reanalysis { actor,menus:Mutex::default() };
     let rival = Rival { agent:opponent,moves:Mutex::default() };
     let mut agents = [&rival as &dyn Agent;2];

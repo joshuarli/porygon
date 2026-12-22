@@ -38,8 +38,8 @@ oracle packed check SEED P1_TEAM P2_TEAM COMMANDS TRACE
   Reconstruct both submitted Gen 9 OU teams and verify a packed command stream.
   Example: oracle packed emit 42 first.team second.team choices > match.json
 oracle random PATH/TO/oracle.mjs BLOCK.tsv NEW_DIR
-  Check one six-batch Random Battle block from the 36d08d8 search trial against Showdown.
-  The oracle generates its own teams from the original seeds. Run random-match verify separately.
+  Check a Random Battle block from the 36d08d8 trial or the registered Narrow windows.
+  Regenerate both teams. Use the matching random-match verifier for clocks and projections.
   Example: oracle random ./showdown-oracle/oracle.mjs 000.tsv receipts
 oracle paired PATH/TO/oracle.mjs ARENA_ARCHIVE NEW_DIR
   Compare up to 4096 complete seat pairs in one pinned Node process.

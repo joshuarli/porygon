@@ -803,3 +803,96 @@ One worker on the shared M5 Max used 147.83 CPU s over 247.99 s
 for the Random Battle pass, with 82444288 bytes peak RSS. A second
 reconstruction produced identical rows. The OU pass used 106.12
 CPU s over 178.64 s and 21872640 bytes peak RSS.
+
+## Narrow reply search in Random Battle
+
+The [selection on whole matches](paired-search.md#choosing-on-match-scores)
+chose a 50% cutoff with local leaders and ties retained. Test those
+frozen settings without learning from Random Battle. Keep the prior,
+completion rule, pilots, budgets and three opponents from the
+[full games](#full-battle-verification). The earlier trial keeps its
+original strict deadline.
+
+Use fresh draws, shared chance seeds, both seats, and half credit
+for a draw. Reject overlapping rosters against the prior and
+previous Random Battle experiments. Each draw has six games.
+Keep player 0 as Exchange48, 1 as Paced Visits 11 and 2 as Narrow.
+Alternate the order of 1 and 2 by draw and seat. Use the shared
+M5 Max with up to eight workers and a single process per worker.
+Use the smoke for replay and mutation checks. Only a win on both
+[direct holdouts](paired-search.md#training-on-entire-matches)
+opens calibration. Reserve these windows exclusively for Narrow.
+
+| Stage | First draw by opponent | Pairs per window |
+| --- | --- | ---: |
+| Smoke against Exchange48 | 1150156800 | 8 |
+| Calibration | 1153433600, 1156710400, 1159987200 | 128 |
+| Confirmation on a change | 1163264000, 1166540800, 1169817600 | 128 |
+| Test A | 1173094400, 1176371200, 1179648000 | 4096 |
+| Test B | 1182924800, 1186201600, 1189478400 | 4096 |
+
+Each group of three lists Simple, Exchange48 and Student32 in
+order. Apply the [symmetric decision policy](arena.md#symmetric-decision-deadlines)
+to both seats. Record each submitted attempt. Sum retries using
+the checked action tape before assigning the first late request.
+Require the reliability limit independently for every player and
+its opponent in each window. Keep the original native outcome and
+the adjudication through all replays. Require at least 90% search
+coverage on nontrivial requests from both searches in each test.
+
+Require Narrow spending within 5% of Visits in **every** window
+after smoke. Start at six follow-up batches. If only spending fails
+calibration, sum the three windows. Reduce the budget by one if
+Narrow spent more, increase it by one if it spent less and stop on
+an exact tie. Require confirmation of any change. Retire unused
+confirmation draws. Withhold preliminary scores.
+
+Require positive paired lower bounds for gains over each control
+in both tests against every opponent. Require this for terminal
+and adjudicated results. Use the 99-bet bound at threshold 6400,
+spending at most 0.00375 across the 24 endpoints. Complete both
+native and pinned Showdown checks before qualification.
+
+### Replaying the adjudicated blocks
+
+Use a [staged release](paired-search.md) with SHA-256
+`db09dc360e212240c18c3805c166d28a63e619078563be4a6116a847cdd6526a`.
+The new format `gen9randombattle-match-2` adds the two search
+identities to the header. Each row appends the rival's per-attempt
+CPU in submission order, the adjudicated half points and a digest
+of the entire preceding row. The original points are terminal half
+points. Use a fresh tree for each registration. Number blocks from
+zero in opponent order. Smoke has one file. Calibration and
+confirmation have three each. Trial has 64 blocks of 64 draws
+per opponent per test.
+
+```sh
+"$engine" random-match adjudicate reserve > windows.tsv
+cmp windows.tsv probes/search/evidence/random/narrow-windows.tsv
+mkdir -p panels/smoke
+"$engine" random-match adjudicate play smoke 6 0 > panels/smoke/000.tsv
+"$engine" random-match adjudicate verify smoke 6 panels
+oracle random "$ORACLE" panels/smoke/000.tsv smoke-check
+```
+
+The native verifier reads earlier stages before opening a test,
+regenerates projected states and checks the choices, response
+counts, order, time sums, outcomes and row digests. Real clocks
+and the stochastic search itself cannot be regenerated. A
+calibration exit with `confirm_batches` permits just that batch
+count on confirmation. Preserve failed blocks and unused draws.
+The independent checker recognizes the version one trial and the
+[registered windows](../probes/search/evidence/random/narrow-windows.tsv).
+It regenerates the teams and actions and checks battle mechanics
+and terminal results. It leaves the cost and adjudication decision
+to the native verifier.
+
+The registration covers 1015912 distinct displayed rosters. It
+took 105.04 s elapsed and 52.44 CPU s with 96026624 bytes peak
+RSS, including generation of all nine permitted player and rival
+identities. The independent release checker has SHA-256
+`10517036718c7c8985a02af9261ad088c4cc72a87ed068c24c4d84cf1bcd38ef`.
+
+On the original six-batch calibration block `000.tsv` the same
+checker reproduced all 768 Showdown rows byte for byte, using
+19.72 CPU s over 39.65 s and 270958592 bytes peak RSS.

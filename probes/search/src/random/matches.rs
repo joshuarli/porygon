@@ -4,6 +4,7 @@ use super::{Agent,BattleRng,CAP,Choice,Cost,Fnv1a,PlayerView,Projection,Result,S
 use crate::{Format,LegalActions,MonView,OwnMoves,PARTY,Request,SpeciesId,compatible,enemy,restrict_replies};
 use std::{collections::HashMap,fmt::Write as _,io::{self,Write},path::Path,sync::Mutex};
 
+mod adjudicate;
 mod audit;
 
 pub(crate) const HELP: &str = "porygon-search random-match reserve
@@ -16,7 +17,15 @@ porygon-search random-match verify STAGE BATCHES DIRECTORY
   Example: porygon-search random-match play smoke 6 0 > 000.tsv
 porygon-search random-match replies DIRECTORY
   Rebuild reply menus on the three archived six-batch calibration blocks.
-  Write the forecast and the actual action's support after each verified game.";
+  Write the forecast and the actual action's support after each verified game.
+porygon-search random-match adjudicate reserve
+  Check all earlier Random Battle rosters and print the Narrow transfer schedule.
+porygon-search random-match adjudicate play STAGE BATCHES BLOCK
+  Collect one paired block with symmetric process deadlines and retries.
+  STAGE is smoke (0), calibration or confirmation (0..2), or trial (0..383).
+porygon-search random-match adjudicate verify STAGE BATCHES DIRECTORY
+  Verify DIRECTORY/STAGE/NNN.tsv and required earlier stages. Keep failed draws.
+  Example: porygon-search random-match adjudicate play smoke 6 0 > smoke/000.tsv";
 
 const WINDOWS: [(&str,u64,usize);13] = [
     ("smoke",956825600,8),
@@ -129,8 +138,8 @@ impl Step {
         parts.next().is_none().then_some(Self { mode,index,iterations,cpu })
     }
 
-    fn valid(self) -> bool {
-        self.cpu<=CAP && self.iterations.is_multiple_of(100) && self.iterations<=u64::from(u32::MAX)*10 &&
+    fn valid(self, rule: Rule) -> bool {
+        (rule==Rule::Adjudicate || self.cpu<=CAP) && self.iterations.is_multiple_of(100) && self.iterations<=u64::from(u32::MAX)*10 &&
             match self.mode {
                 Mode::Searched => self.iterations>0 && self.cpu>0,
                 Mode::Empty => true,
@@ -165,7 +174,11 @@ impl Trace {
     }
 }
 
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum Rule { Strict, Adjudicate }
+
 struct Player<'a> {
+    rule: Rule,
     screen: &'a Screen<Pool>,
     search: Option<&'a Projection>,
     trace: Mutex<Trace>,
@@ -217,7 +230,7 @@ impl Agent for Player<'_> {
         }
         let selected = choice(step.index)?;
         step.cpu = match saved { Some(row) => row.cpu, None => elapsed(start).ok()? };
-        if !step.valid() {
+        if !step.valid(self.rule) {
             eprintln!("invalid decision {step:?}");
             return None;
         }
@@ -228,7 +241,7 @@ impl Agent for Player<'_> {
 
 #[derive(Default,Debug)]
 struct Meter {
-    cpu: u64,
+    cpu: u128,
     peak: u64,
     iterations: u64,
     forced: usize,
@@ -241,7 +254,7 @@ struct Meter {
 impl Meter {
     fn record(&mut self, trace: &Trace) {
         for s in &trace.played {
-            self.cpu += s.cpu;
+            self.cpu += u128::from(s.cpu);
             self.peak = self.peak.max(s.cpu);
             self.iterations += s.iterations;
             match s.mode {
@@ -260,19 +273,27 @@ impl Meter {
     }
 }
 
-#[derive(Default)]
-struct Summary {
-    cost: Cost,
+#[derive(Default,Clone)]
+struct Endpoint {
     scores: [usize;3],
-    meters: [Meter;3],
     hist: [[usize;9];2],
 }
 
-impl Summary {
+impl Endpoint {
     fn add(&mut self, pair: [usize;3]) {
         for i in 0..3 { self.scores[i]+=pair[i]; }
         for i in [BASE,VISITS] { self.hist[i][4+pair[FIT]-pair[i]]+=1; }
     }
+}
+
+#[derive(Default)]
+struct Summary {
+    cost: Cost,
+    terminal: Endpoint,
+    meters: [Meter;3],
+}
+
+impl Summary {
 
     fn report(&self, name: &str, first: u64, n: usize, stage: &str) -> bool {
         let a = self.meters[VISITS].cpu;
@@ -281,13 +302,13 @@ impl Summary {
         let covered = self.meters[VISITS..].iter().all(Meter::covered);
         println!("{name} start={first} pairs={n} matched={matched} covered={covered} {:?}",self.cost);
         for (i,m) in self.meters.iter().enumerate() {
-            println!("player={i} points={} {m:?}",self.scores[i]);
+            println!("player={i} points={} {m:?}",self.terminal.scores[i]);
         }
         let mut passed = true;
         if stage=="trial" {
             for i in [BASE,VISITS] {
-                let gain = (self.scores[FIT] as f64-self.scores[i] as f64)/(4*n) as f64;
-                let hist = &self.hist[i];
+                let gain = (self.terminal.scores[FIT] as f64-self.terminal.scores[i] as f64)/(4*n) as f64;
+                let hist = &self.terminal.hist[i];
                 let lower = interval::lower_at(hist,1200.);
                 println!("fit vs player={i} gain={gain:.8} lower={lower:.8} hist={hist:?}");
                 passed &= lower>0.;
@@ -304,8 +325,16 @@ struct Block {
     pairs: usize,
 }
 
-fn blocks<'s>(stage: &'s str) -> impl Iterator<Item=Block>+'s {
-    WINDOWS.into_iter().enumerate().filter(move |(_,w)|w.0==stage).flat_map(|(window,(_,start,n))| {
+fn order(draw:u64, me:SideId) -> [usize;3] {
+    if draw.is_multiple_of(2)==(me==SideId::P1) { [BASE,VISITS,FIT] } else { [BASE,FIT,VISITS] }
+}
+
+fn blocks(stage: &str) -> impl Iterator<Item=Block>+'_ {
+    schedule(&WINDOWS,stage)
+}
+
+fn schedule<'s>(windows: &'s [(&str,u64,usize)], stage: &'s str) -> impl Iterator<Item=Block>+'s {
+    windows.iter().copied().enumerate().filter(move |(_,w)|w.0==stage).flat_map(|(window,(_,start,n))| {
         let pairs = if n>128 { 64 } else { n };
         (0..n/pairs).map(move |i|Block { window,start:start+(i*pairs) as u64,pairs })
     })
@@ -343,13 +372,10 @@ impl Screen<Pool> {
             let teams = [generate(&self.source,2*draw)?,generate(&self.source,2*draw+1)?];
             let mut pair = [0;3];
             for me in SideId::BOTH {
-                let order = if draw.is_multiple_of(2)==(me==SideId::P1) {
-                    [BASE,VISITS,FIT]
-                } else { [BASE,FIT,VISITS] };
-                for id in order {
+                for id in order(draw,me) {
                     let line = match &mut rows { None => None, Some(it) => Some(it.next().ok_or("short block")?) };
                     let search = [None,Some(&self.visits),Some(&self.fit)][id];
-                    let player = Player { screen:self,search,trace:Mutex::new(Trace::new(line)?) };
+                    let player = Player { rule:Rule::Strict,screen:self,search,trace:Mutex::new(Trace::new(line)?) };
                     let mut players = [rival;2];
                     players[me.index()] = &player;
                     let game = play::verified(&teams,draw,players)
@@ -366,23 +392,31 @@ impl Screen<Pool> {
                     pair[id]+=usize::from(score);
                 }
             }
-            stats.add(pair);
+            stats.terminal.add(pair);
         }
         if rows.is_some_and(|mut it|it.next().is_some()) { return Err("trailing games".into()); }
         Ok(())
     }
 }
 
+fn reserve(extra: &[(&str,u64,usize)]) -> Result<()> {
+    let mut windows = prior::FOLLOW.map(|start|(start,prior::FOLLOW_PAIRS)).to_vec();
+    windows.extend(super::WINDOWS.map(|(_,start,n)|(start,n)));
+    windows.extend(WINDOWS.map(|(_,start,n)|(start,n)));
+    windows.extend(extra.iter().map(|&(_,start,n)|(start,n)));
+    prior::through_pilot(&windows)?;
+    Ok(())
+}
+
 pub(crate) fn run(args: &[String]) -> Result<()> {
+    if let [cmd,rest @ ..] = args && cmd=="adjudicate" {
+        return adjudicate::run(rest);
+    }
     if let [cmd,dir] = args && cmd=="replies" {
         return audit::run(Path::new(dir));
     }
     if matches!(args,[cmd] if cmd=="reserve") {
-        let mut windows = prior::FOLLOW.map(|start|(start,prior::FOLLOW_PAIRS)).to_vec();
-        windows.extend(super::WINDOWS.map(|(_,start,n)|(start,n)));
-        windows.extend(WINDOWS.map(|(_,start,n)|(start,n)));
-        prior::through_pilot(&windows)?;
-        return Ok(());
+        return reserve(&[]);
     }
     let [cmd,stage,batches,target] = args else { return Err(HELP.into()); };
     if cmd=="play" {
@@ -470,9 +504,9 @@ mod tests {
         assert!(!m.covered());
         for text in ["Searched:1:0:1000","Empty:0:5:1234","Forced:1:100:0",
                      "Searched:3:100:250000001","Unsupported:0:1:0","Searched:0:100:0"] {
-            assert!(!Step::parse(text).unwrap().valid());
+            assert!(!Step::parse(text).unwrap().valid(Rule::Strict));
         }
-        assert!(Step::parse("Searched:2:100:250000000").unwrap().valid());
+        assert!(Step::parse("Searched:2:100:250000000").unwrap().valid(Rule::Strict));
         assert!(Step::parse("Base:0:0:1:2").is_none());
         assert!(Step::parse("Bad:0:0:1").is_none());
     }
@@ -483,7 +517,7 @@ mod tests {
         let teams = [2*WINDOWS[0].1,2*WINDOWS[0].1+1].map(|k|generate(&screen.source,k).unwrap());
         let root = Root::capture(&opening(&teams[0],&teams[1],SideId::P1,7).unwrap(),SideId::P1).unwrap();
         let view = PlayerView::new(root.me,&root.tracker,&root.overlay);
-        let player = Player { screen:&screen,search:Some(&screen.fit),trace:Mutex::new(Trace::new(None).unwrap()) };
+        let player = Player { rule:Rule::Strict,screen:&screen,search:Some(&screen.fit),trace:Mutex::new(Trace::new(None).unwrap()) };
         let play = || player.decide(&view,&root.menu,&mut rng_for(10,Stream::AgentP1));
         let first = play().unwrap();
         let actions = player.trace.lock().unwrap().actions();

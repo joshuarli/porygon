@@ -28,11 +28,44 @@ struct Panel {
     pairs: u64,
     base: Exchange,
     rival: Box<dyn Agent>,
+    registered: Option<(&'static str,&'static str)>,
 }
 
+const TABLE: &str=include_str!("../../evidence/random/narrow-windows.tsv");
+const TIMED_HEADER: &str="draw\tseat\tplayer\tpoints\tdecisions\trefused\ttape\tstates\tchoices\trival_ns\tadjusted\tdigest";
+
 impl Panel {
+    fn registered(start:u64, pairs:u64, id:&str, name:&str, visits:&str, child:&str) -> Result<Self> {
+        for line in TABLE.lines().skip(1) {
+            let fields=line.split('\t').collect::<Vec<_>>();
+            let [_,first,count,size,_,identity,rival,control,model]=fields.as_slice() else {
+                return Err("invalid Random Battle registration".into());
+            };
+            if (*identity,*rival,*control,*model)!=(id,name,visits,child) { continue; }
+            let number=|x:&str|x.parse::<u64>().map_err(|_|"invalid registered range");
+            let Some(offset)=start.checked_sub(number(first)?) else { continue; };
+            if pairs==0 || pairs!=number(size)? || !offset.is_multiple_of(pairs) ||
+                offset.checked_add(pairs).ok_or("draw overflow")?>number(count)? { continue; }
+            let base=Exchange::decode(include_str!("../../../../crates/porygon/tests/fixtures/exchange48.txt"))?;
+            let rival:Box<dyn Agent>=if name==simple::Simple.name() {
+                Box::new(simple::Simple)
+            } else if name==base.name() {
+                Box::new(Exchange::decode(include_str!("../../../../crates/porygon/tests/fixtures/exchange48.txt"))?)
+            } else {
+                Box::new(Student::decode(include_str!("../../../../crates/porygon/tests/fixtures/student32.txt"))?)
+            };
+            if rival.name()!=name { return Err("unrecognized registered rival".into()); }
+            return Ok(Self {start,pairs,base,rival,registered:Some((control,model))});
+        }
+        Err("unregistered Random Battle window or policy".into())
+    }
+
     fn parse(line: &str) -> Result<Self> {
         let parts = line.split('\t').collect::<Vec<_>>();
+        if let ["gen9randombattle-match-2",id,name,start,pairs,visits,child]=parts.as_slice() {
+            return Self::registered(start.parse().map_err(|_|"bad first draw")?,
+                pairs.parse().map_err(|_|"bad pair count")?,id,name,visits,child);
+        }
         let ["gen9randombattle-match-1",id,name,start,pairs] = parts.as_slice() else {
             return Err("unknown random match version".into());
         };
@@ -56,7 +89,7 @@ impl Panel {
             _ => false,
         };
         if !scheduled || *name!=rival.name() { return Err("wrong opponent or Random Battle window".into()); }
-        Ok(Self { start,pairs,base:base()?,rival })
+        Ok(Self { start,pairs,base:base()?,rival,registered:None })
     }
 }
 
@@ -73,13 +106,13 @@ impl Agent for Recorded<'_> {
     }
 }
 
-fn indices(text: &str) -> Result<Vec<usize>> {
+fn indices(text: &str, adjudicate:bool) -> Result<Vec<usize>> {
     text.split(',').map(|s| {
         let fields = s.split(':').collect::<Vec<_>>();
         let [mode,index,iterations,ns] = fields.as_slice() else { return Err("malformed decision".into()); };
         if !matches!(*mode,"Base"|"Forced"|"Unsupported"|"Locked"|"Searched"|"Empty")
             || iterations.parse::<u64>().is_err()
-            || !matches!(ns.parse::<u64>(),Ok(0..=250000000)) { return Err("bad decision".into()); }
+            || !matches!(ns.parse::<u64>(),Ok(t) if adjudicate || t<=250000000) { return Err("bad decision".into()); }
         index.parse().map_err(|_|"bad choice index".into())
     }).collect()
 }
@@ -105,7 +138,16 @@ fn submissions(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2]) -> Result<Ve
 impl Panel {
     fn game(&self, source: &TeamGenerator, draw: u64, me: SideId, player: usize, row: &str) -> Result<(Game,String)> {
         let cells = row.split('\t').collect::<Vec<_>>();
-        let [key,seat,id,score,count,refused,digest,_,choices] = cells.as_slice() else {
+        let (visits,challenger)=self.registered.unwrap_or((VISITS,FIT));
+        let fields=if self.registered.is_some() {
+            let [game @ ..,charges,adjusted,checksum]=cells.as_slice() else { return Err("missing deadline columns".into()); };
+            let mut hash=porygon::contract::Fnv1a::new();
+            hash.write(row.rsplit_once('\t').ok_or("no clock checksum")?.0.as_bytes());
+            if !matches!(*adjusted,"0"|"1"|"2") || charges.split(',').any(|ns|ns.parse::<u64>().is_err())
+                || hex(&hash.digest())!=*checksum { return Err("invalid clock record".into()); }
+            game
+        } else { cells.as_slice() };
+        let [key,seat,id,score,count,refused,digest,_,choices] = fields else {
             return Err("malformed game".into());
         };
         if *key!=draw.to_string() || *seat!=format!("{me:?}") || *id!=player.to_string() {
@@ -115,8 +157,8 @@ impl Panel {
         let generate = |k| source.generate(k).map_err(|e|e.to_string());
         let [a,b] = [generate(keys[0])?,generate(keys[1])?];
         let teams = [a.team,b.team];
-        let actions = indices(choices)?;
-        let name = [self.base.name(),VISITS,FIT][player];
+        let actions = indices(choices,self.registered.is_some())?;
+        let name = [self.base.name(),visits,challenger][player];
         let actor = Recorded { name,indices:Mutex::new(actions.clone().into_iter()) };
         let mut agents = [self.rival.as_ref();2];
         agents[me.index()] = &actor;
@@ -149,7 +191,8 @@ pub(super) fn check(oracle: &Path, input: &Path, out: &Path) -> Result<()> {
     let text = fs::read_to_string(input).map_err(|e|e.to_string())?;
     let mut rows = text.lines();
     let panel = Panel::parse(rows.next().ok_or("missing identity")?)?;
-    if rows.next()!=Some(HEADER) || rows.clone().count() as u64!=6*panel.pairs {
+    let header=if panel.registered.is_some() { TIMED_HEADER } else { HEADER };
+    if rows.next()!=Some(header) || rows.clone().count() as u64!=6*panel.pairs {
         return Err("missing fields or incomplete Random Battle block".into());
     }
     fs::create_dir(out).map_err(|e|e.to_string())?;
@@ -182,8 +225,28 @@ fn the_header_binds_both_the_window_and_the_opponent() {
     for (from,to) in [("960102400","963379200"),("128","8"),("setup","standard"),("match-1","match-2")] {
         assert!(Panel::parse(&line.replace(from,to)).is_err());
     }
-    assert_eq!(indices("Searched:11:6000:10000,Forced:0:0:0").unwrap(),[11,0]);
+    assert_eq!(indices("Searched:11:6000:10000,Forced:0:0:0",false).unwrap(),[11,0]);
     for bad in ["","Bad:1:0:1","Searched:1:1500:250000001","Empty:0:0:1:1","Forced:-1:0:0"] {
-        assert!(indices(bad).is_err());
+        assert!(indices(bad,false).is_err());
     }
+}
+
+#[test]
+fn accept_only_scheduled_blocks_of_the_adjudicated_player() {
+    assert_eq!(TABLE.lines().count(),29);
+    for line in TABLE.lines().skip(1) {
+        let cells=line.split('\t').collect::<Vec<_>>();
+        let [_,first,n,size,_,id,name,visits,child]=cells.as_slice() else { panic!() };
+        let first=first.parse::<u64>().unwrap();
+        let end=first+n.parse::<u64>().unwrap();
+        let scheduled=|draw| format!("gen9randombattle-match-2\t{id}\t{name}\t{draw}\t{size}\t{visits}\t{child}");
+        assert!(Panel::parse(&scheduled(first)).is_ok());
+        assert!(Panel::parse(&scheduled(end-size.parse::<u64>().unwrap())).is_ok());
+        assert!(Panel::parse(&scheduled(first+1)).is_err());
+        assert!(Panel::parse(&scheduled(end)).is_err());
+        assert!(Panel::parse(&scheduled(first).replace(*child,FIT)).is_err());
+        assert!(Panel::parse(&scheduled(first).replace(*id,"unknown")).is_err());
+    }
+    assert!(indices("Searched:1:1500:250000001",true).is_ok());
+    assert!(indices("Searched:1:1500:-1",true).is_err());
 }

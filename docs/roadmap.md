@@ -473,8 +473,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    996147200. The [reply audit](random-battle.md#which-replies-survive-search)
    found 238 of Simple's 239 Tera moves in sampled worlds. Only
    31 survived pruning. OU self-play and Simple had opposite
-   switch forecast errors. Test changes against the teacher
-   before a fresh cross-format transfer trial.
+   switch forecast errors. Reserve the [Narrow transfer windows](random-battle.md#narrow-reply-search-in-random-battle)
+   from 1150156800 through 1189478400. Only a pass in both direct
+   holdouts opens calibration. Require matched CPU and positive
+   paired gains under both scoring rules for all three rivals.
 
 ## North star and constraints
 

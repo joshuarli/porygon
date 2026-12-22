@@ -7,7 +7,7 @@ use std::{fmt::Write, sync::OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Action {
-    request: u32,
+    pub(super) request: u32,
     pub(super) side: SideId,
     pub(super) choice: Choice,
     pub(super) accepted: bool,
@@ -97,6 +97,11 @@ pub(super) fn verified(teams: &[Team;2], draw: u64, agents: [&dyn Agent;2]) -> R
 
 pub(super) fn verified_from(teams: &[Team;2], draw: u64, first: [&dyn Agent;2],
                             agents: [&dyn Agent;2]) -> Result<Game> {
+    Ok(verified_actions(teams,draw,first,agents)?.0)
+}
+
+pub(super) fn verified_actions(teams: &[Team;2], draw: u64, first: [&dyn Agent;2],
+                   agents: [&dyn Agent;2]) -> Result<(Game, Vec<Action>)> {
     let start = || opening(&teams[0], &teams[1], SideId::P1, stream_seed(draw, Stream::Battle));
     let rngs = [Stream::AgentP1, Stream::AgentP2].map(|s| rng_for(draw, s));
     let (result, tape) = play(start()?, Mode::Play { first,rest:agents,rng:rngs })?;
@@ -115,7 +120,7 @@ pub(super) fn verified_from(teams: &[Team;2], draw: u64, first: [&dyn Agent;2],
         writeln!(text, "{} {:?} {} {}", a.request, a.side, format_choice(&a.choice, 1), a.accepted).unwrap();
     }
     hash.write(text.as_bytes());
-    Ok(Game { result, decisions: tape.len() - refused, refused, digest: hash.digest() })
+    Ok((Game { result, decisions: tape.len() - refused, refused, digest: hash.digest() },tape))
 }
 
 struct First<'a> {
