@@ -1,0 +1,20 @@
+train groups=2048 unsupported=0 attempts=23870 scored=22991 missing=284 digest=623d40ecf0c18a3e2ab9e9ac7db8a79db5b7ca2b789da3e7f9955c42bc6a53fe
+full loss=0.72599017 mass=0.20957417 top=0.67216610
+public loss=0.72357324 mass=0.21043299 top=0.69170161
+calibrated loss=0.46354978 mass=0.55294160 top=0.66862445
+both loss=0.42860403 mass=0.58839502 top=0.69623617
+test groups=512 unsupported=0 attempts=6175 scored=6043 missing=83 digest=f01b387121f76ad3064f7f191aaae23a21e38db083f1f741e8fec4fcc6e88b43
+full loss=0.72725373 mass=0.20995894 top=0.66839015
+public loss=0.72600864 mass=0.21001880 top=0.68425758
+calibrated loss=0.45820929 mass=0.55786005 top=0.67389674
+both loss=0.42540698 mass=0.59052784 top=0.69947642
+vs full gain=0.30184676 se=0.00670373 lower=0.26963118
+vs calibrated gain=0.03280231 se=0.00346375 lower=0.00694878
+v10 groups=512 unsupported=0 attempts=6179 scored=5915 missing=64 digest=9bdfe8cbe8022a1f759f148980b4662d099164ab2225a5aea6969f1752574c4e
+full loss=0.72873326 mass=0.21073114 top=0.61914010
+public loss=0.72997261 mass=0.20961558 top=0.62243623
+calibrated loss=0.52485186 mass=0.52509490 top=0.61820206
+both loss=0.51820155 mass=0.54671766 top=0.62601264
+vs full gain=0.21053171 se=0.00756533 lower=0.17810314
+vs calibrated gain=0.00665032 se=0.00344709 lower=-0.01890628
+passed=false

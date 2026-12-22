@@ -196,6 +196,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Retire calibration at 498073600 and all four windows from
    501350400 through 511180800. Keep the model frozen for a test
    inside search against the same Paced Visits control.
+   The [reply fits](paired-search.md#reply-prediction-results)
+   reduced Brier loss against v10. The extra gain from concealing
+   our sets failed the external bound. Test the calibrated reply
+   distribution in search against unrestricted and raw controls.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training
    and test draws at 442368000, 445644800 and 448921600. The

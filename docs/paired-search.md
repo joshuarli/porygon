@@ -1312,3 +1312,38 @@ for split in train test; do
 done
 target/search-leaf/release/porygon-search distill replies .work/tmp/predict/train.tsv .work/tmp/predict/test.tsv .work/tmp/predict/output
 ```
+
+### Reply prediction results
+
+**Three of four lower bounds passed at c64636a.** Concealing our sets
+added predictive value against Visits. The extra gain against Foul
+Play was smaller and uncertain. Keep the masked fit as evidence only.
+The eight-feature fit using the ordinary searches reduced raw Brier
+loss substantially on both opponents, so it is the cheaper candidate
+for a separate policy experiment. That comparison is exploratory.
+
+| Population | Forecasts / eligible | Actual absent | Full loss | Public loss | Calibrated full | Both |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Fit](../probes/search/evidence/replies/train.tsv.gz) | 22991 / 23870 | 284 | .725990 | .723573 | .463550 | .428604 |
+| [Visits](../probes/search/evidence/replies/test.tsv.gz) | 6043 / 6175 | 83 | .727254 | .726009 | .458209 | .425407 |
+| [V10](../probes/search/evidence/replies/v10.tsv.gz) | 5915 / 6179 | 64 | .728733 | .729973 | .524852 | .518202 |
+
+| Test | Both vs full gain / lower | Both vs calibrated gain / lower |
+| --- | ---: | ---: |
+| Visits | .301847 / .269631 | .032802 / .006949 |
+| V10 | .210532 / .178103 | .006650 / −.018906 |
+
+Every seed group had forecasts. Preflight found 10248 distinct
+rosters including the prior, smoke and v10 sets. The
+[report](../probes/search/evidence/replies/comparison.txt) includes
+top action agreement, probability assigned to the accepted action
+and digests over the tapes, keys, labels and feature rows. The
+[model](../probes/search/evidence/replies/model.txt) stores the
+calibrated and joint coefficients in separate columns. On the busy
+M5 Max the process used 530.77 CPU s and 89702400 bytes peak RSS.
+The donor emitted 19408 Light Clay, 3536 Leppa Berry and 416 Scope
+Lens warnings across repeated projections. The staged executable
+SHA-256 was `639fb4e3f179a23578e2ccb48ef977c04caccb4e35c87aaa2a154d558d144d04`.
+Reproduce at c64636a with the commands above. Compare all output files
+after decompressing the three tables. Interchanging the two input
+files failed before publication.
