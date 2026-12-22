@@ -4,13 +4,23 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-winding down
+**paused 2026-12-22** at the owner's request. Competitive Pokémon intelligence remains open. Last accepted on `main` is `592e116`. The affected suites and completed replays are green. No jobs or other checkouts remain. Silver passed. The fitted policy scored 57.40% against v11. Gold transfer and the 55% test remain open. [Narrow missed validation](paired-search.md#narrow-validation-result). Keep its conditional transfers closed.
 
-Competitive Pokémon intelligence is stopping at the current attempts.
-Last accepted on main is 0c71c21. Preserve the frozen experiments and
-verify completed work before pausing. Start no further games.
+- **First command** on “resume the roadmap” is `git fetch origin 'refs/heads/park/20261222-*:refs/remotes/origin/park/20261222-*'`.
+- **Next slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
+- [Both direct cost checks](paired-search.md#direct-policy-cost-checks) passed. The marginal and Depth scoring windows are untouched. Keep six and eleven batches respectively.
 
-## Campaign: competitive Pokémon intelligence
+Four incomplete attempts stopped at block boundaries during winddown. Resume only missing indices under the frozen budgets and order on the shared M5 Max. Withhold scores until each full verifier passes.
+- `park/20261222-tera` at `ece1fca` holds 75/128 training and 9/32 diagnostic blocks. Use `875a914` and the [Tera procedure](paired-search.md#what-spending-tera-changes) before fitting.
+- `park/20261222-tuning` at `67cec84` holds 176/256 paired training blocks. Use `e4e09db` to finish [paired policy shifts](paired-search.md#replaying-the-paired-policy-shifts) before fitting.
+- `park/20261222-completion` at `c929cd0` holds 441/768 blocks. Use `3762ead` and [six batches](challenger.md#playing-the-four-controllers) to complete and verify 054–821.
+- `park/20261222-endurance` at `5483281` holds 144/384 blocks per panel with 18432 native replays. Use `569273a`, the `bdf4ee6` [500 ms schedule](challenger.md#fresh-55-test-with-a-500-ms-ceiling), original clocks and full Showdown checks.
+
+For each lane set `lane` to its name after the date and `dir` to an empty directory. Run `git archive "origin/park/20261222-$lane:probes/search/evidence/paused/$lane" | tar -xf - -C "$dir"`, then in that directory run `shasum -a256 -c SHA256SUMS && (for f in *.tar.gz; do tar -xzf "$f" || exit 1; done)`. Rebuild the [staged probe](paired-search.md#evaluation-inside-the-tree) from the recorded revision.
+
+The unrelated local `repomod/fix/3167c9895db4bbdbf8c7978bb6a2f41a` at `d7f1c67` predates this campaign. Leave it to its toolchain owner.
+
+## Competitive Pokémon intelligence
 
 The Tier 3 campaign remains open. One million **experimental**
 battles passed [full differential replay](qualification.md#million-game-differential-results).
@@ -53,7 +63,7 @@ search and counterfactual targets under equal budgets. Scale to 10M,
 100M and 1B useful battles only while marginal gains replicate. Track
 the cost of matching incumbent strength at one tenth of its CPU.
 
-## Grandmaster campaign status
+## Grandmaster evidence
 
 **[Matched-CPU parity and learned search gains passed](paired-search.md#v11-competitive-result).**
 The frozen 569273a `guarded-fitted-replies:5` scored 57.54% and
@@ -93,7 +103,7 @@ scored 238/512 (46.48%, adjusted paired interval 36.53–56.44%).
 Both windows matched process CPU with Visits at up to 22000 iterations.
 Three earlier settings failed matching. Retire 32 pairs at 337510400
 and 128 pairs at each of the eight [window starts](arena.md#v7-process-cpu-calibration).
-Keep this as a spending control. Parity and learned gains remain open.
+Keep this as a spending control. V7 left parity and learned gains open.
 
 The [v8 development baseline](arena.md#matched-v8-development-baseline)
 scored 236/512 (46.09%, adjusted paired interval 36.14–56.05%).
@@ -187,7 +197,7 @@ target/release/examples/transfer hybrid "$f/exchange48.txt"
 target/release/examples/transfer leads "$f/lead48.txt"
 ```
 
-## Next acceptance gates in priority order
+## Sequence
 
 1. Prioritize opponent hypotheses and a second learning generation.
    The [switch audit](random-battle.md#which-switches-the-sampler-can-see)
