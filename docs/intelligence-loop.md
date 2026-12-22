@@ -173,6 +173,46 @@ starting seed. The second emits each match once. This fixes order-dependent
 training drift when file names change. Conflicting fingerprints fail. FNV fingerprints
 detect accidental corruption only. Never mix these data with qualified play.
 
+### Standalone shard inventory
+
+Use the native verifier before indexing. For a directory of
+individual `.shard` files, `tools/kb.py build` merges into SQLite
+and `query` reads the rows. Give `stats` the database path for
+terminal totals only after a scored window has closed. Keep
+cost-only and unfinished games out of any score query.
+
+```sh
+porygon verify games
+python3 tools/kb.py build games matches.db --json
+python3 tools/kb.py query matches.db 'SELECT COUNT(*), SUM(decisions) FROM shards'
+python3 tools/kb.py query matches.db 'SELECT COUNT(*) FROM decisions'
+python3 tools/kb.py query matches.db 'SELECT COUNT(*) FROM shard_receipts'
+```
+
+On success the build exits zero. The optional JSON object has
+`db` (the path as supplied) and `indexed` (new matches only).
+Zero new matches means an empty input or exact repeats. Compare
+the three counts with the expected inventory. Check the input
+directory if rows are missing. For compressed heuristic Sets
+blocks use the [opening catalog](#rebuildable-opening-catalog).
+
+An import takes one write transaction. It stores a SHA-256 digest
+of the original bytes in `shard_receipts` keyed by match ID.
+A duplicate must match this digest, the stored game fields and
+every indexed decision. An invalid input or conflict rolls back
+the batch and exits 2 with an error on stderr. Check the source
+with the native verifier and preserve both copies of a conflict.
+If a pre-receipt database has no fingerprint for a repeated match,
+rebuild from the original shards into a new database. The existing
+`shards` and `decisions` tables remain readable.
+
+This inventory accepts Gen 9 OU codec 1 records up to the 32 MiB
+archive block limit, with nonnegative seeds representable as SQLite
+integers. It checks framing, checksums and indexed fields. Use the
+[tournament checker](arena.md#verifying-a-full-deadline-window)
+for identity, ordering, deadlines and eligibility. A SQLite row
+alone cannot establish any of those properties.
+
 ## Independent baselines and data
 
 Search adapts [poke-engine's simultaneous move matrix and safest row](https://github.com/pmariglia/poke-engine/blob/f7b147f13637ceecc1b0d1e9172ec232af4d45d0/src/search.rs).

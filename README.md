@@ -16,7 +16,8 @@ Random Battle transfer.
 
 See [format support](docs/qualification.md#format-and-backend-support)
 and [play or replay a local battle](docs/qualification.md#registered-teams-and-submitted-commands)
-with your own Gen 9 OU teams.
+with your own Gen 9 OU teams. The [archive guide](docs/intelligence-loop.md#standalone-shard-inventory)
+covers verifying, indexing and merging standalone recordings.
 
 **Fleet Tier 3; independent active development / heavy WIP.** Not on the strategic universe's critical path. Routine fleet maintenance remains eligible; independent project work follows its own roadmap and explicit authorization.
 
