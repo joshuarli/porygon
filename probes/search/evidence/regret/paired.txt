@@ -1,0 +1,21 @@
+games=4096 pairs=[3940, 3970] requests=70239 conservation=214 first_second=[1007, 1030] tied=5873
+Meter { ns: 17270210262000, peak: 60653000, calls: 706216, samples: 6288110, iterations: 16302846200, partial: 6094, forced: 22439, fallback: 13661 }
+train attempted=7910 complete=7910 complete_iterations=409156000
+train selected=[991, 2530, 407, 458, 1287, 2237] parent_outside=513
+Focus draws=4096 changes=1707 outside=1181 mean=0.00000000 se=0.00268587 lower=-0.01133388
+Narrow draws=4096 changes=1499 outside=1001 mean=0.00085449 se=0.00252863 lower=-0.00973587
+Wide draws=4096 changes=2033 outside=852 mean=-0.00939941 se=0.00278277 lower=-0.02119374
+Uncertain draws=4096 changes=1385 outside=816 mean=-0.00512695 se=0.00239726 lower=-0.01528930
+Budget draws=4096 changes=460 outside=503 mean=-0.00097656 se=0.00135940 lower=-0.00675912
+Regret draws=4096 changes=985 outside=751 mean=0.00317383 se=0.00199053 lower=-0.00496814
+games=1024 pairs=[987, 986] requests=17756 conservation=43 first_second=[257, 265] tied=1451
+Meter { ns: 4595677924000, peak: 60507000, calls: 179283, samples: 1589709, iterations: 3862053700, partial: 7055, forced: 5601, fallback: 3517 }
+test attempted=1973 complete=1973 complete_iterations=101717000
+test selected=[229, 600, 94, 128, 321, 601] parent_outside=110
+Focus draws=1024 changes=383 outside=304 mean=0.00488281 se=0.00543778 lower=-0.01805276
+Narrow draws=1024 changes=351 outside=249 mean=0.00488281 se=0.00502730 lower=-0.01631730
+Wide draws=1024 changes=495 outside=217 mean=-0.00439453 se=0.00537196 lower=-0.02639658
+Uncertain draws=1024 changes=334 outside=185 mean=-0.00292969 se=0.00463360 lower=-0.02208478
+Budget draws=1024 changes=121 outside=115 mean=0.00048828 se=0.00297151 lower=-0.01297133
+Regret draws=1024 changes=231 outside=190 mean=0.00146484 se=0.00417366 lower=-0.01694515
+diagnostic=3090eed6031a82873c6cc70fcd332514bbdfc00ccaa1082125a4c7c9420b146f

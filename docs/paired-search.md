@@ -2826,3 +2826,49 @@ totals after smoke, calibration, confirmation, selection, A and B
 were 5097479, 5097991, 5098503, 5100551, 5104647 and 5108743.
 All 5636 draws kept the original consecutive seeds. The full audit
 took 482.96 s elapsed, 339.26 CPU s and 717144064 bytes of peak RSS.
+
+### Regret reanalysis results
+
+The [frozen fit and measurements](../probes/search/evidence/regret)
+at a3c1c82 account for all 7910 eligible training decisions and 1973
+diagnostic decisions. They used 409156000 and 101717000 iterations
+respectively after sharing identical searches. On the M5 Max one
+process used 809.23 CPU s in 1041.81 s elapsed, with peak process
+RSS 36700160 bytes. To reproduce, build the staged executable at
+that revision (SHA-256
+`d6f90a9faf6fd3fc309dfd15e2e0a67324c91a325760b681eb50b3e6b347f145`).
+Use the verified parent and continuation files from
+[the paired fit](#fitted-intervention-result).
+
+```sh
+"$engine" distill allocate train.tsv a.tsv test.tsv b.tsv regret > paired.txt
+e=probes/search/evidence/regret
+cmp "$e/paired.txt" paired.txt
+cmp "$e/model.txt" regret/model.txt
+gzip -dc "$e/train.tsv.gz" | cmp - regret/train.tsv
+gzip -dc "$e/test.tsv.gz" | cmp - regret/test.tsv
+```
+
+The columns x0 to x11 are the sum of squared reply probabilities,
+maximum reply probability, probability of Tera and switching,
+expected support, expected local win frequency in pilot visits,
+expected pilot score margin, pooled player vote margin, pooled
+concentration, fraction of matching local leaders, mean local
+vote margin and range of local margins. Count a tied visit leader
+in every tied reply's pilot feature. Use the last highest-visit
+action when measuring own agreement. The training fingerprint
+includes the source of allocation.rs.
+
+| Diagnostic allocation | Changed preference | Winner outside pair | Gain pp | SE pp | Lower pp |
+|---|---:|---:|---:|---:|---:|
+| Focus | 383 | 304 | +0.488 | 0.544 | −1.805 |
+| Narrow | 351 | 249 | +0.488 | 0.503 | −1.632 |
+| Wide | 495 | 217 | −0.439 | 0.537 | −2.640 |
+| Uncertain | 334 | 185 | −0.293 | 0.463 | −2.208 |
+| Budget | 121 | 115 | +0.049 | 0.297 | −1.297 |
+| Regret | 231 | 190 | +0.146 | 0.417 | −1.695 |
+
+No lower bound cleared zero. The recomputed parent chose outside
+the pair 110 times. Regret chose Focus, Narrow, Wide, Uncertain,
+Budget and the parent 229, 600, 94, 128, 321 and 601 times. Keep
+the planned full-game comparison independent of these outcomes.
