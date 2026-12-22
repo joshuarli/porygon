@@ -190,9 +190,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    Retire v7 smoke seed pairs 321126400–321126403.
    A [terminal value model](paired-search.md#external-forecast-results)
    trained on Visits self-play reduced external Brier loss from
-   0.176208 to 0.156248 versus the recalibrated donor. Freeze the
-   weights. Test whether position forecasts improve live search
-   decisions under the same budget. Check the search-only control.
+   0.176208 to 0.156248 versus the recalibrated donor. The
+   [one-turn forecast](paired-search.md#forecast-screen-results)
+   passed all spending checks but none of four improvement tests.
+   Retire calibration at 498073600 and all four windows from
+   501350400 through 511180800. Keep the model frozen for a test
+   inside search against the same Paced Visits control.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training
    and test draws at 442368000, 445644800 and 448921600. The

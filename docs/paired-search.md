@@ -1065,3 +1065,41 @@ The checker expects 22992 distinct rosters across the declared
 sources. It checks the original policy, rival and driver identities
 against each outcome and clock row. It exits nonzero on incomplete
 data, mismatched spending or any nonpositive primary lower bound.
+
+### Forecast screen results
+
+**Retain Paced Visits.** At db85323 all 18432 games completed and
+replayed. The [archive](../probes/search/evidence/forecast/paired.tar.gz)
+contains 384 blocks. The [work ledger](../probes/search/evidence/forecast/paired.tsv)
+includes the original outcomes, work and resource measurements.
+Every arm met the spending checks. None of the four paired lower
+bounds cleared zero.
+
+| Rival | Visits | Recalibrated | Learned | Learned vs Visits, lower (pp) | Learned vs recalibrated, lower (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v10, 2048 each | 935 | 880 | 933 | −0.098, −4.573 | +2.588, −1.804 |
+| Simple, 4096 each | 3448 | 3398 | 3468 | +0.488, −1.678 | +1.709, −0.487 |
+
+| Window | Visits CPU s | Recalibrated CPU s | Learned CPU s | Respective v10 CPU s |
+| --- | ---: | ---: | ---: | --- |
+| 501350400 | 602.029 | 621.026 | 608.472 | 617.010 / 617.836 / 617.238 |
+| 504627200 | 599.093 | 615.445 | 618.472 | 609.613 / 612.718 / 620.991 |
+| 507904000 | 862.099 | 880.246 | 880.971 | — |
+| 511180800 | 871.078 | 892.580 | 884.252 | — |
+
+The learned model overrode the search action 7262 times on v10 and
+9945 times on Simple. One recalibrated comparison on v10 lacked a
+complete reply calculation and retained the incumbent. The live
+trial kept the [projection limitations](projection.md#interpretation-limits)
+and all inference warnings. The six-worker run including opponents
+and replay verification used 12834.83 process CPU s. Maximum
+individual block peak RSS was 89620480 bytes. This rejects the
+one-turn reranker. It leaves open the effect of using the terminal
+model during tree search.
+
+Build `transfer` and `porygon` from c2bc7fd. In a fresh directory,
+extract the archive, run `porygon verify` on every subdirectory,
+then `target/release/examples/transfer forecast DIRECTORY`. Expect 22992
+distinct rosters and exit 1 with `matched=true improved=false`.
+The search executable had SHA-256
+`d8e357aedb74ab3579f5cbb8b31a6fce1a4b36f5c811ecc5c4e69a18c09b084c`.
