@@ -387,3 +387,90 @@ pairs, separate from training and prior schedules.
 Neither checkpoint earned promotion. The comparison changes only the
 leaf estimator. The added experience also changes training order and
 the number of updates. These results cannot isolate population diversity.
+
+## First-hit attribution and event order
+
+The v5 archive cases at 294912011 P1 and 298188920 P1 both compare
+only the first hit. Reproduce the following controls with
+`python3 tools/test_foul_play_audit.py` in the pinned environment.
+
+* Beat Up took Sableye from 118 to 96 and then 74 HP. Fezandipiti
+  had used Dark Tera the previous turn. The donor's Gen 9 choice has
+  zero base power and no multihit classification. With synthetic Mew
+  it returns [0, 0] before Tera and the same [84, 126] as Bite after
+  Dark Tera with one, two or six party members. The donor applies its
+  60-power floor. Pikapro instead uses the participating ally's base
+  Attack divided by ten, rounded down, plus five for each hit. The
+  donor's 85–100 range cannot support this reverse check.
+* Icicle Spear left Dragonite at 83% after the first hit. The critical
+  marker belongs to hit two. The registered Jolly Cloyster has 289
+  Attack and the Adamant Dragonite has 386 HP and 227 Defense.
+  The donor halves move power for Multiscale and gives an ordinary
+  maximum of 90 at full health versus 168 just below full. Pikapro
+  applies Multiscale at damage modification. Halving 168 gives 84.
+  The observed estimate of 65.62 fails the donor lower threshold of
+  69.5875 but passes the corresponding 64.615 threshold for 84.
+  This single-factor control does not validate a general roll adapter.
+
+A separate v7 case at 340787230 P1 request 8 switches Minior in at
+262 HP, changes to Meteor, takes Bullet Seed down to 123 HP and
+faints on hit two. The pinned form handler reads the later request
+during the earlier event. This makes the inferred first hit −123 HP.
+The optional offline `--shields-down` control preserves the user's
+event-time HP across that specific change and gives +139 HP. All
+67 candidates still fail. The request supplies Core Defense 140,
+where the registered Lonely Meteor form would have 212. Keep the
+stat conversion open. No live v7 behavior changes.
+
+```sh
+target/release/examples/channel blocks probes/search/evidence/v7-4100 > "$RAW/v7-channel"
+awk '/^game/{keep=$2==340787230 && $3=="P1"} keep' "$RAW/v7-channel" > "$RAW/minior"
+python3 tools/foul_play_audit.py --adapter v7 "$PRIOR" < "$RAW/minior"
+python3 tools/foul_play_audit.py --adapter v7 --shields-down "$PRIOR" < "$RAW/minior"
+```
+
+## V7 process CPU calibration
+
+These macOS arm64 development runs use a single-threaded Visits
+process per block, four workers on a busy host, Sets, both seats,
+5 ms per v7 sample, 250 ms ceilings and the unchanged 60 ms cutoff
+for starting further native samples. Freeze each setting before its
+two 128-pair windows. Reject if either total process CPU ratio is
+outside 0.95–1.05. Count draws as half and keep all warning games.
+All draws are retired. There is no throughput or deployment claim.
+
+**The pinned donor rounds up to 1000 iterations.** In
+`src/mcts.rs`, `run_mcts_loop` checks the stopping threshold after
+each batch. The original probe help described a cap incorrectly.
+Visits thresholds 4400 and 4100 both cost 5000 iterations per sample.
+3550 and 3750 both cost 4000. The latter pair cannot identify a
+dose response. A 32-pair [calibration](../probes/search/evidence/v7-calibration)
+from 337510400 using threshold 4400 spent 41.523 native versus
+36.370 rival CPU seconds. It is excluded from evaluation.
+
+| Threshold | First seeds | Native / rival CPU s by window | Points / 512 | Empty intersections |
+| --- | --- | --- | ---: | ---: |
+| [4100](../probes/search/evidence/v7-4100) | 340787200, 344064000 | 171.368 / 148.637, 175.059 / 151.384 | 248 | 9 |
+| [3550](../probes/search/evidence/v7-3550) | 347340800, 350617600 | 129.482 / 142.221, 135.691 / 146.956 | 225 | 18 |
+| [3750](../probes/search/evidence/v7-3750) | 353894400, 357171200 | 134.933 / 147.223, 137.105 / 147.797 | 234 | 21 |
+
+All 1536 games replayed. All six windows failed matching. The
+verifier exits nonzero after replay on each of these archives.
+Protocol warnings also included Slowking using Chilly Reception
+and a Choice item on Muk-Alola. No outcome was excluded.
+
+Build the search probe as in [paired search](paired-search.md)
+and build the v4 verifier and channel examples in release mode.
+For each first seed run eight blocks i = 0 through 7, interleaving
+the two windows. Name outputs a0 through a7 and b0 through b7.
+Record process time by summing projection_cpu_ns lines until each
+completed game summary and taking rival_us from the same summary.
+Concatenate in window, seed and seat order as in the archived cpu.tsv.
+Use `v4 v7-N pack RAW NEW_DIR` to pack both windows. Replaying proves
+the games and seat mapping, not the original clocks.
+
+```sh
+PORYGON_SEARCH="visits:$n" "$s" projection "v7:$PRIOR" 5 250 "$((first+16*i))" 16 "$out" 2>"$out.log"
+target/release/porygon verify "$out"
+target/release/examples/v4 "v7-$n" verify "probes/search/evidence/v7-$n"
+```

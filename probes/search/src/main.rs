@@ -171,6 +171,7 @@ fn read_clock(clock: libc::clockid_t) -> Option<Duration> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Policy {
     Visits,
+    BudgetedVisits(u32),
     Values,
     Deep,
     Race,
@@ -183,6 +184,7 @@ impl Policy {
     fn budget(self) -> (usize, u32) {
         match self {
             Self::Visits | Self::Values | Self::Stratified | Self::Advice => (5, 4000),
+            Self::BudgetedVisits(iterations) => (5, iterations),
             Self::Deep => (2, 10000),
             Self::Race => (7, 2000),
             Self::Broad => (10, 2000),
@@ -191,7 +193,7 @@ impl Policy {
 
     fn weight(self, node: &poke_engine::mcts::MctsSideResult, iterations: u32) -> f64 {
         match self {
-            Self::Visits | Self::Deep | Self::Stratified | Self::Advice => {
+            Self::Visits | Self::BudgetedVisits(_) | Self::Deep | Self::Stratified | Self::Advice => {
                 f64::from(node.visits) / f64::from(iterations.max(1))
             }
             Self::Values | Self::Race | Self::Broad => f64::from(node.average_score()),
@@ -420,13 +422,22 @@ impl Agent for Projection {
     }
 }
 
+fn visit_budget(text: &str) -> Result<Policy, &'static str> {
+    match text.parse::<u32>() {
+        Ok(iterations @ 1..=10000) => Ok(Policy::BudgetedVisits(iterations)),
+        _ => Err("visits requires 1 to 10000 iterations per sample"),
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args_os().len() == 1 || std::env::args_os().any(|a| a == "--help" || a == "-h") {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, advice or paired:MODEL.
+Use visits:N for five samples capped at N iterations each (1 to 10000).
 porygon-search collect DIR... > rows
 porygon-search transfer V7_DIR... > comparison.tsv
 porygon-search stability V7_DIR... > repeats.tsv
+porygon-search redraw REPEATS V7_DIR... > reversals.tsv
 porygon-search relabel REPEATS V7_DIR... > targets.tsv
 porygon-search fit-search value|policy TARGETS V7_DIR... > model
 porygon-search score-search MODEL TRANSFER V7_DIR... > decisions.tsv
@@ -434,7 +445,7 @@ porygon-search fit-pairs one|eight ROWS DIR... > model
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
-    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "transfer" | "stability" | "fit-pairs" | "relabel" | "fit-search" | "score-search")) {
+    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "transfer" | "stability" | "redraw" | "fit-pairs" | "relabel" | "fit-search" | "score-search")) {
         return continuations::run(std::env::args().skip(1).collect());
     }
     if std::env::args().skip(1).take(2).any(|s| s == "projection") {
@@ -453,6 +464,7 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
         }
         let policy = match std::env::var("PORYGON_SEARCH").as_deref() {
             Ok("visits") | Err(std::env::VarError::NotPresent) => Policy::Visits,
+            Ok(text) if text.starts_with("visits:") => visit_budget(&text[7..])?,
             Ok("values") => Policy::Values,
             Ok("deep") => Policy::Deep,
             Ok("race") => Policy::Race,

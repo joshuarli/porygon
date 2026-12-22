@@ -23,6 +23,18 @@ import foul_play_v5
 import foul_play_v6
 import foul_play_v7
 
+upstream_form_change = protocol.form_change
+
+
+def shields_down(battle: Battle, fields: list[str]) -> None:
+    if protocol.is_opponent(battle, fields) or "[from] ability: Shields Down" not in fields[4:]:
+        upstream_form_change(battle, fields)
+        return
+    actor = battle.user.active
+    hp = actor.hp
+    upstream_form_change(battle, fields)
+    actor.hp = hp
+
 
 def preceding_hit(events: list[str], actor: str) -> str | None:
     previous = None
@@ -149,6 +161,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prior", type=Path)
     parser.add_argument("--avalanche", type=Path, help="v7 only, path to the offline Rust roll probe")
+    parser.add_argument("--shields-down", action="store_true",
+                        help="v7 audit only, preserve event-time HP during own Minior form changes")
     parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7"), default="v3",
                         help="replay protocol handling, without invoking search (default v3)")
     args = parser.parse_args()
@@ -160,12 +174,15 @@ def main() -> None:
     FoulPlayConfig.pokemon_format = "gen9ou"
     if args.avalanche and args.adapter != "v7":
         parser.error("--avalanche requires --adapter v7")
+    if args.shields_down and args.adapter != "v7":
+        parser.error("--shields-down requires --adapter v7")
     audit = Audit(args.avalanche)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
     with patch.object(inference, "_do_check", audit.check), \
+         patch.object(protocol, "form_change", shields_down if args.shields_down else protocol.form_change), \
          patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7"} else protocol.move), \
          patch.object(protocol, "curestatus", cure_by_identity), \
          patch.object(protocol, "end_volatile_status", end_effect):

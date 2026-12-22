@@ -16,14 +16,14 @@ struct Trial {
 #[derive(Clone, Copy, PartialEq)]
 enum Benchmark {
     V4Score,
-    V5Cpu,
+    Cpu(&'static str),
 }
 
 impl Benchmark {
     fn rival(self) -> &'static str {
         match self {
             Self::V4Score => RIVAL,
-            Self::V5Cpu => V5_RIVAL,
+            Self::Cpu(rival) => rival,
         }
     }
 }
@@ -60,12 +60,35 @@ const RIVAL: &str = "fp-v4-0348cd39809c8d54339d2d1cfc2de09b4184ae1c38addb18a4605
 const V5_RIVAL: &str = "fp-v5-324abcefab4b3e6cb50a1d032889d4803cdb0ad5da0c4a516e95136fbbda03b7-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256-250000000ns-68089fdeaf752f9ec249f89fb895781f974e5201abb4d663bb6ba609c6a53fb3";
 
 const V5: Trial = Trial {
-    benchmark: Benchmark::V5Cpu,
+    benchmark: Benchmark::Cpu(V5_RIVAL),
     first: [294912000, 298188800],
     block: 16,
     policy: "projection-Visits-0d6a0b28b9d90b9132bcf0ebf1b79823d0e7d778dee36aa81cbbffd68e33c8ff",
     id: "a3f17369ebda403321fcf9770b79a753c63970814dcc6ae42c0bbebc8afbe443",
     factor: 40.,
+};
+
+const V7: Trial = Trial {
+    benchmark: Benchmark::Cpu("fp-v7-cfecd492b9315d05f4d091554c6fa0d3494d119f4d604409ba806e173a0d9549-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256-250000000ns-397ad1a6e0713733384293913f1ca5ab661089256f481bf0f08d6ea0a7380fb2"),
+    first: [340787200, 344064000],
+    block: 16,
+    policy: "projection-BudgetedVisits(4100)-c20ef5b52f2e489be54a7b4876f499ad4e19642effbfda3e2c64b410a5286058",
+    id: "839c87cfb0369b40151dac60143f9f4d3fd1dd03080c42b14f8bdf88de3d120d",
+    factor: 120.,
+};
+
+const V7_RECALIBRATED: Trial = Trial {
+    first: [347340800, 350617600],
+    policy: "projection-BudgetedVisits(3550)-c20ef5b52f2e489be54a7b4876f499ad4e19642effbfda3e2c64b410a5286058",
+    id: "e5fdaf574f1ca8f5151dac60143f9f4d9f146e006235d9203a5f3ebac58c09a1",
+    ..V7
+};
+
+const V7_INTERPOLATED: Trial = Trial {
+    first: [353894400, 357171200],
+    policy: "projection-BudgetedVisits(3750)-c20ef5b52f2e489be54a7b4876f499ad4e19642effbfda3e2c64b410a5286058",
+    id: "e5fdaf574f1ca8f5151dac60143f9f4d9f146e006235d9203f9181ef729dd2e7",
+    ..V7
 };
 
 fn manifests(trial: &Trial) -> Result<[Manifest;2], String> {
@@ -113,7 +136,7 @@ fn pack(trial: &Trial, root: &Path, out: &Path, seats: &[Manifest;2]) -> Result<
             }
         }
     }
-    if trial.benchmark == Benchmark::V5Cpu {
+    if matches!(trial.benchmark, Benchmark::Cpu(_)) {
         std::fs::write(out.join("pairs.tsv"), receipt).map_err(|e| e.to_string())?;
         std::fs::copy(root.join("cpu.tsv"), out.join("cpu.tsv")).map_err(|e| e.to_string())?;
     }
@@ -190,7 +213,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
         }
     }
     let runner = Runner::new([&Random, &Random]);
-    if trial.benchmark == Benchmark::V5Cpu {
+    if matches!(trial.benchmark, Benchmark::Cpu(_)) {
         for (first,n) in [(252313600,48), (255590400,96), (258867200,4),
                           (262144000,144), (265420800,96), (268697600,96)] {
             for seed in first..first+n {
@@ -198,10 +221,27 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
             }
         }
     }
+    if trial.benchmark == V7.benchmark {
+        for (first,n) in [(V5.first[0],128), (V5.first[1],128), (301465600,4),
+                          (321126400,4), (324403200,96), (327680000,96), (330956800,512),
+                          (334233600,32), (337510400,32)] {
+            for seed in first..first+n {
+                for key in [seed, seed ^ OPPONENT_MASK] { seen.insert(roster(&draw(&sets,key)?)); }
+            }
+        }
+    }
+    for previous in [&V7, &V7_RECALIBRATED] {
+        if trial.benchmark != V7.benchmark || trial.first == previous.first { break; }
+        for first in previous.first {
+            for seed in first..first+8*previous.block {
+                for key in [seed, seed ^ OPPONENT_MASK] { seen.insert(roster(&draw(&sets,key)?)); }
+            }
+        }
+    }
     let mut total = 0.;
     let mut pass = true;
     let mut keys = HashSet::new();
-    let ledger = if trial.benchmark == Benchmark::V5Cpu {
+    let ledger = if matches!(trial.benchmark, Benchmark::Cpu(_)) {
         Some(std::fs::read_to_string(dir.join("cpu.tsv")).map_err(|e| e.to_string())?)
     } else { None };
     let mut rows = ledger.as_deref().map(str::lines);
@@ -243,7 +283,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
         let score = points/(2*pairs) as f64;
         match trial.benchmark {
             Benchmark::V4Score => pass &= score >= 0.35,
-            Benchmark::V5Cpu => {
+            Benchmark::Cpu(_) => {
                 println!("native_ns={} rival_us={} matched={}", cost.native_ns, cost.rival_us, cost.matched());
                 pass &= cost.matched();
             }
@@ -259,7 +299,7 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
     println!("pairs={n} points={total} score={mean:.6} paired_interval=[{:.6},{:.6}]", mean-radius, mean+radius);
     match trial.benchmark {
         Benchmark::V4Score if !pass || mean-radius <= 0.35 => return Err("v4 score gate not met".into()),
-        Benchmark::V5Cpu if !pass => return Err("v5 CPU budgets unmatched".into()),
+        Benchmark::Cpu(_) if !pass => return Err("CPU budgets unmatched".into()),
         _ => {}
     }
     Ok(())
@@ -267,13 +307,16 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
 
 fn main() -> Result<(), String> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let help = "v4 3k|7k|bounded|v5 pack RAW NEW_DIR | v4 3k|7k|bounded|v5 verify DIR\nReplay both windows. V4 checks the 35% gate. V5 checks CPU matching only. See docs/arena.md.";
+    let help = "v4 TRIAL pack RAW NEW_DIR | v4 TRIAL verify DIR\nTRIAL is 3k, 7k, bounded, v5, v7-4100, v7-3550 or v7-3750. Replay both windows. V4 checks the 35% gate. V5 and V7 check CPU matching only. See docs/arena.md.";
     if args.iter().any(|a| a == "--help" || a == "-h") { println!("{help}"); return Ok(()); }
     let trial = match args.first().and_then(|x| x.to_str()) {
         Some("3k") => &PILOT,
         Some("7k") => &DEEP,
         Some("bounded") => &BOUNDED,
         Some("v5") => &V5,
+        Some("v7-4100") => &V7,
+        Some("v7-3550") => &V7_RECALIBRATED,
+        Some("v7-3750") => &V7_INTERPOLATED,
         _ => return Err(help.into()),
     };
     let seats = manifests(trial)?;
@@ -307,6 +350,9 @@ fn score_by_seat_and_reject_invalid_records() {
     assert!(manifests(&DEEP).is_ok());
     assert!(manifests(&BOUNDED).is_ok());
     assert!(manifests(&V5).is_ok());
+    assert!(manifests(&V7).is_ok());
+    assert!(manifests(&V7_RECALIBRATED).is_ok());
+    assert!(manifests(&V7_INTERPOLATED).is_ok());
     for (seat, win, loss) in [(SideId::P1,Outcome::P1,Outcome::P2), (SideId::P2,Outcome::P2,Outcome::P1)] {
         assert_eq!(points(win,seat), Ok(1.));
         assert_eq!(points(loss,seat), Ok(0.));

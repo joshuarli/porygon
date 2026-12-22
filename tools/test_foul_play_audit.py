@@ -8,11 +8,67 @@ import poke_engine
 from fp import constants
 from fp.battle.state import Battle, Pokemon
 from fp.config import FoulPlayConfig
-from foul_play_audit import Audit, avalanche_rolls, preceding_hit, replay, selected
+from foul_play_audit import Audit, avalanche_rolls, preceding_hit, replay, selected, shields_down
 from foul_play_v7 import boosted_press
 
 
 class ChannelTests(unittest.TestCase):
+    def test_shields_down_preserves_hp_before_the_first_hit(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.user.name = "p1"
+        actor = Pokemon("miniorgreen", 100)
+        actor.set_spread("lonely", "4,252,0,0,0,252")
+        battle.user.active = actor
+        battle.request_json = {"side": {"pokemon": [{
+            "details": "Minior-Green", "condition": "0 fnt",
+            "stats": {"atk": 328, "def": 140, "spa": 236, "spd": 156, "spe": 339},
+        }]}}
+        event = "|-formechange|p1a: Minior|Minior-Meteor||[from] ability: Shields Down".split("|")
+        shields_down(battle, event)
+        self.assertEqual((actor.hp, actor.name), (262, "miniormeteor"))
+        self.assertEqual(actor.stats[constants.DEFENSE], 140)
+        registered = Pokemon("miniormeteor", 100)
+        registered.set_spread("lonely", "4,252,0,0,0,252")
+        self.assertEqual(registered.stats[constants.DEFENSE], 212)
+        shields_down(battle, event[:5])
+        self.assertEqual(actor.hp, 0)
+
+    def test_beat_up_has_no_per_ally_power_and_gets_dark_tera_floor(self):
+        def rolls(move, tera, members):
+            active = poke_engine.Pokemon(id="mew", types=("psychic", "typeless"),
+                                         terastallized=tera, tera_type="dark",
+                                         moves=[poke_engine.Move(id=move)])
+            target = poke_engine.Pokemon(id="mew", types=("psychic", "typeless"),
+                                         moves=[poke_engine.Move(id="splash")])
+            state = poke_engine.State(side_one=poke_engine.Side(pokemon=[active]*members),
+                                      side_two=poke_engine.Side(pokemon=[target]))
+            return poke_engine.calculate_damage(state, move, "splash", True)[0]
+
+        for members in (1, 2, 6):
+            self.assertEqual(rolls("beatup", False, members), [0, 0])
+            self.assertEqual(rolls("beatup", True, members), [84, 126])
+            self.assertEqual(rolls("beatup", True, members), rolls("bite", True, members))
+
+    def test_icicle_spear_multiscale_rounding_rejects_registered_dragonite(self):
+        user = poke_engine.Side(pokemon=[poke_engine.Pokemon(
+            id="cloyster", level=100, types=("water", "ice"), attack=289, ability="skilllink",
+            moves=[poke_engine.Move(id="iciclespear")],
+        )])
+
+        def maximum(hp):
+            foe = poke_engine.Side(pokemon=[poke_engine.Pokemon(
+                id="dragonite", level=100, types=("dragon", "flying"), defense=227,
+                hp=hp, maxhp=386, ability="multiscale", moves=[poke_engine.Move(id="outrage")],
+            )])
+            state = poke_engine.State(side_one=user, side_two=foe)
+            return poke_engine.calculate_damage(state, "iciclespear", "outrage", True)[0][0]
+
+        self.assertEqual((maximum(386), maximum(385)), (90, 168))
+        observed = 0.17 * 386
+        self.assertLess(observed, maximum(386) * 0.85 * 0.975 - 5)
+        self.assertGreaterEqual(observed, (maximum(385) // 2) * 0.85 * 0.975 - 5)
+
     def test_only_direct_damage_from_the_avalanche_target_counts(self):
         attack = "|move|p1a: Mew|Thunderbolt|p2a: Avalugg"
         reply = "|move|p2a: Avalugg|Avalanche|p1a: Mew"

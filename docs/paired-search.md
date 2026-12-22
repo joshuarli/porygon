@@ -450,3 +450,62 @@ its equal-seed gain was negative. Neither judge improved both measures.
 These are outcomes under the sampled continuations. They do not
 estimate the impact of using the judge at every subsequent decision.
 Keep both frozen models as rejected controls.
+
+## Fresh beliefs on reversals
+
+Reconstruct the eight roots where the two eight-trial Visits runs
+both had nonzero margins with opposite signs. Start two additional
+reuse filters from preview, conditioning each on the same visible
+frames and own choices. For each player's agent stream XOR the match
+seed with k shifted left 60 bits, k = 1 or 2 for the two filters.
+Keep the original pair fixed. Use k = 3 or 4 for each eight-trial
+continuation stream and also XOR the request number shifted left 32.
+Root replies still come from Student32. Recheck the original
+Student32 scores and all 32 source games. Missing particles yield
+an unsupported result, never a draw.
+
+```sh
+"$s" redraw "$e/stability.tsv" "$r/matches/v7-1-visits" > "$r/redraw.tsv"
+jaq -Rs 'def m: if .=="unsupported" then null else explode | [range(0;16;2) as $i | .[$i]- .[$i+1]]|add end; split("\n")[1:-1]|map(split("\t")|[.[1],(.[2],.[3],.[5],.[7]|m)])' "$e/redraw.tsv"
+```
+
+The [ledger](../probes/search/evidence/paired/redraw.tsv) retains
+both original visits strings and the two fresh particle counts and
+score strings. The command prints seed and four doubled margins.
+Of 16 fresh pools, one was empty and 15 had three particles.
+Those 15 completed 240 terminal branches. Visits used 338.694
+process CPU seconds over 16567 decisions on busy macOS arm64.
+
+Of eight roots, both fresh runs favored the visit leader on three.
+One reversed, three had one tie and one lost support in one run.
+All four jointly decisive roots came from seed 324403220. The
+observations cannot justify a learned tie-break across teams. Keep
+the leader on weak evidence. These selected cases also vary battle
+luck and search randomness, so they do not isolate particle effects.
+
+## Selective overrides
+
+Keep the visit leader on disagreement. Switch to the runner-up only
+when both generation-one judges choose it. This uses their decisions
+alone. The recorded Visits continuation scores are evaluation labels
+and cannot gate an override. The 123 roots are disjoint from fitting
+but were analyzed before choosing this rule.
+
+```sh
+cat "$e"/generation1/*-holdout.tsv | jaq --from tsv -s '
+def avg: add/length;
+map(select(.[0]!="root")) | group_by(.[0]) |
+map(if length!=2 or .[0][:3]!=.[1][:3] then error("mismatched root") else
+ [.[0][1], .[0][2], .[0][3]*.[1][3]] end) |
+(group_by(.[0]) | map(map(-.[1]*.[2])|avg)) as $d |
+($d|length) as $n | ($d|avg) as $m |
+{roots:length,changes:(map(.[2])|add),better:(map(select(.[2]==1 and .[1]<0))|length),
+worse:(map(select(.[2]==1 and .[1]>0))|length),seeds:$n,gain:$m,
+se:($d|map((.-$m)*(.-$m))|add/($n*($n-1))|sqrt)}
+'
+```
+
+The rule changed 45 decisions. Nine improved, eleven worsened and 25
+tied. The equal-seed gain over keeping the leader was −0.00314 with
+standard error 0.00522 over 16 seeds. Do not promote this rule or
+spend another competitive window testing it.

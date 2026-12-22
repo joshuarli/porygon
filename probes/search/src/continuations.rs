@@ -77,10 +77,15 @@ impl Comparison {
 const REPEATS: &str = "root\tseed\tside\tturn\tparticles\tleader\trunner_up\tstudent32\tvisits\tvisits_repeat";
 
 enum SearchTraining {
+    Redraw(String),
     Score { judge: Box<Student>, out: String },
     Relabel(String),
     Value,
     Policy,
+}
+
+fn reversal(a: &str, b: &str) -> Result<bool> {
+    Ok((target(a, 8)?[0] - 0.5) * (target(b, 8)?[0] - 0.5) < 0.)
 }
 
 fn search_target(a: &str, b: &str, mass: f64, value: bool) -> Result<Vec<f64>> {
@@ -111,11 +116,18 @@ impl Study {
         let [a,b] = teams;
         let teams = [a?, b?];
         let mut strategy = Strategy::new(teams[me.index()].clone(), &self.prior, Method::Reuse);
+        let stream = if me == SideId::P1 { Stream::AgentP1 } else { Stream::AgentP2 };
+        let mut redraws = matches!(self.training, Some(SearchTraining::Redraw(_))).then(|| {
+            [1_u64, 2].map(|k| (
+                Strategy::new(teams[me.index()].clone(), &self.prior, Method::Reuse),
+                rng_for(seed ^ (k << 60), stream),
+            ))
+        });
         let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(stream_seed(seed, Stream::Battle))))?;
         let renderer = Renderer::new(battle.format(), Perspective::Player(me));
         let mut tracker = PublicTracker::for_format(battle.format());
         let mut decisions = tape.decisions.iter();
-        let mut rng = rng_for(seed, if me == SideId::P1 { Stream::AgentP1 } else { Stream::AgentP2 });
+        let mut rng = rng_for(seed, stream);
         for request in 1..=MAX_REQUESTS {
             if battle.is_over() { break; }
             let lines = renderer.log(battle.events());
@@ -123,6 +135,11 @@ impl Study {
             let own = OwnOverlay::from_request(&battle.request_data(me));
             let view = PlayerView::new(me, &tracker, &own);
             let shown = pikapro::legal::shown_actions(&battle, me, &own.revealed());
+            if let Some(filters) = &mut redraws {
+                for (filter, random) in filters {
+                    filter.condition(&view, lines.clone(), &shown, random);
+                }
+            }
             strategy.condition(&view, lines, &shown, &mut rng);
             let pending = SideId::BOTH.map(|s| battle.request(s) != Request::Wait);
             let mut joint = [None; 2];
@@ -132,6 +149,8 @@ impl Study {
                 joint[side.index()] = Some(parse_choice_for(&battle, side, &d.choice, &[]).map_err(|e| format!("{e:?}"))?);
             }
             if let Some(played) = joint[me.index()] {
+                let fresh = redraws.as_mut().map(|filters| filters.each_mut().map(|(filter, _)|
+                    filter.record(played).expect("condition created the frame")));
                 let particles = strategy.record(played).ok_or("missing frame")?;
                 if matches!(shown.request(), Request::Move) && shown.slot(0).len() >= 2 {
                     self.opportunities += 1;
@@ -156,6 +175,21 @@ impl Study {
                                 { return Err(format!("stability drift {key}").into()); }
                                 let example = Example::new(&view, &mask, first).ok_or("unencodable pair")?;
                                 match (training, rest) {
+                                    (SearchTraining::Redraw(out), [b]) => {
+                                        if reversal(a, b)? {
+                                            write!(out, "{key}\t{seed}\t{a}\t{b}")?;
+                                            for (index, pool) in fresh.ok_or("missing redraws")?.into_iter().enumerate() {
+                                                let chance = rng_for(seed ^ (((index + 3) as u64) << 60)
+                                                    ^ (u64::from(request) << 32), stream);
+                                                let scores = if pool.is_empty() { String::from("unsupported") } else {
+                                                    trials(pool, me, &mask, chance, &self.agent, &self.visits)
+                                                        .ok_or("incomplete redraw")?
+                                                };
+                                                write!(out, "\t{}\t{scores}", pool.len())?;
+                                            }
+                                            out.push('\n');
+                                        }
+                                    }
                                     (SearchTraining::Score { judge, out }, []) => {
                                         let advantage = 2. * target(a, 8)?[0] - 1.;
                                         let choice = judge.decide(&view, &mask, &mut draw).ok_or("no prediction")?;
@@ -232,6 +266,11 @@ pub fn run(args: Vec<String>) -> Result<()> {
         _ => None,
     };
     let (repeats, text, dirs) = match args.as_slice() {
+        [cmd, path, dirs @ ..] if cmd == "redraw" => {
+            training = Some(SearchTraining::Redraw(String::from(
+                "root\tseed\tvisits\tvisits_repeat\tparticles_a\tdraw_a\tparticles_b\tdraw_b\n")));
+            (0, fs::read_to_string(path)?, dirs)
+        }
         [cmd, model, path, dirs @ ..] if cmd == "score-search" => {
             training = Some(SearchTraining::Score {
                 judge: Box::new(Student::decode(&fs::read_to_string(model)?)?),
@@ -264,7 +303,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
         let header = input.next().ok_or("missing stability header")?;
         let valid = match mode {
             SearchTraining::Score { .. } => header == REPEATS.trim_end_matches("\tvisits_repeat"),
-            SearchTraining::Relabel(_) => header == REPEATS,
+            SearchTraining::Redraw(_) | SearchTraining::Relabel(_) => header == REPEATS,
             _ => header == format!("{REPEATS}\tprobability"),
         };
         if !valid || input.clone().next().is_none() { return Err("invalid stability ledger".into()); }
@@ -329,11 +368,24 @@ pub fn run(args: Vec<String>) -> Result<()> {
     if !study.rows.is_empty() { return Err("unmatched rows".into()); }
     if let Some((_, ledger)) = study.comparison { print!("{ledger}"); }
     match study.training {
-        Some(SearchTraining::Relabel(out) | SearchTraining::Score { out, .. }) => print!("{out}"),
+        Some(SearchTraining::Redraw(out) | SearchTraining::Relabel(out) | SearchTraining::Score { out, .. }) => print!("{out}"),
         None if repeats == 0 => (),
         _ => print!("{}", Student::fit(&mut study.examples, true, digest.digest())?),
     }
     Ok(())
+}
+
+#[test]
+fn redraw_requires_opposite_strict_preferences() {
+    let win = "2020202020202020";
+    let loss = "0202020202020202";
+    let tie = "2020202002020202";
+    assert!(reversal(win, loss).unwrap());
+    assert!(reversal(loss, win).unwrap());
+    assert!(!reversal(win, win).unwrap());
+    assert!(!reversal(tie, loss).unwrap());
+    assert!(!reversal(win, tie).unwrap());
+    assert!(reversal(tie, "20").is_err());
 }
 
 #[test]

@@ -241,9 +241,11 @@ Example: channel external/0-0 >channel.txt");
         let header: Vec<_> = lines.next().ok_or("missing header")?.split('\t').collect();
         let ["experimental-pairs-1", hash, policy, rival] = header.as_slice() else { return Err("bad header".into()); };
         let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-        if !["fp-v3-", "fp-v4-", "fp-v5-", "fp-v6-"].iter().any(|prefix| rival.starts_with(prefix))
+        let supported = ["fp-v3-", "fp-v4-", "fp-v5-", "fp-v6-"].iter().any(|prefix| rival.starts_with(prefix))
+            || (blocks && rival.starts_with("fp-v7-"));
+        if !supported
             || *hash != hex(&manifest(format!("{policy}/{rival}")).hash())
-            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3/v4/v5/v6 pairs".into()); }
+            || lines.next() != Some("seed\tA_as_p1\tA_as_p2") { return Err("expected v3–v6 pairs or a v7 audit archive".into()); }
         if lines.clone().next().is_none() { return Err("empty receipt".into()); }
         let mut archived = std::collections::HashMap::new();
         if blocks {

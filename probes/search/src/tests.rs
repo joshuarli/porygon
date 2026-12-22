@@ -3,6 +3,17 @@ use pikapro::{Battle, BattleOptions, Seed, SideId};
 use pikapro_view::{OwnOverlay, PublicTracker};
 
 #[test]
+fn calibrated_visits_preserves_sample_count_and_observation_isolation() {
+    let policy = visit_budget("4100").unwrap();
+    assert_eq!(policy.budget(), (5, 4100));
+    assert_eq!(Policy::Visits.budget(), (5, 4000));
+    for invalid in ["0", "10001", "", "-1", "5ms"] {
+        assert!(visit_budget(invalid).is_err());
+    }
+    check_isolation(policy);
+}
+
+#[test]
 fn advice_requires_positive_support_within_one_fifth_of_leader() {
     assert!(close_alternative(10., 8.));
     assert!(!close_alternative(10., 7.99));
@@ -117,6 +128,7 @@ fn values_normalize_within_each_hypothesis() {
         nodes.iter().map(|n| policy.weight(n, 100)).sum::<f64>()
     };
     assert!(score(Policy::Visits, &a) > score(Policy::Visits, &b));
+    assert_eq!(score(visit_budget("4100").unwrap(), &a), score(Policy::Visits, &a));
     assert!(score(Policy::Values, &a) < score(Policy::Values, &b));
     assert_eq!(Policy::Values.weight(&option(0, 0.), 100), 0.);
 }
