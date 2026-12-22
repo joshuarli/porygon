@@ -425,11 +425,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("porygon-search projection OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, advice or paired:MODEL.
 porygon-search collect DIR... > rows
+porygon-search transfer V7_DIR... > comparison.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial");
         return Ok(());
     }
-    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "fit-pairs")) {
+    if matches!(std::env::args().nth(1).as_deref(), Some("collect" | "transfer" | "fit-pairs")) {
         return continuations::run(std::env::args().skip(1).collect());
     }
     if std::env::args().skip(1).take(2).any(|s| s == "projection") {

@@ -66,6 +66,11 @@ it scored 157/192 versus 164 for both controls. All paired intervals
 include zero. Preserve Visits. Retire the 96 seed pairs starting at
 324403200 and 327680000 from qualification.
 
+The [continuation comparison](paired-search.md#do-student32-preferences-transfer-to-visits)
+found 17 agreements and 16 reversals among 123 close roots. At least
+one policy tied on the other 90. Split halves of Visits also disagreed
+on 10 of 23 jointly decisive roots. Label reliability remains open.
+
 The [Lead48 counterfactual policy](exchange.md) cleared all six paired
 comparisons against epoch 64 on fresh Sets, Uniform and hybrid teams.
 It cleared five of six against Student32. The full test passed 14 of
@@ -98,11 +103,15 @@ target/release/examples/transfer leads "$f/lead48.txt"
    calculation at 298188926 in both seats with misses, immunity and
    substitutes as controls, then address the other eleven contradictions.
    Retire v7 smoke seed pairs 321126400–321126403.
-   Test whether Student32 continuation values predict the sign of
-   advantages under actual Visits play. On fresh reconstructed roots
-   compare both policies using the same actions, root replies and
-   seeds. Stratify by turn and surviving particle count. Check label
-   transfer before scaling beyond eight trials or retraining the judge.
+   Before fitting another judge, measure Visits label stability on
+   fresh roots with two independent searches on the same eight
+   particle and battle draws. Compare that agreement with Student32
+   versus Visits at equal trial counts. Keep ties and group uncertainty
+   by team seed. Use Visits continuations for value targets. Compare
+   against distilling the same engine's root visit distribution on the
+   same observations. Screen each frozen challenger against Visits at
+   matched CPU on disjoint draws. Only a replicated improvement can
+   become the teacher for a second generation.
    Ablate the prior, search and fallback on common draws
    and test transfer to a second independent opponent. Retire all
    projection trial and pilot draws, including the invalid 7k schedule.

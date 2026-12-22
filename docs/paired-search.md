@@ -179,3 +179,87 @@ The filter selected just 54% of the multi-option training positions,
 and Student32 plays a different continuation policy from Visits.
 Either can bias labels. The descriptive v7 scores cannot establish
 parity or be pooled with the historical v5 CPU baseline.
+
+## Do Student32 preferences transfer to Visits?
+
+Use the first Visits block from the v7 development screen above.
+These 32 games on seeds 324403200–324403215 were outside the v4
+training set. They remain retired for qualification. Reconstruct
+the Visits player's roots and rerun the shortlist once per supported
+request. At each close decision run the original eight trials twice.
+Clone the sampling stream before either run. The Student32 root reply,
+sampled particle, initial battle luck and initial policy stream are
+the same for both actions and both arms. After the joint action,
+Student32 plays both sides in one arm and Visits plays both in the
+other. Each player receives its own view. This changes both players
+together and does not isolate the effect of changing just one.
+
+Visits retains the five-sample, 4000-iteration budget and 60 ms
+cutoff for starting further samples. There is no external arena clock
+inside a continuation. The donor has independent internal randomness.
+Replaying the inputs can change the shortlist and Visits scores.
+Any failed branch or tape invalidates the run. The probe writes the
+comparison only after replay succeeds. Keep only successful outputs.
+
+Build as above and extract the match archive as in the development
+screen. For the historical byte-for-byte model checks use 5f6af6d
+because model identities include the probe source.
+
+```sh
+"$s" transfer "$r/matches/v7-0-visits" > "$r/transfer.tsv" 2> "$r/transfer.log"
+```
+
+The recorded run split the receipt into eight consecutive two-seed
+blocks with both header lines and the original shards, one process
+per block. Concatenate in seed order with one header. The
+[ledger](../probes/search/evidence/paired/transfer.tsv) identifies
+each match and request, seed, Visits seat, public turn, surviving
+particles, zero-based action indices and two strings of doubled
+terminal scores. Keep leading zeros. Within each string subtract the
+second digit from the first in each pair and sum over trials. Compare
+the signs, counting zero separately. For a noise check split Visits
+into trials 1–4 and 5–8. Each half uses fewer draws than the main
+comparison, so this is only a diagnostic.
+
+```sh
+jaq -Rs '
+def margin: explode | [range(0;length;2) as $i | .[$i] - .[$i+1]] | add;
+def tally: [length, (map(select(.s*.v > 0))|length),
+  (map(select(.s*.v < 0))|length),
+  (map(select(.s==0 and .v!=0))|length),
+  (map(select(.s!=0 and .v==0))|length),
+  (map(select(.s==0 and .v==0))|length)];
+split("\n")[1:] | map(select(length>0) | split("\t") |
+  {turn:(.[3]|tonumber), p:.[4], s:(.[7]|margin), v:(.[8]|margin),
+   a:(.[8][:8]|margin), b:(.[8][8:]|margin), seed:.[1]}) |
+{all:tally, early:(map(select(.turn<=5))|tally), late:(map(select(.turn>5))|tally),
+ particles:(group_by(.p)|map([.[0].p,tally])),
+ halves:(map({s:.a,v:.b})|tally), seeds:(group_by(.seed)|length)}
+' "$e/transfer.tsv"
+```
+
+Of 704 multi-option move requests, 416 had surviving particles and
+123 yielded close pairs. All 3936 terminal branches completed. On a
+busy macOS arm64 host the 66651 Visits continuation calls consumed
+1200.9 process CPU seconds in total, excluding root ranking and
+reconstruction. Of these, 63740 searched and 762 used fallback.
+The rest had a single action. The initial serial attempt was
+interrupted and discarded. No timing comparison is intended.
+
+| Roots | Total | Agree | Opposite | Student alone tied | Visits alone tied | Both tied |
+|---|---:|---:|---:|---:|---:|---:|
+| All | 123 | 17 | 16 | 28 | 15 | 47 |
+| Turns 1–5 | 43 | 9 | 9 | 11 | 7 | 7 |
+| Later | 80 | 8 | 7 | 17 | 8 | 40 |
+| One particle | 6 | 0 | 1 | 1 | 1 | 3 |
+| Two particles | 8 | 1 | 2 | 0 | 1 | 4 |
+| Three particles | 109 | 16 | 13 | 27 | 13 | 40 |
+
+**Do not use Student32 as a proxy for Visits value labels.** Student32
+gave a direction on 48 roots. Visits confirmed 17, reversed 16 and tied
+on 15. Even within Visits, the two halves agreed on 13, reversed on
+10 and had at least one tie on 100. Only 16 team seeds contribute and
+most roots have three particles. This pilot cannot distinguish a
+systematic policy mismatch from sampling noise or establish a strength
+change. Retain Visits and test repeatability at the full eight trials
+before training another judge.

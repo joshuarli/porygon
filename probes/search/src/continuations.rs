@@ -5,7 +5,7 @@ use pikapro_protocol::{Perspective, Renderer, parse_choice_for};
 use pikapro_view::{OwnOverlay, PublicTracker};
 use porygon::{Manifest, Outcome, Shard, contract::{Stream, match_id, rng_for, stream_seed},
     engine::MAX_REQUESTS, student::{Example, Student}, teams::OPPONENT_MASK};
-use std::{fs, path::Path};
+use std::{fmt::Write, fs, path::Path};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -17,7 +17,7 @@ pub fn shortlist(scores: &[(Action, f64)], legal: &LegalActions) -> Option<Legal
 }
 
 fn finish(mut p: Particle, me: SideId, first: Choice, reply: Option<Choice>,
-          mut rng: BattleRng, agent: &Student) -> Option<u8> {
+          mut rng: BattleRng, agent: &dyn Agent) -> Option<u8> {
     if !p.advance(me, Some(first), reply) { return None; }
     p.observe();
     for _ in 0..MAX_REQUESTS {
@@ -33,16 +33,16 @@ fn finish(mut p: Particle, me: SideId, first: Choice, reply: Option<Choice>,
 }
 
 fn trials(particles: &[Particle], me: SideId, mask: &LegalActions, mut rng: BattleRng,
-          agent: &Student) -> Option<String> {
+          responder: &Student, continuation: &dyn Agent) -> Option<String> {
     let mut results = String::new();
     for _ in 0..8 {
         let parent = rng.sample(particles);
         let mut branch = rng.clone();
         let first = parent.fork(&mut rng);
         let second = parent.fork(&mut branch);
-        let reply = policy(&first, me.foe(), &mut rng, agent);
+        let reply = policy(&first, me.foe(), &mut rng, responder);
         for (p, &action) in [first, second].into_iter().zip(mask.slot(0)) {
-            let score = finish(p, me, Choice::single(action), reply, rng.clone(), agent)?;
+            let score = finish(p, me, Choice::single(action), reply, rng.clone(), continuation)?;
             results.push(char::from(b'0' + score));
         }
     }
@@ -60,6 +60,7 @@ fn target(scores: &str, n: usize) -> Result<Vec<f64>> {
 }
 
 struct Study {
+    comparison: Option<String>,
     visits: Projection,
     prior: Prior,
     agent: Student,
@@ -113,8 +114,15 @@ impl Study {
                                 && let Some(mask) = shortlist(&scores, &shown)
                             {
                                 self.close += 1;
-                                if let Some(scores) = trials(particles, me, &mask, chance, &self.agent) {
-                                    let index = |s| shown.slot(0).iter().position(|x| x == s).unwrap();
+                                let index = |s| shown.slot(0).iter().position(|x| x == s).unwrap();
+                                let student = trials(particles, me, &mask, chance.clone(), &self.agent, &self.agent);
+                                if let Some(ledger) = &mut self.comparison {
+                                    let student = student.ok_or("incomplete Student32 trials")?;
+                                    let visits = trials(particles, me, &mask, chance, &self.agent, &self.visits)
+                                        .ok_or("incomplete Visits trials")?;
+                                    writeln!(ledger, "{key}\t{seed}\t{me:?}\t{}\t{}\t{}\t{}\t{student}\t{visits}",
+                                        view.turn(), particles.len(), index(&mask.slot(0)[0]), index(&mask.slot(0)[1]))?;
+                                } else if let Some(scores) = student {
                                     println!("{key} {} {} {scores}", index(&mask.slot(0)[0]), index(&mask.slot(0)[1]));
                                 }
                             }
@@ -123,7 +131,7 @@ impl Study {
                             let [a,b,scores] = fields.as_slice() else { return Err("bad row".into()); };
                             let first = at(a.parse()?)?;
                             let mask = pair::candidates(&shown, first, at(b.parse()?)?).ok_or("invalid pair")?;
-                            if trials(particles, me, &mask, chance, &self.agent).as_deref() != Some(*scores) {
+                            if trials(particles, me, &mask, chance, &self.agent, &self.agent).as_deref() != Some(*scores) {
                                 return Err(format!("counterfactual drift {key}").into());
                             }
                             let example = Example::new(&view, &mask, first).ok_or("unencodable pair")?;
@@ -144,8 +152,9 @@ impl Study {
 }
 
 pub fn run(args: Vec<String>) -> Result<()> {
+    let transfer = args.first().is_some_and(|cmd| cmd == "transfer");
     let (repeats, text, dirs) = match args.as_slice() {
-        [cmd, dirs @ ..] if cmd == "collect" => (0, String::new(), dirs),
+        [cmd, dirs @ ..] if cmd == "collect" || transfer => (0, String::new(), dirs),
         [cmd, mode, path, dirs @ ..] if cmd == "fit-pairs" => (
             match mode.as_str() { "one" => 1, "eight" => 8, _ => return Err("expected one or eight".into()) },
             fs::read_to_string(path)?, dirs),
@@ -160,6 +169,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     let source = Teams::gen9ou_sets()?;
     let mut study = Study { visits: Projection::new(Policy::Visits)?, prior: Prior::generate(&source)?,
         agent: Student::decode(include_str!("../../../crates/porygon/tests/fixtures/student32.txt"))?,
+        comparison: transfer.then(|| String::from("root\tseed\tside\tturn\tparticles\tleader\trunner_up\tstudent32\tvisits\n")),
         repeats, rows, examples: Vec::new(), opportunities: 0, supported: 0, close: 0 };
     let mut digest = Fnv1a::new();
     digest.write(include_bytes!("continuations.rs"));
@@ -178,10 +188,11 @@ pub fn run(args: Vec<String>) -> Result<()> {
         let header: Vec<_> = lines.next().ok_or("no header")?.split('\t').collect();
         let ["experimental-pairs-1", hash, policy, foe] = header.as_slice() else { return Err("bad header".into()); };
         let manifest = |label| Manifest::gen9ou("pikapro-teams:sets", label);
-        if !policy.starts_with("projection-Visits-") || !foe.starts_with("fp-v4-")
+        let opponent = if transfer { "fp-v7-" } else { "fp-v4-" };
+        if !policy.starts_with("projection-Visits-") || !foe.starts_with(opponent)
             || *hash != hex(&manifest(format!("{policy}/{foe}")).hash())
             || lines.next() != Some("seed\tA_as_p1\tA_as_p2") || lines.clone().next().is_none()
-        { return Err("expected Visits vs v4 development tapes".into()); }
+        { return Err(format!("expected Visits vs {opponent} development tapes").into()); }
         for line in lines {
             let mut fields = line.split('\t');
             let seed = fields.next().ok_or("missing seed")?.parse()?;
@@ -201,6 +212,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     eprintln!("games={} opportunities={} supported={} close={} fit={}", seen.len(), study.opportunities,
         study.supported, study.close, study.examples.len());
     if !study.rows.is_empty() { return Err("unmatched rows".into()); }
+    if let Some(ledger) = study.comparison { print!("{ledger}"); }
     if repeats > 0 { print!("{}", Student::fit(&mut study.examples, true, digest.digest())?); }
     Ok(())
 }
@@ -232,6 +244,13 @@ fn reranking_only_offers_the_visit_leader_and_close_runner_up() {
 
 #[test]
 fn reversing_candidates_swaps_every_paired_outcome_without_mutating_the_root() {
+    struct Abstain;
+    impl Agent for Abstain {
+        fn name(&self) -> &str { "abstain" }
+        fn decide(&self, _: &PlayerView<'_>, _: &LegalActions, _: &mut BattleRng) -> Option<Choice> {
+            None
+        }
+    }
     let source = Teams::gen9ou_sets().unwrap();
     let teams = [100,101].map(|seed| source.generate(seed).unwrap());
     let mut battle = Battle::new(Format::gen9_ou(), teams, BattleOptions::new(Seed::fast(7))).unwrap();
@@ -243,12 +262,13 @@ fn reversing_candidates_swaps_every_paired_outcome_without_mutating_the_root() {
     let student = Student::decode(include_str!("../../../crates/porygon/tests/fixtures/student32.txt")).unwrap();
     for me in SideId::BOTH {
         let legal = root.battle.legal_actions(me);
-        let run = |a,b| {
+        let run = |a,b, continuation: &dyn Agent| {
             let mask = pair::candidates(legal, Choice::single(legal.slot(0)[a]), Choice::single(legal.slot(0)[b])).unwrap();
-            trials(std::slice::from_ref(&root), me, &mask, BattleRng::new(Seed::fast(123)), &student).unwrap()
+            trials(std::slice::from_ref(&root), me, &mask, BattleRng::new(Seed::fast(123)), &student, continuation)
         };
-        let forward = run(0,1);
-        let reverse = run(1,0);
+        assert!(run(0,1,&Abstain).is_none());
+        let forward = run(0,1,&student).unwrap();
+        let reverse = run(1,0,&student).unwrap();
         for (i, score) in forward.bytes().enumerate() { assert_eq!(score, reverse.as_bytes()[i ^ 1]); }
         assert_eq!(*root.battle.state(), before);
     }
