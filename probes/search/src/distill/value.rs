@@ -265,6 +265,25 @@ fn decode(text: &str) -> Result<(f64, Row)> {
     Ok((slope,weights))
 }
 
+pub(crate) enum Forecast {
+    Calibrated(f64),
+    Learned(Row),
+}
+
+impl Forecast {
+    pub(crate) fn frozen(learned: bool) -> std::result::Result<Self, String> {
+        let (slope,weights) = decode(FROZEN).map_err(|e| e.to_string())?;
+        Ok(if learned { Self::Learned(weights) } else { Self::Calibrated(slope) })
+    }
+
+    pub(crate) fn probability(&self, state: &State) -> f64 {
+        sigmoid(match self {
+            Self::Calibrated(slope) => slope * (f64::from(evaluate(state))/100.),
+            Self::Learned(weights) => dot(weights, &features(state)),
+        })
+    }
+}
+
 fn external(dir: &Path) -> Result<()> {
     use crate::{continuations, reanalysis::{V10,games}};
     use pikapro::Request;

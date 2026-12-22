@@ -994,3 +994,33 @@ target/release/examples/v4 v10-paced verify probes/search/evidence/v10-paced
 "$s" distill transfer "$TMPDIR/forecast"
 diff -qr "$TMPDIR/forecast" probes/search/evidence/value/v10
 ```
+
+## Comparing the two leading moves
+
+On Paced Visits, retain the root positions and opponent visit counts
+from the original calls to poke-engine. Consider only the two leading
+mapped actions at move or replacement requests. Require the runner-up
+to have at least half the leader's support. For each projected position,
+combine each candidate with every visited opponent reply. Use the
+donor's instruction generator with damage branching, average the
+successors using their chance masses, then weight replies by their
+root visit counts. Average hypotheses equally. Count terminal outcomes
+directly. Preserve the Visits choice if either candidate lacks support
+on any sample, reply visits are absent, or a branch distribution fails
+validation. Keep the original preview and fallback policies.
+
+Compare the [frozen self-play forecast](#external-forecast-results)
+with the recalibrated donor using the same procedure. Replace the
+leader only when the runner's expected gain exceeds 0.04 times the
+natural logarithm of the leader-to-runner visit ratio. This penalty
+ranges from zero on ties to 2.77 percentage points at 2:1 support.
+Neither version changes selection, expansion or backup inside MCTS.
+The projected replies are hypothetical and simultaneous.
+
+Calibrate `paced-visits:N`, `static-visits:N` and `forecast-visits:N`
+against v10 on the same 96 fresh Sets pairs at 498073600 with ten
+then eleven fixed batches. Use six workers, rotating that six-arm
+order left by block number over twelve blocks of eight pairs.
+Choose one common batch count minimizing the worst absolute deviation
+of each policy's aggregate CPU ratio from one. Ignore calibration
+outcomes. Keep the original 4096-team prior and 5 ms / 250 ms limits.

@@ -4,6 +4,7 @@ mod arena;
 mod allocation;
 mod continuations;
 mod distill;
+mod forecast;
 mod reanalysis;
 mod intervention;
 mod interrupt;
@@ -253,6 +254,7 @@ fn systematic(size: usize, count: usize, offset: usize, draw: usize) -> usize {
 struct Projection {
     policy: Policy,
     allocation: Option<allocation::Allocation>,
+    forecast: Option<distill::value::Forecast>,
     judge: Option<porygon::student::Student>,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
     posterior: Option<(posterior::Pool, posterior::Model)>,
@@ -293,7 +295,7 @@ impl Projection {
             id.write(include_bytes!("posterior.rs"));
             Some((posterior::Pool::new(&prior), model))
         } else { None };
-        Ok(Self { policy, prior, posterior, fallback, judge: None, allocation: None,
+        Ok(Self { policy, prior, posterior, fallback, judge: None, allocation: None, forecast: None,
             name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
@@ -394,11 +396,12 @@ fn close_alternative(best: f64, suggested: f64) -> bool {
 
 impl Projection {
     fn rank(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Vec<(Action, f64)>> {
-        self.rank_observed(v, legal, rng, |_| {})
+        self.rank_observed(v, legal, rng, |_| {}, None)
     }
 
     fn rank_observed(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
-                     mut observe: impl FnMut(&poke_engine::mcts::MctsResult)) -> Option<Vec<(Action, f64)>> {
+                     mut observe: impl FnMut(&poke_engine::mcts::MctsResult),
+                     mut record: Option<&mut Vec<forecast::Sample>>) -> Option<Vec<(Action, f64)>> {
         if matches!(legal.request(), Request::Move) && !matches!(v.own.active[0]?.moves, OwnMoves::Moves(_)) {
             return None;
         }
@@ -421,7 +424,11 @@ impl Projection {
             if ours.is_empty() || theirs.is_empty() { return None; }
             let slot = if plan.is_some() && index >= 5 { index-2 } else { index };
             let (time, work) = self.policy.limit(slot);
+            let root = record.as_ref().map(|_| state.clone());
             let result = perform_mcts(&mut state, ours, theirs, time, work);
+            if let (Some(root), Some(rows)) = (root, record.as_deref_mut()) {
+                rows.push(forecast::Sample::new(root, &result));
+            }
             if matches!(self.policy, Policy::Visits21k | Policy::Visits22k | Policy::PacedVisits(_)
                 | Policy::Inference(_) | Policy::SmallPrior | Policy::HeuristicFallback) {
                 if work > 0 {
@@ -448,7 +455,12 @@ impl Projection {
 
     fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
               observe: impl FnMut(&poke_engine::mcts::MctsResult)) -> Option<Choice> {
-        let scores = self.rank_observed(v, legal, rng, observe)?;
+        let mut samples = Vec::new();
+        let model = self.forecast.as_ref().filter(|_| matches!(legal.request(), Request::Move | Request::ForceSwitch { .. }));
+        let scores = self.rank_observed(v, legal, rng, observe, model.map(|_| &mut samples))?;
+        if let Some(model) = model && let Some(action) = forecast::choose(&scores, &samples, model) {
+            return map(action, legal);
+        }
         let best = scores.iter().max_by(|a,b| a.1.total_cmp(&b.1))?;
         let leader = map(best.0, legal)?;
         if let Some(judge) = &self.judge
@@ -529,6 +541,7 @@ Set PORYGON_SEARCH to visits (default), values, deep, broad, race, stratified, a
 Use visits:N for five samples with a threshold of N (1 to 10000, rounded up to 1000).
 Use paced-visits:N for five samples. Samples 1 and 3 each use 5 ms.
 Split N fixed batches (3 to 30, each 1000 iterations) evenly over samples 2, 4 and 5, earlier first.
+Use forecast-visits:N or static-visits:N for one-turn reply scoring with the Visits or calibrated model.
 Use confidence-visits or distilled-visits to reallocate the last two fixed samples inside a game.
 Append :N to either allocation policy to set fixed batches as in paced-visits:N (default 11).
 Example: PORYGON_SEARCH=distilled-visits porygon-search projection simple 5 250 462028800 2 trial
@@ -603,6 +616,9 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             Ok(mode) if matches!(mode.split(':').next(), Some("confidence-visits" | "distilled-visits")) => {
                 let agent = allocation::engine(mode)?;
                 return arena::run(Some(Box::new(agent)), None);
+            }
+            Ok(mode) if matches!(mode.split(':').next(), Some("forecast-visits" | "static-visits")) => {
+                return arena::run(Some(Box::new(forecast::engine(mode)?)), None);
             }
             Ok("uniform-sets") => Policy::Inference(posterior::Model::Uniform),
             Ok("calibrated-sets") => Policy::Inference(posterior::Model::Calibrated),

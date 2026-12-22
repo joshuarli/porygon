@@ -143,7 +143,7 @@ fn game(source: &Teams, prior: &Prior, engine: &Projection, tape: &Shard, me: Si
     let mut draw = random(seed, me, 3);
     let entry = first(source, prior, tape, me, |request, view, shown, [a,b]| {
         let mut trace = Trace::default();
-        let Some(scores) = engine.rank_observed(view, shown, &mut draw, |m| trace.record(m)) else { return Ok(None) };
+        let Some(scores) = engine.rank_observed(view, shown, &mut draw, |m| trace.record(m), None) else { return Ok(None) };
         let Some(mask) = continuations::shortlist(&scores, shown) else { return Ok(None) };
         if !supported(me, [a,b], mask.slot(0)) { return Ok(None); }
         let mut row = format!("{request}\t{}\t{}\t{}", view.turn(), a.len(), b.len());

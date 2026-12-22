@@ -138,7 +138,9 @@ fn check_isolation(policy: Policy) {
                         }
                     }
                 }
-                states.push((state.serialize(), mapped));
+                let value = distill::value::Forecast::frozen(true).unwrap().probability(&state);
+                assert!((0.0..=1.0).contains(&value));
+                states.push((state.serialize(), mapped, value.to_bits()));
             }
             (states, rng.next_u32())
         };
