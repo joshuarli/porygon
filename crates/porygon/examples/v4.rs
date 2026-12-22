@@ -98,6 +98,15 @@ const V7_BATCHED: Trial = Trial {
     ..V7
 };
 
+const V8: Trial = Trial {
+    benchmark: Benchmark::Cpu("fp-v8-190ec768d0f9ba3b3093bff24041427ca563f0238e1a8c9fea95e24952aec061-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256-250000000ns-0d60cfcc743901b7402f391b07da34605143fbb38d8df27323a500281c385b81"),
+    first: [396492800, 399769600],
+    block: 16,
+    policy: "projection-Visits21k-034c8cc098481b6a4fd7be11e7a5145173cc9b6a012de5c1416a852c656dd22c",
+    id: "8872e844bf950f4664e5bb2ad8535b63a1190397af239eda3d829d5176f6c131",
+    factor: 160.,
+};
+
 fn manifests(trial: &Trial) -> Result<[Manifest;2], String> {
     let make = |label| Manifest::gen9ou("pikapro-teams:sets", label);
     let label = format!("{}/{}", trial.policy, trial.benchmark.rival());
@@ -208,7 +217,8 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
             }
         }
     }
-    if trial.benchmark == V7.benchmark {
+    let recent = trial.benchmark == V7.benchmark || trial.benchmark == V8.benchmark;
+    if recent {
         for (first,n) in [(V5.first[0],128), (V5.first[1],128), (301465600,4),
                           (321126400,4), (324403200,96), (327680000,96), (330956800,512),
                           (334233600,32), (337510400,32)] {
@@ -217,10 +227,18 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
             }
         }
     }
-    for previous in [&V7, &V7_RECALIBRATED, &V7_INTERPOLATED] {
-        if trial.benchmark != V7.benchmark || trial.first == previous.first { break; }
+    for previous in [&V7, &V7_RECALIBRATED, &V7_INTERPOLATED, &V7_BATCHED] {
+        if !recent || trial.first == previous.first { break; }
         for first in previous.first {
             for seed in first..first+8*previous.block {
+                for key in [seed, seed ^ OPPONENT_MASK] { seen.insert(roster(&draw(&sets,key)?)); }
+            }
+        }
+    }
+    if trial.benchmark == V8.benchmark {
+        for (first,n) in [(367001600,32), (370278400,32), (373555200,16), (376832000,128),
+                          (380108800,128), (383385600,128), (386662400,4), (389939200,4), (393216000,32)] {
+            for seed in first..first+n {
                 for key in [seed, seed ^ OPPONENT_MASK] { seen.insert(roster(&draw(&sets,key)?)); }
             }
         }
@@ -294,7 +312,10 @@ fn verify(trial: &Trial, dir: &Path, seats: &[Manifest;2]) -> Result<(), String>
 
 fn main() -> Result<(), String> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let help = "v4 TRIAL pack RAW NEW_DIR | v4 TRIAL verify DIR\nTRIAL is 3k, 7k, bounded, v5, v7-4100, v7-3550, v7-3750 or v7-22k. Replay both windows. V4 checks the 35% gate. V5 and V7 check CPU matching only. See docs/arena.md.";
+    let help = "v4 TRIAL pack RAW NEW_DIR | v4 TRIAL verify DIR
+TRIAL is 3k, 7k, bounded, v5, v7-4100, v7-3550, v7-3750, v7-22k or v8-21k.
+Replay both windows. V4 checks the 35% gate. Later versions check CPU matching only.
+Example: v4 v8-21k verify probes/search/evidence/v8-21k. See docs/arena.md.";
     if args.iter().any(|a| a == "--help" || a == "-h") { println!("{help}"); return Ok(()); }
     let trial = match args.first().and_then(|x| x.to_str()) {
         Some("3k") => &PILOT,
@@ -305,6 +326,7 @@ fn main() -> Result<(), String> {
         Some("v7-3550") => &V7_RECALIBRATED,
         Some("v7-3750") => &V7_INTERPOLATED,
         Some("v7-22k") => &V7_BATCHED,
+        Some("v8-21k") => &V8,
         _ => return Err(help.into()),
     };
     let seats = manifests(trial)?;
@@ -342,8 +364,9 @@ fn score_by_seat_and_reject_invalid_records() {
     assert!(manifests(&V7_RECALIBRATED).is_ok());
     assert!(manifests(&V7_INTERPOLATED).is_ok());
     assert!(manifests(&V7_BATCHED).is_ok());
+    assert!(manifests(&V8).is_ok());
     assert_eq!(BOUNDED.factor, 3. * 40.);
-    for trial in [&V7, &V7_RECALIBRATED, &V7_INTERPOLATED, &V7_BATCHED] {
+    for trial in [&V7, &V7_RECALIBRATED, &V7_INTERPOLATED, &V7_BATCHED, &V8] {
         assert_eq!(trial.factor, 4. * 40.);
     }
     for (seat, win, loss) in [(SideId::P1,Outcome::P1,Outcome::P2), (SideId::P2,Outcome::P2,Outcome::P1)] {

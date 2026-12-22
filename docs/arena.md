@@ -64,6 +64,38 @@ replay fails. Use a paired Hoeffding interval with factor 160 across
 up to four development attempts. This establishes a spending control
 only. Reserve fresh seeds for any claim of improvement.
 
+### Matched v8 development baseline
+
+At dde630d, the [first attempt](../probes/search/evidence/v8-21k)
+passed both spending checks. All 512 games replayed.
+
+| First seed | Native / v8 CPU s | Points / 256 | Neither, one, both wins |
+| --- | --- | ---: | --- |
+| 396492800 | 155.115 / 156.207 | 121 | 30, 75, 23 |
+| 399769600 | 153.565 / 152.990 | 115 | 33, 75, 20 |
+
+The score was 236/512 (46.09%). The paired interval across 256 seeds
+was 36.14–56.05%, adjusted for four development attempts as above.
+Parity remains open. There were 13321 full searches, seven partial
+searches, 322 fallbacks and 279852000 iterations. Peak block RSS was
+87916544 bytes. All 19 empty intersections in 11 games on nine seeds
+remained in the results. Fixed-channel replay reproduced their count,
+including six Thunderbolt, three Iron Head and two Dark Pulse checks.
+No protocol warning was logged.
+
+Use the mid schedule and commands from the v7 block procedure, with
+PORYGON_SEARCH=visits-21k and v8:$PRIOR. Build the probe and adapter
+from dde630d and the verifier from the checkout containing this
+receipt. A different library fingerprint requires a new manifest.
+The second command checks the frozen archive independently of packing.
+
+```sh
+target/release/examples/v4 v8-21k pack "$raw" "$new"
+target/release/examples/v4 v8-21k verify probes/search/evidence/v8-21k
+target/release/examples/channel blocks probes/search/evidence/v8-21k > "$out/channel"
+python3 tools/foul_play_audit.py --adapter v8 "$PRIOR" < "$out/channel" > "$out/v8.jsonl"
+```
+
 ## Known Avalanche discrepancy
 
 Both v7 contradictions at 298188926 follow direct hits on Avalugg.

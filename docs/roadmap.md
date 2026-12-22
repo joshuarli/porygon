@@ -66,6 +66,12 @@ Three earlier settings failed matching. Retire 32 pairs at 337510400
 and 128 pairs at each of the eight [window starts](arena.md#v7-process-cpu-calibration).
 Keep this as a spending control. Parity and learned gains remain open.
 
+The [v8 development baseline](arena.md#matched-v8-development-baseline)
+scored 236/512 (46.09%, adjusted paired interval 36.14–56.05%).
+Visits21k and v8 matched process CPU in both windows. Keep this control
+for v8. Retire four pairs each at 386662400 and 389939200, 32 pairs
+at 393216000 and 128 pairs each at 396492800 and 399769600.
+
 The [common-seed controls](projection.md#search-prior-size-and-fallback)
 lost 15 wins against v7 and 26 against Simple when search was removed
 over 64 games each. Compute also fell sharply. The smaller prior
@@ -139,8 +145,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    on replay. The [public hit audit](arena.md#public-hit-audit) resolved
    both Avalanche contradictions at 298188926 offline.
    [V8](arena.md#v8-live-inference) removed five Avalanche contradictions
-   and the Slow Start warning in 1024 replays. Retire both smoke draws
-   and the calibration schedule. Check the fresh v8 baseline.
+   and the Slow Start warning in 1024 replays. Start the 19 new empty
+   intersections with 396492811 P2 request 15. Separate missing sets
+   from faulty inference and donor damage discrepancies.
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.
