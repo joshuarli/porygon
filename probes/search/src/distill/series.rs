@@ -1,13 +1,13 @@
-use super::{Agent, Fnv1a, Manifest, Mutex, Projection, Result, Runner, SideId, TEACHER, Teacher,
-    Teams, checksum, continuations, fit, hex, interrupt, play_verified, replies};
+use super::{Agent, Fnv1a, Manifest, Projection, Result, SideId, TEACHER,
+    Teams, continuations, fit, hex, record, replies};
 use crate::intervention::lower_at;
 use porygon::Outcome;
 use std::{fmt::Write,fs,io::Write as _,ops::Range,path::Path};
 
 #[path = "../../../../crates/porygon/examples/arena/series.rs"]
-mod schedule;
+pub(super) mod schedule;
 use schedule::SERIES;
-const SIZE: usize = 32;
+pub(super) const SIZE: usize = 32;
 pub(super) const FOLLOW: u32 = 6;
 
 #[derive(Default,Debug)]
@@ -23,7 +23,7 @@ pub(super) struct Meter {
 }
 
 impl Meter {
-    fn add(&mut self,other: &Self) {
+    pub(super) fn add(&mut self,other: &Self) {
         self.ns += other.ns;
         self.peak = self.peak.max(other.peak);
         self.calls += other.calls;
@@ -75,16 +75,8 @@ impl Match {
     }
 
     fn play(&self,seed: u64,me: SideId) -> Result<String> {
-        interrupt::checkpoint();
-        let buffer = Mutex::new(String::new());
-        let players = SideId::BOTH.map(|side| Teacher {
-            engine:if me==side { &self.filter } else { &self.teacher },trace:&buffer,
-        });
-        let game = play_verified(&Runner::new([&players[0],&players[1]]),
-            continuations::matchup(&self.source,seed)?,seed)?;
-        let trace = buffer.into_inner().map_err(|_| "lost trace")?;
-        let row = format!("{seed}\t{}\t{}\t{}{trace}",game.outcome.as_str(),game.turns,game.decisions.len());
-        let line = format!("{}\t{row}",checksum(&self.seats[me.index()],seed,game,&row));
+        let players = SideId::BOTH.map(|side| if me==side { &self.filter } else { &self.teacher });
+        let line = record(&self.seats[me.index()],players,continuations::matchup(&self.source,seed)?,seed)?;
         self.replay(seed,me,&line)?;
         Ok(line)
     }

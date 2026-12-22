@@ -2,6 +2,18 @@ use super::*;
 use pikapro::{Battle, BattleOptions, Seed, SideId};
 use pikapro_view::{OwnOverlay, PublicTracker};
 
+#[cfg(porygon_leaf)]
+pub(super) fn isolated_process() -> bool {
+    let thread = std::thread::current();
+    let name = thread.name().unwrap();
+    let args = ["--exact",name];
+    if std::env::args().skip(1).eq(args) { return true; }
+    let run = std::process::Command::new(std::env::current_exe().unwrap()).args(args).output().unwrap();
+    let log = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success() && log.contains("1 passed"),"{log}");
+    false
+}
+
 #[test]
 fn visits_budget_matches_donor_batch_boundaries() {
     for threshold in [3550, 3750, 4000, 4100, 4400] {

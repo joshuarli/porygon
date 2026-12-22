@@ -1768,3 +1768,35 @@ returned positive work.
 Two workers took 1074.00 s elapsed and 2084.58 CPU s. Peak RSS
 was 90013696 bytes. Retire x and y and keep all three policies
 fixed for the 384 trial blocks.
+
+## Self-play with the first fitted filter
+
+Use the [direct winner](#direct-search-improvement) as the parent in
+both seats. Freeze six fixed batches, two timed follow-ups, the prior
+and all fitted weights. The staged executable has SHA-256
+`13ab5deb140326f20a57b1d28c67c8a3d2b035a14e7546c3bcf11a02effd2991`.
+Its sampler is shared with the Random Battle experiment. On Sets the
+projection and reply scores follow the same policy as the direct
+match. Keep the replay identities separate as the code changed.
+
+Use the existing [series reservation](../probes/search/evidence/series/windows.tsv)
+for 4096 training games from 825753600 and 1024 held-out games from
+829030400. One game per draw with both players supervised. Use 32
+games per block, with indices 0–127 and 0–31 respectively. A common
+recorder collects both search votes and process CPU. Reject incomplete
+blocks, a call over 250 ms process CPU, any changed policy, illegal
+action, incompatible vote counts or replay drift. Preserve failed
+attempts and keep all score windows out of training.
+
+```sh
+"$engine" distill generation play train 0 > train-000.tsv
+"$engine" distill generation play test 0 > test-000.tsv
+```
+
+After collecting every block, concatenate in numerical order within
+each split. Run `distill generation verify train train.tsv` and
+`distill generation verify test test.tsv`. Fit win values from the
+parent's actual terminal outcomes and replies from its own actions.
+Compare against the existing predictors on the parent's held-out
+games. Distinguish lower prediction loss from a replicated gain in
+play. Require the latter before advancing another generation.

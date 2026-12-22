@@ -381,15 +381,7 @@ mod tests {
 
     #[test]
     fn replay_requires_legal_openings_and_a_bounded_ledger() {
-        if !std::env::args().any(|s| s=="--exact") {
-            let thread = std::thread::current();
-            let name = thread.name().unwrap();
-            let isolated = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact",name]).output().unwrap();
-            let log = String::from_utf8_lossy(&isolated.stdout);
-            assert!(isolated.status.success() && log.contains("1 passed"),"{log}");
-            return;
-        }
+        if !crate::tests::isolated_process() { return; }
         for count in [0,64] {
             let (screen,teams) = small(count);
             let play = |record| screen.row(&teams,871628800,SideId::P1,&simple::Simple,record);
