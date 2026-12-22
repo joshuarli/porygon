@@ -597,3 +597,47 @@ missed bound. The corrected collector dispatches a single block.
 Repeated blocks 032 and 064 both began with their own header and
 matched the first six fields of all 4096 original decision rows.
 Those repeats have no scoring role.
+
+## Playing the search policy through a full battle
+
+The opening comparison measured what a fixed Exchange48 continuation
+could do with one suggestion. Here each search makes its own later
+decisions and faces the consequences of its earlier choices. Freeze
+the OU reply model and use the same three rival policies in the same
+order (Simple, Exchange48, Student32). Each draw gives the same two
+teams and chance seed to ordinary Exchange48, guarded Paced Visits 11
+and guarded fitted replies. Test each in both seats. Alternate search
+order by draw and seat. Replay every game including refused choices.
+
+For each nontrivial request, sample five opposing parties from the
+131072-team prior. Match observed species, level, revealed moves,
+starting item, ability and Tera where known. Require a lead ticket on
+turn one with one revealed opponent. Draw each known set independently.
+Complete the hidden bench from the team that supplied the active set,
+skipping visible species numbers. This approximates team composition
+and treats a disguise as the apparent species until corrected. Search
+can therefore see implausible combinations and miss deductions from
+absent opening effects. Only Pikapro adjudicates the actual game.
+Never inspect an opponent request, team or secret slot. Record forced
+actions separately and play Exchange48 on explicit search failures.
+
+| Stage | First draw per window | Pairs per window |
+| --- | --- | ---: |
+| Smoke against Exchange48 | 956825600 | 8 |
+| Calibration | 960102400, 963379200, 966656000 | 128 |
+| Confirmation if needed | 969932800, 973209600, 976486400 | 128 |
+| First trial | 979763200, 983040000, 986316800 | 2048 |
+| Replication | 989593600, 992870400, 996147200 | 2048 |
+
+Begin at six fixed follow-up batches. Require total fitted decision
+CPU within 5% of Visits in each window. Include sampling, failures,
+forced choices and retries. If calibration misses, adjust the batch
+count once from spending alone across all rivals and require all
+three confirmation windows. No score-based adjustment. Reject a
+decision exceeding 250 ms process CPU or a trial window with fewer
+than 90% searched actions among nontrivial requests for either arm.
+Require all twelve paired lower bounds on gains over both controls
+to be positive across both trials. Use the 99-bet bound at threshold
+1200 for a 1% family error allowance. This measures full-game
+transfer of the same weights. The opponents and format remain
+experimental.
