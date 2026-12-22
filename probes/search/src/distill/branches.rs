@@ -1,0 +1,383 @@
+use super::{Agent, BattleRng, Choice, Fnv1a, LegalActions, Manifest, PlayerView, Projection,
+    Request, Result, Runner, Shard, SideId, Teacher, Teams, checksum, continuations, fit,
+    format_choice, generation, hex, interrupt, play_verified, replies, series::{FOLLOW, Meter}};
+use crate::{close_alternative, intervention::indicators};
+use porygon::{Outcome, contract::{Stream,rng_for,stream_seed}};
+use std::{fmt::Write, fs, io::{BufRead,BufReader,Write as _}, path::Path, sync::Mutex};
+
+pub(super) type Prefix = [Vec<Choice>;2];
+const WIDTH: usize = 12;
+type Features = [f64;WIDTH];
+
+mod learn;
+
+struct Root {
+    index: usize,
+    other: Choice,
+    x: Features,
+}
+
+#[derive(Default)]
+pub(super) struct Positions {
+    attempts: Vec<(SideId,Vec<Choice>)>,
+    moves: [usize;2],
+    roots: [Option<Root>;2],
+}
+
+fn stream(me: SideId) -> Stream {
+    match me { SideId::P1 => Stream::AgentP1, SideId::P2 => Stream::AgentP2 }
+}
+
+fn runner_up(p: &[f64], winner: usize) -> Option<usize> {
+    let other = (0..p.len()).filter(|&j| j!=winner).max_by(|&a,&b|p[a].total_cmp(&p[b]))?;
+    close_alternative(*p.get(winner)?,p[other]).then_some(other)
+}
+
+fn features(p: &[f64], first: usize, next: usize, counts: &str, a: [f64;4], b: [f64;4]) -> Option<Features> {
+    let mut margin = [0.;10];
+    if counts.split(';').count()!=margin.len() { return None; }
+    for (index,raw) in counts.split(';').enumerate() {
+        let votes = raw.split(',').map(|v|v.parse::<u32>().ok()).collect::<Option<Vec<_>>>()?;
+        let sum = votes.iter().try_fold(0u32,|x,&y|x.checked_add(y))?;
+        if sum==0 || votes.len()!=p.len() { return None; }
+        *margin.get_mut(index)? = (f64::from(*votes.get(next)?)-f64::from(*votes.get(first)?))/f64::from(sum);
+    }
+    let mean = |xs: &[f64]| xs.iter().sum::<f64>()/5.;
+    let raw = mean(&margin[..5]);
+    let filtered = mean(&margin[5..]);
+    let spread = |xs: &[f64],m:f64| (xs.iter().map(|x|(x-m).powi(2)).sum::<f64>()/5.).sqrt();
+    let wins = |xs: &[f64]| xs.iter().filter(|x| **x>0.).count() as f64/5.;
+    Some([*p.get(first)?,*p.get(next)?,raw,filtered,spread(&margin[..5],raw),spread(&margin[5..],filtered),
+        wins(&margin[..5]),wins(&margin[5..]),b[0]-a[0],b[1]-a[1],b[2]-a[2],b[3]-a[3]])
+}
+
+impl Positions {
+    pub(super) fn record(&mut self, me: SideId, retry: bool, request: Request, choice: Choice) -> Option<()> {
+        if retry {
+            let (side,attempts) = self.attempts.last_mut()?;
+            if *side!=me { return None; }
+            attempts.push(choice);
+        } else {
+            self.moves[me.index()] += usize::from(request==Request::Move);
+            self.attempts.push((me,vec![choice]));
+        }
+        Some(())
+    }
+
+    pub(super) fn consider(&mut self, seed: u64, v: &PlayerView<'_>, legal: &LegalActions,
+                          first: usize, p: &[f64], counts: &str) -> Option<()> {
+        let i = v.me.index();
+        let skip = 2*(stream_seed(seed^(1<<59),stream(v.me)) as usize & 3);
+        if self.roots[i].is_some() || self.moves[i]<=skip || counts.split(';').count()!=10 {
+            return Some(());
+        }
+        let Some(next) = runner_up(p,first) else { return Some(()); };
+        let menu = legal.slot(0);
+        let a = indicators(v,*menu.get(first)?).ok()?;
+        let b = indicators(v,*menu.get(next)?).ok()?;
+        self.roots[i] = Some(Root { index:self.attempts.len().checked_sub(1)?, other:Choice::single(menu[next]),
+            x:features(p,first,next,counts,a,b)? });
+        Some(())
+    }
+
+    fn prefix(&self, tape: &Shard, me: SideId, root: &Root, change: bool) -> Result<Prefix> {
+        let decision = tape.decisions.get(root.index).ok_or("missing intervention")?;
+        if decision.side!=me || self.attempts.len()!=tape.decisions.len() {
+            return Err("intervention index drift".into());
+        }
+        let mut prefix = Prefix::default();
+        for (k,(d,(side,choices))) in tape.decisions.iter().zip(&self.attempts).enumerate() {
+            if d.request>decision.request { break; }
+            if *side!=d.side || d.choice!=format_choice(choices.last().ok_or("empty request")?,1) {
+                return Err("attempt sequence drift".into());
+            }
+            if k==root.index {
+                prefix[me.index()].push(if change {root.other} else {choices[0]});
+            } else {
+                prefix[d.side.index()].extend_from_slice(choices);
+            }
+        }
+        Ok(prefix)
+    }
+}
+
+struct Continuation<'a> {
+    teacher: Teacher<'a>,
+    forced: &'a [Choice],
+    state: Mutex<(usize,BattleRng)>,
+}
+
+impl Agent for Continuation<'_> {
+    fn name(&self) -> &str { self.teacher.name() }
+    fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, _: &mut BattleRng) -> Option<Choice> {
+        let mut state = self.state.lock().ok()?;
+        if let Some(&action) = self.forced.get(state.0) {
+            state.0+=1;
+            Some(action)
+        } else {
+            self.teacher.decide(v,legal,&mut state.1)
+        }
+    }
+}
+
+struct Study {
+    teams: Teams,
+    engine: Projection,
+    parent: Manifest,
+    identity: String,
+}
+
+impl Study {
+    fn new() -> Result<Self> {
+        let engine = replies::live::guarded(&format!("guarded-fitted-replies:{FOLLOW}"))?;
+        let parent = generation::corpus()?;
+        let mut hash = Fnv1a::new();
+        for bytes in [include_bytes!("branches.rs").as_slice(),include_bytes!("../distill.rs"),
+                      include_bytes!("fit.rs"),include_bytes!("generation.rs"),include_bytes!("series.rs"),
+                      include_bytes!("../intervention.rs"),engine.name().as_bytes(),&parent.hash()] {
+            hash.write(bytes);
+        }
+        Ok(Self { teams:Teams::gen9ou_sets()?, engine,parent,identity:hex(&hash.digest()) })
+    }
+
+    fn manifest(&self, me: SideId, change: bool, parent_id: &str) -> Manifest {
+        Manifest::gen9ou("pikapro-teams:sets",&format!("paired-filter-1-{}-{me:?}-{change}-{parent_id}",self.identity))
+    }
+
+    fn play(&self, seed: u64, me: SideId, prefix: &Prefix, manifest: &Manifest) -> Result<String> {
+        let buffer = Mutex::new(String::new());
+        let draw = seed ^ (1<<(61+me.index()));
+        let players = SideId::BOTH.map(|side|Continuation {
+            teacher:Teacher {engine:&self.engine,trace:&buffer}, forced:&prefix[side.index()],
+            state:Mutex::new((0,rng_for(draw,stream(side)))),
+        });
+        let game = play_verified(&Runner::new([&players[0],&players[1]]),continuations::matchup(&self.teams,seed)?,seed)?;
+        let trace = buffer.into_inner().map_err(|_|"lost continuation")?;
+        let row = format!("{seed}\t{}\t{}\t{}{trace}",game.outcome.as_str(),game.turns,game.decisions.len());
+        Ok(format!("{}\t{row}",checksum(manifest,seed,game,&row)))
+    }
+}
+
+fn points(me: SideId, outcome: Option<Outcome>) -> Result<f64> {
+    Ok(match outcome {
+        Some(Outcome::P1) => f64::from(me==SideId::P1),
+        Some(Outcome::P2) => f64::from(me==SideId::P2),
+        Some(Outcome::Draw) => 0.5,
+        _ => return Err("unfinished branch".into()),
+    })
+}
+
+struct Example {
+    x: Features,
+    scores: [f64;2],
+}
+
+type Game = [Option<Example>;2];
+
+#[derive(Default)]
+struct Summary {
+    cost: Meter,
+    pairs: [usize;2],
+    wins: [usize;2],
+    tied: usize,
+    requests: u64,
+    conserve: usize,
+}
+
+impl Summary {
+    fn add(&mut self, game: &Game) {
+        for (i,example) in game.iter().enumerate() {
+            if let Some(row) = example {
+                self.pairs[i]+=1;
+                self.wins[0]+=usize::from(row.scores[0]>row.scores[1]);
+                self.wins[1]+=usize::from(row.scores[0]<row.scores[1]);
+                self.tied+=usize::from(row.scores[0]==row.scores[1]);
+                self.conserve+=usize::from(row.x[9]<0.);
+            }
+        }
+    }
+}
+
+fn lines(path: &Path) -> Result<impl Iterator<Item=std::io::Result<String>>> {
+    Ok(BufReader::new(fs::File::open(path)?).lines())
+}
+
+enum Data {
+    Collect(String),
+    Verify(std::io::Lines<BufReader<fs::File>>),
+}
+
+impl Data {
+    fn row(&mut self, key: &str, produce: impl FnOnce() -> Result<String>) -> Result<String> {
+        match self {
+            Self::Collect(out) => {
+                let text = produce()?;
+                writeln!(out,"{key}\t{text}")?;
+                Ok(text)
+            }
+            Self::Verify(input) => {
+                let line = input.next().ok_or("short branch archive")??;
+                Ok(line.strip_prefix(key).and_then(|s|s.strip_prefix('\t'))
+                    .ok_or("branch key drift")?.to_owned())
+            }
+        }
+    }
+}
+
+impl Study {
+    fn game(&self, seed: u64, line: &str, data: &mut Data, summary: &mut Summary) -> Result<Game> {
+        let parent = fit::replay(&self.parent,continuations::matchup(&self.teams,seed)?,seed,line,fit::Purpose::Roots)?;
+        if parent.meters.iter().any(|m|m.ns==0) { return Err("missing parent work".into()); }
+        let tape = parent.tape.ok_or("missing self-play tape")?;
+        let parent_id = line.split_once('\t').ok_or("missing parent digest")?.0;
+        let mut result = [None,None];
+        for me in SideId::BOTH {
+            let i = me.index();
+            let Some(root) = &parent.roots.roots[i] else {
+                if data.row(&format!("{seed}\t{me:?}\t0"),||Ok("-".into()))?!="-" {
+                    return Err("unexpected intervention".into());
+                }
+                continue;
+            };
+            let request = tape.decisions[root.index].request;
+            summary.requests+=u64::from(request);
+            let mut scores = [0.;2];
+            let reverse = (seed as usize+i)%2==1;
+            for change in [reverse,!reverse] {
+                let prefix = parent.roots.prefix(&tape,me,root,change)?;
+                let manifest = self.manifest(me,change,parent_id);
+                let key = format!("{seed}\t{me:?}\t{request}\t{}",u8::from(change));
+                let text = data.row(&key,||self.play(seed,me,&prefix,&manifest))?;
+                let report = fit::replay(&manifest,continuations::matchup(&self.teams,seed)?,seed,
+                                         &text,fit::Purpose::Continuation(&prefix))?;
+                for meter in report.meters { summary.cost.add(&meter); }
+                scores[usize::from(change)] = points(me,report.outcome)?;
+            }
+            result[i] = Some(Example {x:root.x,scores});
+        }
+        summary.add(&result);
+        Ok(result)
+    }
+}
+
+fn collect(name: &str, block: usize, path: &Path) -> Result<()> {
+    let range = generation::block(name,block)?;
+    let mut parents = lines(path)?.skip((range.start-generation::seeds(name)?.start) as usize);
+    let study = Study::new()?;
+    let mut data = Data::Collect(String::new());
+    let mut summary = Summary::default();
+    for seed in range {
+        let line = parents.next().ok_or("short parent archive")??;
+        study.game(seed,&line,&mut data,&mut summary)?;
+    }
+    interrupt::checkpoint();
+    if let Data::Collect(rows) = data { std::io::stdout().lock().write_all(rows.as_bytes())?; }
+    Ok(())
+}
+
+fn verify(name: &str, path: &Path, branches: &Path) -> Result<Vec<(u64,Game)>> {
+    let study = Study::new()?;
+    let mut data = Data::Verify(BufReader::new(fs::File::open(branches)?).lines());
+    let mut parents = lines(path)?;
+    let mut summary = Summary::default();
+    let mut games = Vec::new();
+    for seed in generation::seeds(name)? {
+        interrupt::checkpoint();
+        let line = parents.next().ok_or("short parent archive")??;
+        games.push((seed,study.game(seed,&line,&mut data,&mut summary)?));
+    }
+    let Data::Verify(mut rows) = data else { unreachable!() };
+    if parents.next().is_some() || rows.next().is_some() {
+        return Err("extra archive rows".into());
+    }
+    println!("{name} source={} continuation={}",study.identity,study.engine.name());
+    println!("games={} pairs={:?} requests={} conservation={} first_second={:?} tied={}\n{:?}",
+        games.len(),summary.pairs,summary.requests,summary.conserve,summary.wins,summary.tied,summary.cost);
+    Ok(games)
+}
+
+pub(super) fn run(args: &[String]) -> Result<()> {
+    match args {
+        [cmd,name,block,path] if cmd=="collect" => collect(name,block.parse()?,path.as_ref()),
+        [cmd,name,path,branches] if cmd=="verify" => verify(name,path.as_ref(),branches.as_ref()).map(drop),
+        [cmd,train,a,test,b,dir] if cmd=="fit" => learn::run(train.as_ref(),a.as_ref(),test.as_ref(),b.as_ref(),dir.as_ref()),
+        _ => Err(super::HELP.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::SlotAction;
+    use porygon::contract::Decision;
+    use SideId::{P1,P2};
+
+    #[test]
+    fn runner_up_requires_positive_support_and_takes_the_last_tie() {
+        assert_eq!(runner_up(&[0.5,0.4,0.4],0),Some(2));
+        assert_eq!(runner_up(&[0.6,0.4],0),None);
+        assert_eq!(runner_up(&[0.,0.],1),None);
+        assert_eq!(runner_up(&[1.],0),None);
+    }
+
+    #[test]
+    fn contrasts_use_normalized_votes_and_the_acting_seat() {
+        let raw = vec!["100,900";5];
+        let later = vec!["4500,1500";5];
+        let rows = [raw,later].concat().join(";");
+        let a = [0.,1.,0.,1.];
+        let b = [1.,0.,0.,0.];
+        let x = features(&[0.55,0.45],0,1,&rows,a,b).unwrap();
+        assert_eq!(x,[0.55,0.45,0.8,-0.5,0.,0.,1.,0.,1.,-1.,0.,-1.]);
+        assert!(features(&[0.55,0.45],0,1,"100,900",a,b).is_none());
+        assert_eq!(points(P1,Some(Outcome::P2)).unwrap(),0.);
+        assert_eq!(points(P2,Some(Outcome::P2)).unwrap(),1.);
+        assert_eq!(points(P2,Some(Outcome::Draw)).unwrap(),0.5);
+        assert!(points(P1,Some(Outcome::Aborted)).is_err());
+    }
+
+    #[test]
+    fn preserve_prior_refusals_and_peer_attempts_but_reopen_the_actors_retry() {
+        let [a,b,c] = [1,2,3].map(|i|Choice::single(SlotAction::Switch(i)));
+        let mut game = Positions::default();
+        assert!(game.record(P2,true,Request::Move,a).is_none());
+        let mut moves = Vec::new();
+        for (request,side,first,accepted) in [(1,P1,a,b),(1,P2,c,c),(2,P1,c,b),(2,P2,b,a),(3,P1,a,a)] {
+            game.record(side,false,Request::Move,first).unwrap();
+            if first!=accepted { game.record(side,true,Request::Move,accepted).unwrap(); }
+            moves.push(Decision { request,side,choice:format_choice(&accepted,1) });
+        }
+        let mut tape = Shard::new(&Manifest::gen9ou("fixture","prefix"),42,false,Outcome::P1,3,moves);
+        assert_eq!(game.moves,[3,2]);
+        let root = Root {index:2,other:a,x:[0.;12]};
+        assert_eq!(game.prefix(&tape,P1,&root,false).unwrap(),[vec![a,b,c],vec![c,b,a]]);
+        assert_eq!(game.prefix(&tape,P1,&root,true).unwrap(),[vec![a,b,a],vec![c,b,a]]);
+        let root = Root {index:3,other:c,x:[0.;12]};
+        assert_eq!(game.prefix(&tape,P2,&root,true).unwrap(),[vec![a,b,c,b],vec![c,c]]);
+        tape.decisions[1].choice = format_choice(&a,1);
+        assert!(game.prefix(&tape,P2,&root,true).is_err());
+    }
+
+    #[test]
+    fn branch_replay_binds_the_script_arm_and_every_live_call() {
+        if !crate::tests::isolated_process() { return; }
+        let study = Study::new().unwrap();
+        let seed = 809369600;
+        let manifest = study.manifest(P1,false,"fixture");
+        let lead = Choice::team(&[0,1,2,3,4,5]);
+        let mut prefix = [vec![lead],vec![lead]];
+        let line = study.play(seed,P1,&prefix,&manifest).unwrap();
+        let replay = |m: &Manifest,p: &Prefix|fit::replay(m,continuations::matchup(&study.teams,seed).unwrap(),seed,
+                                       &line,fit::Purpose::Continuation(p));
+        let report = replay(&manifest,&prefix).unwrap();
+        assert!(report.meters.iter().all(|m|m.calls>0 && m.ns>0 && m.samples>0));
+        assert!(replay(&study.manifest(P1,true,"fixture"),&prefix).is_err());
+        assert!(replay(&study.manifest(P2,false,"fixture"),&prefix).is_err());
+        assert!(replay(&study.manifest(P1,false,"mutated"),&prefix).is_err());
+        prefix[0][0]=Choice::team(&[1,0,2,3,4,5]);
+        assert!(replay(&manifest,&prefix).is_err());
+        prefix[0][0]=lead;
+        prefix[1].clear();
+        assert!(replay(&manifest,&prefix).is_err());
+    }
+}

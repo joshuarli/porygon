@@ -8,7 +8,7 @@ pub(super) fn seeds(name: &str) -> Result<Range<u64>> {
     Ok(*first..*first+*n as u64)
 }
 
-fn block(name: &str, k: usize) -> Result<Range<u64>> {
+pub(super) fn block(name: &str, k: usize) -> Result<Range<u64>> {
     let split = seeds(name)?;
     let offset = k.checked_mul(SIZE).ok_or("invalid self-play block")?;
     if offset>=(split.end-split.start) as usize { return Err("self-play block outside split".into()); }

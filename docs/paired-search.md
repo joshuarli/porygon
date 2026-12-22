@@ -2432,3 +2432,66 @@ diagnostic overrides and a positive one-sided lower bound at threshold
 draw, including zeros. This spends at most 0.005 across the two tests.
 This reused diagnostic split can screen ideas only. Require fresh
 matched-cost trials and external transfer for promotion.
+
+### Collecting paired attempts
+
+Use the staged release build and the two uncompressed parent
+archives. Their SHA-256 values in train and test order are
+`fb3e8d16c0088979e30b298cc0cecb2d5545aa3a93899091548323ad5290ed1d`
+and
+`0db9a7eea8b48adf01487f492b8cf83c55ec3cf08237d71d588f1b15407f361b`.
+
+```sh
+e=probes/search/evidence/generation
+gzip -dc "$e/train.tsv.gz" > train.tsv
+gzip -dc "$e/test.tsv.gz" > test.tsv
+"$engine" distill branches collect train 0 train.tsv > train-000.tsv
+"$engine" distill branches collect test 0 test.tsv > test-000.tsv
+```
+
+Collect indices 0 through 127 for train and 0 through 31 for test.
+Each block covers 32 draws and emits 64 to 128 rows, after both live
+play and replay. The first three fields identify seed, seat and
+request. A zero request and dash record a missing opportunity.
+Otherwise the fourth field is 0 for the original attempt or 1 for
+its alternative. The rest is a self-play trace containing only
+new search calls, including any refusal retries by the acting
+player. The decision count covers the whole game, counting accepted
+choices. Recover forced inputs from the original recorded attempts.
+Rebuild the same prefix for the other arm, including the opponent's
+complete list at this request. Verify the original trace digest,
+the continuation identity and its result on each replay. The
+250 ms process CPU ceiling applies to each new call.
+
+In a directory with just the specified blocks, concatenate in
+ascending numerical order. Either split can be verified separately.
+Fitting verifies them again, fits before opening the diagnostic
+pairs and publishes the model and per-draw gains together.
+
+```sh
+cat train-???.tsv > a.tsv
+cat test-???.tsv > b.tsv
+"$engine" distill branches verify train train.tsv a.tsv
+"$engine" distill branches verify test test.tsv b.tsv
+"$engine" distill branches fit train.tsv a.tsv test.tsv b.tsv gains
+```
+
+The first two coefficients apply to the weighted vote shares of
+the parent choice and the alternative. Next come three pairs
+(initial then filtered) for the mean, standard deviation and
+positive fraction of per-world differences in normalized votes.
+The last four are changes in switch, Tera, positive priority and
+status indicators. Differences are alternative minus original.
+Score every draw even if neither seat offers a close decision.
+
+### First paired block
+
+The staged binary SHA-256 was
+`5cb4df70f78c4ed67fe093caa9a387d42ee18cd73efc2afa8cbac6bc8bd7728a`.
+The first 32 training games yielded 64 eligible decisions and 128
+verified continuations. One worker on the shared M5 Max used 163.70
+CPU s in 164.26 s elapsed with peak process RSS 31588352 bytes.
+The block recorded 6675 searched calls, 204 fallbacks and 172734000
+iterations. The split verifier consumed all 128 traces before rejecting
+the short file. Swapping the first two rows triggered a key mismatch.
+Use this block once as the beginning of training.

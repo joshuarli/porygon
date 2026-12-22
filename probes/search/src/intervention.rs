@@ -31,7 +31,7 @@ fn margin(raw: &str) -> Result<f64> {
     Ok(raw.as_bytes().chunks_exact(2).map(|x| f64::from(x[1]) - f64::from(x[0])).sum::<f64>() / 16.)
 }
 
-fn indicators(v: &PlayerView<'_>, action: SlotAction) -> Result<[f64; 4]> {
+pub(super) fn indicators(v: &PlayerView<'_>, action: SlotAction) -> Result<[f64; 4]> {
     match action {
         SlotAction::Switch(_) => Ok([1., 0., 0., 0.]),
         SlotAction::Move { index, gimmick, .. } => {
@@ -147,36 +147,41 @@ fn window(source: &Teams, prior: &Prior, start: u64, file: &Path) -> Result<Vec<
     Ok(rows)
 }
 
-struct Model {
-    intercept: f64,
-    slopes: Features,
+pub(super) struct Model<const N: usize> {
+    pub(super) intercept: f64,
+    pub(super) slopes: [f64;N],
 }
 
 pub(super) fn dot<const N: usize>(a: &[f64; N], b: &[f64; N]) -> f64 {
     a.iter().zip(b).map(|(x,y)| x*y).sum()
 }
 
-fn fit(data: &[Option<Row>]) -> Result<Model> {
-    let rows = || data.iter().flatten();
+fn fit(data: &[Option<Row>]) -> Result<Model<D>> {
+    ridge(data.iter().flatten().map(|r|(r.features,r.benefit())),20.)
+}
+
+pub(super) fn ridge<const N: usize>(data: impl Clone + Iterator<Item=([f64;N],f64)>,
+                                   penalty: f64) -> Result<Model<N>> {
+    let rows = || data.clone();
     let n = rows().count() as f64;
     if n < 2. { return Err("insufficient training data".into()); }
-    let y = rows().map(Row::benefit).sum::<f64>() / n;
-    let means: Features = std::array::from_fn(|j| rows().map(|r| r.features[j]).sum::<f64>() / n);
-    let scales: Features = std::array::from_fn(|j| {
-        let variance = rows().map(|r| (r.features[j] - means[j]).powi(2)).sum::<f64>() / n;
+    let y = rows().map(|(_,y)|y).sum::<f64>() / n;
+    let means: [f64;N] = std::array::from_fn(|j| rows().map(|(x,_)|x[j]).sum::<f64>() / n);
+    let scales: [f64;N] = std::array::from_fn(|j| {
+        let variance = rows().map(|(x,_)|(x[j] - means[j]).powi(2)).sum::<f64>() / n;
         if variance == 0. { 1. } else { variance.sqrt() }
     });
-    let mut gram = [[0.; D]; D];
-    let mut rhs = [0.; D];
-    for row in rows() {
-        let x: Features = std::array::from_fn(|j| (row.features[j] - means[j])/scales[j]);
-        for i in 0..D {
-            rhs[i] += x[i] * (row.benefit() - y);
-            for j in 0..D { gram[i][j] += x[i] * x[j]; }
+    let mut gram = [[0.; N]; N];
+    let mut rhs = [0.; N];
+    for (features,benefit) in data {
+        let x: [f64;N] = std::array::from_fn(|j| (features[j] - means[j])/scales[j]);
+        for i in 0..N {
+            rhs[i] += x[i] * (benefit - y);
+            for j in 0..N { gram[i][j] += x[i] * x[j]; }
         }
     }
-    let mut slopes = solve(gram, rhs, 20.)?;
-    for i in 0..D { slopes[i] /= scales[i]; }
+    let mut slopes = solve(gram, rhs, penalty)?;
+    for i in 0..N { slopes[i] /= scales[i]; }
     Ok(Model { intercept: y - dot(&means, &slopes), slopes })
 }
 
@@ -224,7 +229,7 @@ pub(super) fn estimate(xs: &[f64]) -> (f64, f64) {
     (mean, se)
 }
 
-fn evaluate(name: &str, data: &[Option<Row>], model: &Model) -> Result<f64> {
+fn evaluate(name: &str, data: &[Option<Row>], model: &Model<D>) -> Result<f64> {
     let mut counts = [0u32; 3];
     let mut switches = [0u32; 3];
     let mut errors = [0.; 2];

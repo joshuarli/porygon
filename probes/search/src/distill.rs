@@ -8,6 +8,8 @@ use std::{fmt::Write, io::Write as _, ops::Range, sync::Mutex};
 
 mod fit;
 #[cfg(porygon_leaf)]
+mod branches;
+#[cfg(porygon_leaf)]
 mod choices;
 #[cfg(porygon_leaf)]
 mod generation;
@@ -65,7 +67,16 @@ porygon-search distill generation replies TRAIN.tsv TEST.tsv NEW_DIR
   Example: porygon-search distill generation replies train.tsv test.tsv predicted
 porygon-search distill generation choices TRAIN.tsv TEST.tsv NEW_DIR
   Predict the parent action from the first five search histograms on eca24b7 self-play.
-  Example: porygon-search distill generation choices train.tsv test.tsv choices";
+  Example: porygon-search distill generation choices train.tsv test.tsv choices
+porygon-search distill branches collect train|test BLOCK PARENT.tsv
+  Continue paired attempts with the fitted parent in both seats. Emit one checked block.
+  Example: porygon-search distill branches collect train 0 train.tsv > train-000.tsv
+porygon-search distill branches verify train|test PARENT.tsv PAIRS.tsv
+  Rebuild the forced prefixes from the parent archive and verify every continuation in order.
+  Example: porygon-search distill branches verify train train.tsv pairs.tsv
+porygon-search distill branches fit TRAIN.tsv TRAIN_PAIRS.tsv TEST.tsv TEST_PAIRS.tsv NEW_DIR
+  Replay both splits, fit the advantage of the runner-up and test it alongside Tera conservation.
+  Example: porygon-search distill branches fit train.tsv a.tsv test.tsv b.tsv gains";
 
 fn range(first: u64, count: u64) -> Option<Range<u64>> {
     let end = first.checked_add(count)?;
@@ -180,6 +191,8 @@ pub fn run(args: &[String]) -> Result<()> {
         [cmd, tail @ ..] if cmd == "series" => series::run(tail),
         #[cfg(porygon_leaf)]
         [cmd, tail @ ..] if cmd == "generation" => generation::run(tail),
+        #[cfg(porygon_leaf)]
+        [cmd, tail @ ..] if cmd == "branches" => branches::run(tail),
         [cmd, train, test, dir] if cmd == "value" => value::run(train.as_ref(), test.as_ref(), dir.as_ref()),
         _ => Err(HELP.into()),
     }
