@@ -742,3 +742,49 @@ shared M5 Max took 355.20 s elapsed and 867.35 CPU s with peak RSS
 293535744 bytes. The comparison validates the recorded battle paths
 and these alternative switches. It cannot validate what either
 player inferred about the opponent.
+
+## Effect coverage on the million recorded battles
+
+Start with the [frozen native archive](#million-game-differential-results)
+at 86f7e5c. Recheck all 7813 block files against the original
+SHA-256 list. Build the current `oracle` example and run the following
+from the checkout. The `coverage` command needs only the native archive.
+It does not run Node again.
+
+```sh
+cargo build --offline --locked --release --manifest-path probes/search/Cargo.toml \
+  --target-dir target/search --example oracle
+target/search/release/examples/oracle coverage "$m/complete" > "$m/effects.tsv"
+```
+
+This pass reconstructs the frozen heuristic's submitted choices and
+replays the commands. It requires all one million distinct matches
+in order. It checks the manifest and all 17 native counters for
+each of the 245 slices against the original differential receipts
+before writing the inventory. Per entry and event it reports the
+number of occurrences, number of games and the first seed and turn.
+The turn is zero for registration or events before turn one.
+Dense IDs are meaningful only within the pinned dex.
+
+* Registration counts the original team slots. Species on entry
+  and on Terastallization can show a disguise. A replacement
+  records the newly visible species.
+* A move announcement can be followed by another move, a forced
+  switch or a game ending without another turn marker. Read the
+  public record at each slot replacement, turn change and game end.
+  Record protection, failure, immunity, miss, reported damage or
+  no recorded damage separately. Extra announcements without
+  their own final slot record stay in `outside_turn_record`.
+  Count critical and multiple hits as overlapping observations.
+* A named ability or item can be shown or removed without causing
+  an effect. Count explicit causes for damage, healing, field
+  changes, status, stages, activations and other named events
+  separately. Silent passive modifiers are invisible to this test.
+  A named cause identifies a replay witness. It cannot show which
+  other conditions would suppress the effect.
+
+These records describe the synthetic heuristic population only.
+The public tracker classifications are derived from matched events.
+Use the original commands, draws and Showdown trace for a disputed
+case. Keep the format experimental until the unobserved effects,
+clause behavior and interactions have independent evidence.

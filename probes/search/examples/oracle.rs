@@ -6,6 +6,8 @@ mod simple;
 mod packed;
 #[path = "oracle/batch.rs"]
 mod batch;
+#[path = "oracle/coverage.rs"]
+mod coverage;
 #[path = "oracle/random.rs"]
 mod random;
 #[path = "../src/interrupt.rs"]
@@ -41,6 +43,10 @@ oracle paired PATH/TO/oracle.mjs ARENA_ARCHIVE NEW_DIR
   Compare up to 4096 complete seat pairs in one pinned Node process.
   Save results.tsv after a complete pass and retain the first failing scenario and trace.
   Example: oracle paired ./showdown-oracle/oracle.mjs probes/search/evidence/v10-paced receipts
+oracle coverage HEURISTIC_ARCHIVE
+  Replay the million-game Gen 9 OU corpus against all 245 recorded totals.
+  Report registrations, observed move outcomes and explicit effect witnesses as TSV.
+  Example: oracle coverage million/complete > effects.tsv
 oracle batch PATH/TO/oracle.mjs HEURISTIC_ARCHIVE FIRST COUNT NEW_DIR
   Compare 1 to 8192 consecutive heuristic Sets games in one pinned Node process.
   Keep discrepancies, print a TSV summary and exit nonzero on any divergence.
@@ -497,6 +503,12 @@ fn main() -> Result<()> {
         interrupt::checkpoint();
         eprintln!("{} games",result?);
         return Ok(());
+    }
+    if let [command,input] = args.as_slice() && command == "coverage" {
+        interrupt::watch_signals().map_err(|e|e.to_string())?;
+        let result = coverage::run(input.as_ref());
+        interrupt::checkpoint();
+        return result;
     }
     if let [command,oracle,input,first,count,out] = args.as_slice() && command == "batch" {
         interrupt::watch_signals().map_err(|e| e.to_string())?;

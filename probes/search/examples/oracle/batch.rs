@@ -83,7 +83,16 @@ fn retain(out: &Path,key: &str,json: &str,trace: &str,error: &str) -> Result<()>
     Ok(())
 }
 
-fn replay(source: &Teams, tape: &Shard, manifest: &Manifest, seed: u64) -> Result<Game> {
+pub(super) fn counts(game: &Game, tape: &Shard, replaces: usize) -> [usize;17] {
+    let t = &game.triggers;
+    [usize::from(tape.outcome==Outcome::P1),usize::from(tape.outcome==Outcome::P2),
+        usize::from(tape.outcome==Outcome::Draw),usize::from(tape.turns),game.words.len(),
+        game.replay.requests.iter().map(Vec::len).sum(),tape.decisions.len(),t.moves,t.trapped,
+        t.maybe_trapped,t.locked,t.recharge,t.reviving,t.tera,replaces,t.accepted.iter().sum(),
+        t.refused.iter().sum()]
+}
+
+pub(super) fn replay(source: &Teams, tape: &Shard, manifest: &Manifest, seed: u64) -> Result<Game> {
     if tape.match_seed != seed || tape.swapped || tape.manifest_hash != manifest.hash() {
         return Err("unexpected seed, side or policy manifest".into());
     }
@@ -136,12 +145,7 @@ pub(super) fn compare(oracle: &Path, input: &Path, first: u64, count: u64, out: 
         next += 1;
         match result {
             Ok(replaces) => {
-                let t = &game.triggers;
-                let row = [usize::from(tape.outcome==Outcome::P1),usize::from(tape.outcome==Outcome::P2),
-                    usize::from(tape.outcome==Outcome::Draw),usize::from(tape.turns),game.words.len(),
-                    game.replay.requests.iter().map(Vec::len).sum(),tape.decisions.len(),t.moves,t.trapped,
-                    t.maybe_trapped,t.locked,t.recharge,t.reviving,t.tera,replaces,t.accepted.iter().sum(),
-                    t.refused.iter().sum()];
+                let row = counts(&game,tape,replaces);
                 for (sum,value) in totals.iter_mut().zip(row) { *sum += value as u64; }
                 id.write(b"pass");
             }
