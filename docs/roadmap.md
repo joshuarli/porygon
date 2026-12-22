@@ -184,9 +184,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    1024 observed live labels within parser candidate masks. Recover
    exact request masks and revelation history. Verify rights and tokenizer mapping
    before training or loading pretrained weights.
-6. Both musl platforms passed the named OU matrix. Measure actual
-   interaction triggers, retain the first divergence and qualify the
-   new strategic arena on each target. Random Battle has generator and
+6. Both musl platforms passed the named OU matrix and the [strategic
+   arena replay checks](platforms.md#strategic-arena-on-linux-musl).
+   Retire 16 pairs at 403046400 and eight at 406323200. Check live
+   Python bridge support separately. Random Battle has generator and
    mechanics checks. Build a no-preview belief prior before agent trials.
 
 ## North star and constraints

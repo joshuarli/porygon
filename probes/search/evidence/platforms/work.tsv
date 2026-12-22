@@ -1,0 +1,4 @@
+system	games	searched	fallback	partial	iterations	unmodeled	cpu_ns	native_us	simple_us
+native	16	283	15	0	5943000	330	6644894000	6704779	660
+arm-native	16	278	15	0	5838000	305	7286568729	7713772	778
+x86-native	16	283	15	6	5915000	330	12213390326	12258855	1091
