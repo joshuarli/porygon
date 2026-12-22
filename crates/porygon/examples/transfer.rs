@@ -195,6 +195,8 @@ fn replicas(dir: &Path) -> Result<(), String> {
 mod lead;
 #[path = "arena/openings.rs"]
 mod openings;
+#[path = "arena/replication.rs"]
+mod replication;
 #[path = "arena/pair.rs"]
 mod alternatives;
 #[path = "arena/switches.rs"]
@@ -328,8 +330,15 @@ fn prior_rosters(sets: &Teams, uniform: &Teams, trial: Trial)
     Ok(seen)
 }
 
+fn epoch64() -> Result<porygon::policy::Policy, String> {
+    let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
+    if fields.next() != Some(FINAL) { return Err("wrong checkpoint".into()); }
+    let weights = fields.map(str::parse::<f64>).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    Ok(porygon::policy::Policy::new(weights.try_into().map_err(|_| "wrong epoch width")?))
+}
+
 fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
-    use porygon::{agent::Agent, student::Student, policy::Policy, Runner, play_verified};
+    use porygon::{agent::Agent, student::Student, Runner, play_verified};
     use porygon::exchange::{Exchange, INITIAL};
     let order = trial == Trial::Order;
     let leads = trial == Trial::Leads || order;
@@ -343,10 +352,7 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
         _ => Box::new(Student::decode(&text)?),
     };
     let candidate = model.as_ref();
-    let mut fields = include_str!("../tests/fixtures/epoch64.txt").split_whitespace();
-    if fields.next() != Some(FINAL) { return Err("wrong checkpoint".into()); }
-    let weights = fields.map(str::parse::<f64>).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
-    let control = Policy::new(weights.try_into().map_err(|_| "wrong epoch width")?);
+    let control = epoch64()?;
     let hybrid = trial == Trial::Hybrid;
     let frozen = trial == Trial::Frozen || hybrid || leads;
     let expected = if leads {
@@ -741,6 +747,7 @@ transfer forecast DIRECTORY
 transfer leaf DIRECTORY
 transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
+transfer replication NEW_DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
 the matching checkpoint and exit nonzero on an unmet gate. Screen uses
@@ -754,6 +761,8 @@ Forecast compares the trained value with the recalibrated donor and unchanged Vi
 Example: transfer forecast trials
 Leaf compares blended tree evaluation to paced and slope-only controls.
 Example: transfer leaf trials
+Replication tests frozen Lead48 on two fresh panels (see docs/exchange.md).
+Example: transfer replication panels
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
 It writes three models, the response matrices and paired bounds. Use an absent directory.
 Example: transfer openings measured
@@ -776,6 +785,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("leaf") => return search_screen(Path::new(model), &LEAF),
             Some("openings") => return openings::run(Path::new(model)),
             Some("switches") => return switches::run(Path::new(model)),
+            Some("replication") => return replication::run(Path::new(model)),
             Some("student") => Some(Trial::Student),
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),

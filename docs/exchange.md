@@ -428,3 +428,56 @@ for file in blocks.tsv scores.tsv switch.txt; do
   cmp "$r/$file" "$TMPDIR/switches/$file" || exit 1
 done
 ```
+
+### Where the switch gain shrank
+
+Recount each evaluation seat in [the paired rows](../probes/search/evidence/switches/pairs.tsv.gz).
+For each `played` event compare stay points to switch points. A value
+of 10 or more in the model column selects stay. Count a win or loss for
+that override when the outcome improves or worsens, respectively. All
+rows below use 98304 seats per cell, including unchanged outcomes.
+
+| Teams | Rival | Played | Mean turn | Different outcome | Stayed | Better | Worse |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Sets | Simple | 77963 | 4.21 | 21664 | 11079 | 1636 | 1354 |
+| Sets | Duel | 77611 | 4.59 | 16580 | 12161 | 1499 | 1113 |
+| Uniform | Simple | 58441 | 5.98 | 9738 | 7214 | 574 | 454 |
+| Uniform | Duel | 53069 | 7.28 | 7291 | 7787 | 493 | 461 |
+| Hybrid | Simple | 62317 | 4.64 | 15568 | 8702 | 1126 | 845 |
+| Hybrid | Duel | 60597 | 5.10 | 11661 | 10229 | 1161 | 797 |
+
+Uniform produced fewer and later switch opportunities against either
+rival. Against Duel, 13.74% of executed Uniform interventions changed
+the outcome versus 21.36% on Sets. Among the overrides which changed
+the outcome, the selector was right 51.68% on Uniform versus 57.39%
+on Sets. These are diagnostics conditioned on post-decision outcomes.
+They suggest testing a stricter decision rule based on the information
+available at the switch. They cannot identify the effect of a new rule.
+
+## Frozen Lead48 replication
+
+Run two new panels with the exact four policies and assigned seats from
+the [lead protocol](#counterfactual-lead-protocol). Reuse the six cells
+in the same order. Each cell has six blocks. Enumerate blocks across
+panels from zero. For block `b` take the first 12288 valid paired draws
+out of 16384 at `668467200 + 32768*b`. Audit sorted species across all
+draws including the prior Lead48, order, opening and switch exclusions
+and five test pairs at 665190400. Reject repeats, insufficient legal
+compositions, missing games, replay drift or changed actor IDs. Run
+four workers and write results in seed order.
+
+On each of 884736 draws use both seats for every policy. Save the two
+half-point counts in seat order as two digits (preserve leading zeros).
+Hash ordered encoded shards per draw in column then seat order with
+the contract digest and hash those digests per block. Test the three
+paired gains per cell with the same 99-bet mixture at threshold 720
+for 36 simultaneous one-sided 95% lower bounds. Require all twelve
+lower bounds positive per control for replication against that control,
+all 36 for a clean sweep. The nonzero exit for a failed sweep preserves
+the scores. These are population and composition tests of the native
+policies. They have no Foul Play opponent or CPU matching.
+
+```sh
+cargo build --release --locked --offline -p porygon --example transfer
+target/release/examples/transfer replication "$TMPDIR/panels"
+```
