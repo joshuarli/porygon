@@ -150,6 +150,14 @@ impl Screen {
             student:Student::decode(include_str!("../../../crates/porygon/tests/fixtures/student32.txt"))? })
     }
 
+    fn rival(&self,index: usize) -> &dyn Agent {
+        match index {
+            3 => &simple::Simple,
+            5 => &self.student,
+            _ => &self.base,
+        }
+    }
+
     fn label(&self, rival: &dyn Agent) -> String {
         let mut id = Fnv1a::new();
         for bytes in [DONOR_REV.as_bytes(),include_bytes!("random.rs"),
@@ -312,41 +320,36 @@ impl Stats {
     }
 }
 
+fn blocks(stage: &str) -> impl Iterator<Item=(usize,u64,usize)> + '_ {
+    WINDOWS.into_iter().enumerate().filter(move |(_,w)| w.0==stage).flat_map(|(index,(_,first,n))| {
+        (0..n).step_by(1024).map(move |offset| (index,first+offset as u64,(n-offset).min(1024)))
+    })
+}
+
 pub(super) fn run(args: &[String]) -> Result<()> {
     if matches!(args,[one] if one=="reserve") { return reserve(); }
     let [action,stage,work,target] = args else { return Err(HELP.into()); };
-    let block = match action.as_str() {
-        "play" => Some(target.parse::<usize>().map_err(|_| HELP)?),
-        "verify" => None,
-        _ => return Err(HELP.into()),
-    };
-    let ranges = WINDOWS.into_iter().enumerate().filter(|(_,w)| w.0==stage).collect::<Vec<_>>();
-    if ranges.is_empty() || block.is_some_and(|i| i>=ranges.len()*if stage=="trial"{32}else{1}) {
-        return Err(HELP.into());
+    if action=="play" {
+        let id = target.parse::<usize>().map_err(|_| HELP)?;
+        let (index,start,n) = blocks(stage).nth(id).ok_or(HELP)?;
+        let screen = Screen::new(work,prior::COUNT)?;
+        screen.block(start,n,screen.rival(index),None,&mut Stats::default())?;
+        return io::stdout().flush().map_err(|e|e.to_string());
     }
+    if action!="verify" || blocks(stage).next().is_none() { return Err(HELP.into()); }
     let screen = Screen::new(work,prior::COUNT)?;
     let mut passed = true;
-    for (window,(index,(_,first,n))) in ranges.into_iter().enumerate() {
-        let rival: &dyn Agent = match index {
-            3 => &simple::Simple,
-            5 => &screen.student,
-            _ => &screen.base,
-        };
-        let mut stats = Stats::default();
-        let chunk = n.min(1024);
-        for k in 0..n/chunk {
-            let id = k+window*(n/chunk);
-            let start = first+(k*chunk) as u64;
-            if let Some(select) = block {
-                if select!=id { continue; }
-                screen.block(start,chunk,rival,None,&mut stats)?;
-                return io::stdout().flush().map_err(|e|e.to_string());
-            }
-            let path = Path::new(target).join(format!("{id:03}.tsv"));
-            let saved = fs::read_to_string(&path).map_err(|e|format!("{}: {e}",path.display()))?;
-            screen.block(start,chunk,rival,Some(&saved),&mut stats)?;
+    let mut stats = Stats::default();
+    for (id,(index,start,n)) in blocks(stage).enumerate() {
+        let rival = screen.rival(index);
+        let path = Path::new(target).join(format!("{id:03}.tsv"));
+        let saved = fs::read_to_string(&path).map_err(|e|format!("{}: {e}",path.display()))?;
+        screen.block(start,n,rival,Some(&saved),&mut stats)?;
+        let (_,first,count) = WINDOWS[index];
+        if start+n as u64==first+count as u64 {
+            passed &= stats.report(rival.name(),first,count,stage);
+            stats = Stats::default();
         }
-        passed &= stats.report(rival.name(),first,n,stage);
     }
     if passed { Ok(()) } else { Err("Random Battle opening screen failed".into()) }
 }
@@ -359,6 +362,21 @@ mod tests {
         let screen = Screen::new("6",count).unwrap();
         let teams = [540672000,prior::BANK].map(|k| generate(&screen.source,k).unwrap());
         (screen,teams)
+    }
+
+    #[test]
+    fn select_only_one_block_for_collection_even_after_a_rival_change() {
+        let windows = blocks("trial").collect::<Vec<_>>();
+        assert_eq!(windows.len(),96);
+        for (i,first) in [881459200,884736000,888012800].into_iter().enumerate() {
+            for k in 0..32 {
+                assert_eq!(windows[i*32+k],(i+3,first+1024*k as u64,1024));
+            }
+        }
+        assert_eq!(blocks("smoke").collect::<Vec<_>>(),[(0,871628800,8)]);
+        assert_eq!(blocks("calibration").collect::<Vec<_>>(),[(1,874905600,512)]);
+        assert_eq!(blocks("confirmation").collect::<Vec<_>>(),[(2,878182400,512)]);
+        for bad in ["bad","trial"] { assert_eq!(blocks(bad).nth(96),None); }
     }
 
     #[test]

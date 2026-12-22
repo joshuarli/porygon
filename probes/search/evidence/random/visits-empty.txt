@@ -1,0 +1,8 @@
+pikapro-simple-setup-tera start=881459200 pairs=32768 supported=0 points=[0, 0, 0] changed_01_12_20=[0, 0, 0] Cost { games: 0, turns: 0, decisions: 0, refused: 0 }
+common_ns=0 cpu_ns=[0, 0] peak_ns=[0, 0] work=[0, 0] no_work=[0, 0] matched=false
+fit vs exchange48 gain=0.00000000 lower=-1.00000000 hist=[0, 0, 0, 0, 0, 0, 0, 0, 0]
+fit vs visits gain=0.00000000 lower=-1.00000000 hist=[0, 0, 0, 0, 0, 0, 0, 0, 0]
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=884736000 pairs=32768 supported=0 points=[0, 0, 0] changed_01_12_20=[0, 0, 0] Cost { games: 0, turns: 0, decisions: 0, refused: 0 }
+common_ns=0 cpu_ns=[0, 0] peak_ns=[0, 0] work=[0, 0] no_work=[0, 0] matched=false
+fit vs exchange48 gain=0.00000000 lower=-1.00000000 hist=[0, 0, 0, 0, 0, 0, 0, 0, 0]
+fit vs visits gain=0.00000000 lower=-1.00000000 hist=[0, 0, 0, 0, 0, 0, 0, 0, 0]

@@ -1,0 +1,12 @@
+pikapro-simple-setup-tera start=881459200 pairs=32768 supported=65481 points=[79500, 82186, 82664] changed_01_12_20=[47253, 13919, 45256] Cost { games: 196608, turns: 3511293, decisions: 8714227, refused: 2131 }
+common_ns=112496418000 cpu_ns=[2192969153000, 2234529550000] peak_ns=[65338000, 65630000] work=[1157196400, 1203364300] no_work=[55, 55] matched=true
+fit vs exchange48 gain=0.02413940 lower=0.01659242 hist=[313, 0, 5458, 0, 19860, 0, 6608, 0, 529]
+fit vs visits gain=0.00364685 lower=-0.00040209 hist=[20, 0, 2179, 0, 28131, 0, 2418, 0, 20]
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=884736000 pairs=32768 supported=65483 points=[65536, 68082, 68868] changed_01_12_20=[47263, 13852, 45387] Cost { games: 196608, turns: 3749223, decisions: 9242635, refused: 3624 }
+common_ns=112488404000 cpu_ns=[2194595517000, 2235823012000] peak_ns=[62844000, 62647000] work=[1157187700, 1203044400] no_work=[53, 53] matched=true
+fit vs exchange48 gain=0.02542114 lower=0.01883846 hist=[0, 0, 5142, 0, 20818, 0, 6808, 0, 0]
+fit vs visits gain=0.00599670 lower=0.00175490 hist=[37, 0, 2254, 0, 27793, 0, 2647, 0, 37]
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 start=888012800 pairs=32768 supported=65482 points=[64638, 66000, 66976] changed_01_12_20=[47372, 14137, 45374] Cost { games: 196608, turns: 4265333, decisions: 10300349, refused: 3959 }
+common_ns=112435954000 cpu_ns=[2192708808000, 2234895128000] peak_ns=[62488000, 62275000] work=[1157838700, 1204321200] no_work=[54, 54] matched=true
+fit vs exchange48 gain=0.01783752 lower=0.00982691 hist=[462, 0, 5984, 0, 18892, 0, 6783, 0, 647]
+fit vs visits gain=0.00744629 lower=0.00311844 hist=[40, 0, 2293, 0, 27618, 0, 2773, 0, 44]

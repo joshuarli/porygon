@@ -545,3 +545,53 @@ fitted replies 31.722 s (+1.86%). The maximum decision CPU was
 peak RSS 68009984 bytes. Verification took 7.25 s elapsed. Retire
 both calibration ranges. Use six fixed batches for the fit and
 three single-process workers across the trial windows.
+
+### Opening search results
+
+The [trial](../probes/search/evidence/random/visits-trial.txt)
+cleared five of six bounds. Against Simple the 0.36 point gain over
+Visits fell just short. Keep the fit experimental. Gains and lower
+bounds below are in percentage points on 32768 pairs per rival.
+
+| Rival | Fit over Exchange48 | Lower | Fit over Visits | Lower | Visits / fit CPU s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Simple | 2.414 | 1.659 | 0.365 | −0.040 | 2192.97 / 2234.53 |
+| Exchange48 | 2.542 | 1.884 | 0.600 | 0.175 | 2194.60 / 2235.82 |
+| Student32 | 1.784 | 0.983 | 0.745 | 0.312 | 2192.71 / 2234.90 |
+
+Collection on the shared M5 Max took 4859.91 s elapsed and 13757.99
+CPU s at peak RSS 75087872 bytes. The guard stopped 2799 searches,
+one before the first completed batch. Both arms together performed
+7082952700 iterations. Unknown item reports included Scope Lens
+(3041), Leppa Berry (7160) and Light Clay (63692).
+
+The e45c49b collector printed an empty summary for each earlier
+rival before the selected block. The verifier [rejected](../probes/search/evidence/random/visits-rejected.txt)
+the first such header. Preserve the [original output](../probes/search/evidence/random/visits-trial.tar.gz).
+To reproduce with the original engine, set `e` to
+`probes/search/evidence/random`, and use two fresh directories.
+Check those summaries byte for byte before omitting them.
+
+```sh
+set -eu
+mkdir "$raw" "$replay"
+tar -xzf "$e/visits-trial.tar.gz" -C "$raw"
+i=0
+while test "$i" -lt 96; do
+    f=$(printf '%03d.tsv' "$i")
+    n=$((i / 32 * 4))
+    head -n "$n" "$raw/$f" > "$raw/prefix"
+    head -n "$n" "$e/visits-empty.txt" | cmp - "$raw/prefix"
+    tail -n +"$((n+1))" "$raw/$f" > "$replay/$f"
+    test "$(wc -l < "$replay/$f")" -eq 2050
+    i=$((i+1))
+done
+"$engine" random-open verify trial 6 "$replay"
+```
+
+Replay verified all 589824 games in 610.74 s elapsed and 561.38
+CPU s at peak RSS 57098240 bytes. Expect a nonzero exit for the
+missed bound. The corrected collector dispatches a single block.
+Repeated blocks 032 and 064 both began with their own header and
+matched the first six fields of all 4096 original decision rows.
+Those repeats have no scoring role.

@@ -1,0 +1,7 @@
+pikapro-simple-setup-tera start=881459200 pairs=32768 supported=65481 points=[79500, 82186, 82664] changed_01_12_20=[47253, 13919, 45256] Cost { games: 196608, turns: 3511293, decisions: 8714227, refused: 2131 }
+common_ns=112496418000 cpu_ns=[2192969153000, 2234529550000] peak_ns=[65338000, 65630000] work=[1157196400, 1203364300] no_work=[55, 55] matched=true
+fit vs exchange48 gain=0.02413940 lower=0.01659242 hist=[313, 0, 5458, 0, 19860, 0, 6608, 0, 529]
+fit vs visits gain=0.00364685 lower=-0.00040209 hist=[20, 0, 2179, 0, 28131, 0, 2418, 0, 20]
+Error: "changed opening identity"
+      188.87 real       174.94 user         0.79 sys
+            56770560  maximum resident set size

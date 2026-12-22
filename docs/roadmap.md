@@ -366,8 +366,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    eight tests at 842137600. The [next request](random-battle.md#next-request-results)
    cleared Simple and Exchange48 but missed held-out Student32.
    Retire 32768 pairs each at 845414400, 848691200 and 851968000.
-   Test the frozen reply model on sampled Random Battle openings
-   with the same full-team prior for both search policies.
+   The [opening search trial](random-battle.md#opening-search-results)
+   passed five of six bounds on 589824 games. Retire the smoke,
+   both calibrations and all three trials at 871628800 through
+   888012800. Test the same reply model throughout a battle using
+   only visible reveals to update the synthetic opposing team.
 
 ## North star and constraints
 
