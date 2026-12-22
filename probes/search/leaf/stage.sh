@@ -45,5 +45,7 @@ cp probes/search/evidence/value/value.txt "$probe/evidence/value/"
 mkdir "$probe/evidence/replies" "$probe/evidence/experience"
 cp probes/search/evidence/experience/weights.tsv "$probe/evidence/experience/"
 cp probes/search/evidence/replies/model.txt "$probe/evidence/replies/"
+mkdir -p "$probe/evidence/generation/replies"
+cp probes/search/evidence/generation/replies/model.txt "$probe/evidence/generation/replies/"
 patch -s -F 0 -d "$probe" -p1 < probes/search/leaf/dependency.patch
 printf '%s\n' "$probe/Cargo.toml"

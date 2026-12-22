@@ -470,7 +470,7 @@ impl Projection {
         }
         #[cfg(porygon_leaf)]
         if legal.request()==Request::Move && let Some(filter) = &self.replies {
-            return filter.rank(self,legal,rng,observe,sample);
+            return filter.rank(self,v,legal,rng,observe,sample);
         }
         let mut scores: Vec<(Action, f64)> = Vec::new();
         let start = Instant::now();

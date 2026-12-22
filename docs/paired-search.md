@@ -2142,3 +2142,49 @@ rosters. It ended with 4941767 distinct rosters and no substitutions.
 Start the refit at six follow-up batches and the masked model at
 three. If the masked model overdraws with three batches, shorten
 only its two timed follow-ups. Keep the shared deadline.
+
+### Running the two fitted players
+
+Stage the donor as for the [leaf check](#evaluation-inside-the-tree).
+Use `guarded-refit-replies:6` for the first column. Use
+`guarded-masked-replies:3` for the second. Each model header binds
+the training observations. Both players use the same 4096-team
+prior as the parent. Run the masked searches only after the five
+unrestricted samples finish. For each, keep the projected opponent
+and draw our team from the public evidence in the same way as for
+training. Never filter the simulated private moves in that search
+by our real menu. If any masked projection or search fails, discard
+all masked evidence. Use the full refit if time remains. Return
+completed votes when the shared budget expires.
+
+```sh
+"$engine" distill series refit play smoke 0 > "$first/smoke-00.tsv"
+"$engine" distill series refit verify smoke "$first"
+"$engine" distill series masked play smoke 0 > "$second/smoke-00.tsv"
+"$engine" distill series masked verify smoke "$second"
+```
+
+Use a fresh directory per policy and stage. For calibration and
+confirmation use indices 0 through 7, for a and b use 0 through 31
+with two-digit filenames. Verify both scoring windows together
+with `verify trial`. The vote receipts cover only votes used for
+our actions. In the work files, `samples` and `iterations` include
+the masked work. Subtract the two mask columns to recover voting
+totals. The process clocks include everything.
+
+The staged release with SHA-256
+`5ebca626e7de4a0a51274145bd8fbd1b651c8513b0fce1d40edf08aa315698b2`
+passed both smoke replays after extraction.
+
+| Player | Games | Player CPU s | Parent CPU s | Total CPU s | Elapsed s | Peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Refit](../probes/search/evidence/refit/smoke.tar.gz) | [8](../probes/search/evidence/refit/smoke.txt) | 5.572 | 5.512 | 11.32 | 12.42 | 22429696 |
+| [Masked](../probes/search/evidence/masked/smoke.tar.gz) | [8](../probes/search/evidence/masked/smoke.txt) | 8.788 | 8.095 | 17.14 | 18.21 | 23904256 |
+
+The [refit run](../probes/search/evidence/refit/smoke-work.tsv)
+used 9309000 iterations. The [masked run](../probes/search/evidence/masked/smoke-work.tsv)
+spent 1230000 of 13801500 iterations on forecasts alone. Of 274
+attempts, 246 completed. Neither arm used any of those iterations
+as player votes. Masked exceeded its parent's CPU by 8.56% here.
+Use one worker per calibration. Only the reserved calibration
+determines whether to adjust either budget.

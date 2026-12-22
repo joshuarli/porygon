@@ -1,5 +1,5 @@
 use super::{Action, BattleRng, DRAWS, Duration, FULL, Forecast, LegalActions, MctsResult,
-            Projection, Row, Slate, State, WIDTH, WORK, distribution, projected};
+            PlayerView, Projection, Row, Slate, State, WIDTH, WORK, distribution, masked, projected};
 use crate::{Fnv1a, Policy, hex, map, pace};
 use crate::SEARCH_BUDGET;
 use std::time::Instant;
@@ -8,16 +8,21 @@ pub(crate) const HELP: &str = "Use raw-replies:N or fitted-replies:N to restrict
   Five initial 1000-iteration samples precede two timed samples and N fixed batches.
   Prefix paced-visits, raw-replies or fitted-replies with guarded- for a shared 60 ms limit.
   Use guarded-sampled-replies:N to draw one fitted reply per follow-up world.
+  Use guarded-refit-replies:N or guarded-masked-replies:N for the two self-play refits.
+  Masked adds five 1000-iteration opponent forecasts without player votes.
   The guard polls every 100 visits. Votes include completed iterations only.
   Example: PORYGON_SEARCH=fitted-replies:5 porygon-search projection simple 5 250 609484800 1 trial";
 const MODEL: &str = include_str!("../../../evidence/replies/model.txt");
 const HEADER: &str = "visits-replies-1 623d40ecf0c18a3e2ab9e9ac7db8a79db5b7ca2b789da3e7f9955c42bc6a53fe";
+const CHILDREN: &str = include_str!("../../../evidence/generation/replies/model.txt");
+const CHILD_HEADER: &str = "reply-forecast-1 8f38cfb0813f302a80b9bd5a4aef44318c4ff24507e4b165597980bd99f92bc0";
 const KEEP: f64 = 0.85;
 
 enum ForecastRule {
     Raw,
     Fitted(Row),
     Sampled(Row),
+    Masked { full: Row, public: Row },
 }
 
 pub(crate) struct Filter {
@@ -25,35 +30,45 @@ pub(crate) struct Filter {
     rule: ForecastRule,
 }
 
-fn decode(text: &str) -> Option<Row> {
+fn decode(text: &str, header: &str) -> Option<[Row;2]> {
     let mut lines = text.lines();
-    if lines.next()?!=HEADER { return None; }
-    let mut weights = [0.;WIDTH];
-    for (i,w) in weights.iter_mut().enumerate() {
+    if lines.next()?!=header { return None; }
+    let mut weights = [[0.;WIDTH];2];
+    for i in 0..WIDTH {
         let (left,right) = lines.next()?.split_once(' ')?;
-        *w = left.parse::<f64>().ok()?;
-        if !w.is_finite() || !right.parse::<f64>().ok()?.is_finite() || (i>=FULL && *w!=0.) { return None; }
+        let a = left.parse::<f64>().ok()?;
+        let b = right.parse::<f64>().ok()?;
+        if !a.is_finite() || !b.is_finite() || (i>=FULL && a!=0.) { return None; }
+        weights[0][i] = a;
+        weights[1][i] = b;
     }
     lines.next().is_none().then_some(weights)
 }
 
 pub(super) fn frozen() -> Option<Row> {
-    decode(MODEL)
+    Some(decode(MODEL,HEADER)?[0])
 }
 
 pub(crate) fn engine(text: &str) -> Result<Projection,String> {
     let (mode,n) = text.split_once(':').ok_or(HELP)?;
     let follow = pace(n)?;
+    let mut source = MODEL;
     let rule = match mode {
         "raw-replies" => ForecastRule::Raw,
         "fitted-replies" => ForecastRule::Fitted(frozen().ok_or("invalid reply coefficients")?),
         "sampled-replies" => ForecastRule::Sampled(frozen().ok_or("invalid reply coefficients")?),
+        "refit-replies" | "masked-replies" => {
+            source = CHILDREN;
+            let [full,public] = decode(source,CHILD_HEADER).ok_or("invalid self-play reply coefficients")?;
+            if mode=="refit-replies" { ForecastRule::Fitted(full) }
+            else { ForecastRule::Masked { full,public } }
+        }
         _ => return Err(HELP.into()),
     };
     let mut engine = Projection::new(Policy::PacedVisits(10))?;
     let mut id = Fnv1a::new();
     for input in [include_bytes!("../replies.rs").as_slice(), include_bytes!("live.rs"),
-                  include_bytes!("../../posterior.rs"), MODEL.as_bytes()] {
+                  include_bytes!("../../posterior.rs"), source.as_bytes()] {
         id.write(input);
     }
     engine.name.push_str(&format!("-{mode}-{n}-{}",hex(&id.digest())));
@@ -136,8 +151,29 @@ fn add(scores: &mut Vec<(Action,f64)>, result: &MctsResult, weight: f64) {
     }
 }
 
+fn conceal(slate: &mut Slate, engine: &Projection, v: &PlayerView<'_>, worlds: &[(State,MctsResult)],
+           rng: &mut BattleRng, start: Instant) -> Option<()> {
+    let mut public = Slate::default();
+    for (state,_) in worlds {
+        if start.elapsed()>=SEARCH_BUDGET { return None; }
+        let mut hidden = masked(engine,v,state,rng)?;
+        let (ours,theirs) = hidden.root_get_all_options();
+        if ours.is_empty() || theirs.is_empty() { return None; }
+        let result = engine.search(&mut hidden,ours,theirs,Duration::ZERO,WORK,start);
+        eprintln!("mask_iterations {}",result.iteration_count);
+        if !engine.counted(result.iteration_count,WORK,start) || result.iteration_count!=WORK {
+            return None;
+        }
+        public.record(&state.side_two,&result,1)?;
+    }
+    for (reply,[_,counts]) in public.0 {
+        slate.0.entry(reply).or_default()[1] = counts;
+    }
+    Some(())
+}
+
 impl Filter {
-    pub(crate) fn rank(&self, engine: &Projection, legal: &LegalActions,
+    pub(crate) fn rank(&self, engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions,
                        rng: &mut BattleRng, mut observe: impl FnMut(&MctsResult),
                        mut sample: impl FnMut(&mut BattleRng,usize) -> Option<State>) -> Option<Vec<(Action,f64)>> {
         let start = Instant::now();
@@ -160,10 +196,23 @@ impl Filter {
         }
         let mut calls = worlds.len();
         if calls==DRAWS && !expired() {
+            let weights = match &self.rule {
+                ForecastRule::Fitted(w) | ForecastRule::Sampled(w) => Some(w),
+                ForecastRule::Masked { full,public } => {
+                    if conceal(&mut slate,engine,v,&worlds,rng,start).is_some() {
+                        eprintln!("mask_complete");
+                        Some(public)
+                    } else {
+                        eprintln!("mask_incomplete");
+                        Some(full)
+                    }
+                }
+                ForecastRule::Raw => None,
+            };
             let forecast = slate.features()?;
-            let probabilities = match &self.rule {
-                ForecastRule::Fitted(w) | ForecastRule::Sampled(w) => distribution(w,&forecast.rows),
-                ForecastRule::Raw => forecast.rows.iter().map(|r| r[3]).collect(),
+            let probabilities = match weights {
+                Some(w) => distribution(w,&forecast.rows),
+                None => forecast.rows.iter().map(|r| r[3]).collect(),
             };
             let offset = matches!(self.rule,ForecastRule::Sampled(_)).then(|| rng.next_u32());
             for (i,(mut state,result)) in worlds.into_iter().enumerate() {
@@ -195,11 +244,11 @@ fn protect_local_leaders_and_cutoff_ties() {
 }
 
 #[test]
-fn only_the_frozen_full_information_fit_can_guide_replies() {
-    assert!(decode(MODEL).is_some());
+fn only_pinned_complete_coefficients_can_guide_replies() {
+    assert!(decode(MODEL,HEADER).is_some());
     for altered in [MODEL.replacen("623d","623e",1),MODEL.replace("0 -0.","1 -0."),
                     MODEL.replace("-0.2615692485187204","inf"),format!("{MODEL}0 0\n")] {
-        assert!(decode(&altered).is_none());
+        assert!(decode(&altered,HEADER).is_none());
     }
     for mode in ["", "raw-replies:2", "other:7", "fitted-replies:31"] { assert!(engine(mode).is_err()); }
     let fitted = engine("fitted-replies:5").unwrap();
@@ -212,7 +261,7 @@ fn only_the_frozen_full_information_fit_can_guide_replies() {
 
 #[test]
 fn guarded_modes_preserve_the_selected_policy_and_bind_the_deadline() {
-    for kind in ["paced-visits:11","raw-replies:5","fitted-replies:5","sampled-replies:6"] {
+    for kind in ["paced-visits:11","raw-replies:5","fitted-replies:5","sampled-replies:6","refit-replies:6","masked-replies:3"] {
         let model = guarded(&format!("guarded-{kind}")).unwrap();
         let plain = if let Some(n) = kind.strip_prefix("paced-visits:") {
             Projection::new(pace(n).unwrap()).unwrap()
@@ -269,4 +318,25 @@ fn sample_the_same_local_reply_after_reordering_the_donor_menu() {
     }
     result.s2.pop();
     assert_eq!(forecast.condition(&[0.001,0.999],&state,&result,Some(0.99)),Some(vec![a]));
+}
+
+#[test]
+fn only_the_expanded_fit_can_use_concealed_searches() {
+    let [full,public] = decode(CHILDREN,CHILD_HEADER).unwrap();
+    assert_eq!(full[FULL..],[0.;WIDTH-FULL]);
+    assert_ne!(public[FULL..],[0.;WIDTH-FULL]);
+    assert!(decode(CHILDREN,HEADER).is_none());
+    assert!(decode(MODEL,CHILD_HEADER).is_none());
+    assert!(decode(&CHILDREN.replacen(" 0.4267590998747225"," NaN",1),CHILD_HEADER).is_none());
+    let refit = guarded("guarded-refit-replies:6").unwrap();
+    let masked = guarded("guarded-masked-replies:3").unwrap();
+    assert_ne!(refit.name,masked.name);
+    assert_ne!(refit.name,guarded("guarded-fitted-replies:6").unwrap().name);
+    let ForecastRule::Fitted(a) = refit.replies.unwrap().rule else { panic!() };
+    let ForecastRule::Masked { full:b,public:c } = masked.replies.unwrap().rule else { panic!() };
+    assert_eq!((a,b,c),(full,full,public));
+    let mut rows = [[0.;WIDTH];2];
+    rows[1][WIDTH-1] = 1.;
+    assert_eq!(distribution(&a,&rows),[0.5;2]);
+    assert!(distribution(&c,&rows)[1]>0.5);
 }

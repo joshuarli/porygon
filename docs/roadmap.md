@@ -247,7 +247,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    missed their lower bounds. [Both reply refits](paired-search.md#reply-refit-result)
    improved held-out Brier loss. Masking cleared the simpler refit
    too. Retire both splits at 825753600 and 829030400. Reserve [two direct comparisons](paired-search.md#direct-tests-of-the-next-generation)
-   at 924057600 through 953548800. [Single-reply sampling](paired-search.md#sampling-result)
+   at 924057600 through 953548800. Both [four-pair tests](paired-search.md#running-the-two-fitted-players)
+   replayed. Retire 924057600 and 940441600. [Single-reply sampling](paired-search.md#sampling-result)
    scored 50.68% and 49.02% at matched CPU. Neither lower bound
    cleared 50%. Keep the shortlist and retire 907673600 through
    920780800 including both spending windows.
