@@ -20,7 +20,7 @@ base.
 | Gen 9 OU singles | Native Pikapro bd86e07 | [Packed registrations and command replay](#registered-teams-and-submitted-commands), [one million games](#million-game-differential-results), [platform replays](platforms.md) | Experimental |
 | Gen 9 OU singles | Pinned Showdown 7aa073fb | Offline validator, channels, choices and draw sites | Reference |
 | Gen 9 OU singles | poke-engine | [Observation-conditioned search](projection.md) with disclosed exclusions | Experimental policy only |
-| Gen 9 Random Battle | Native Pikapro bd86e07 | [Sampled battles](#native-differential-runs-and-random-battle), [opening transfer](random-battle.md) | Experimental probe |
+| Gen 9 Random Battle | Native Pikapro bd86e07 | [Sampled battles](#native-differential-runs-and-random-battle), [agent replay](#random-battle-search-differential), [transfer](random-battle.md) | Experimental probe |
 | Other combinations | All | No Porygon qualification | Unsupported |
 
 The counts below qualify the recorded cases. Production use remains
@@ -95,8 +95,9 @@ to capture divergences. Run from the directory containing the binaries.
 The random-team check used Gen 5 PRNG seeds starting at zero. Showdown
 threw no generator errors. The macOS random battle run used one job.
 This starts Random Battle qualification at the simulator boundary.
-No Porygon agent support is claimed for a format without preview.
-Exhaustive interactions and competitive strength remain open.
+The later [agent comparison](#random-battle-search-differential)
+uses complete games without team preview. Exhaustive interactions
+and competitive strength remain open.
 
 ## Archived arena decisions
 
@@ -661,3 +662,51 @@ seven locked requests and one Illusion replacement. The one-worker
 comparison took 14.18 s elapsed and 11.96 CPU s with 206438400 bytes
 maximum process RSS on a shared M5 Max. The Rust client was a debug
 build. These cases do not estimate throughput or policy strength.
+
+## Random Battle search differential
+
+For the [full battle test](random-battle.md#playing-the-search-policy-through-a-full-battle),
+verify each complete stage first with the archived 36d08d8 search
+build. The separate oracle accepts that build's exact policy and
+rival identifiers. Use the ordinary search example build, the same
+pinned Showdown tree and new output directories.
+
+```sh
+cargo build --release --offline --locked --manifest-path probes/search/Cargo.toml --example oracle --target-dir target/search
+o=target/search/release/examples/oracle
+e=probes/search/evidence/random
+mkdir "$tmp/blocks"
+tar -xzf "$e/match-calibration.tar.gz" -C "$tmp/blocks"
+for f in "$tmp/blocks/"*.tsv; do
+    block=${f##*/}
+    "$o" random "$ORACLE" "$f" "$tmp/${block%.tsv}" || exit 1
+done
+```
+
+Replay the recorded player choices against the frozen native rival
+and check the original digest, including rejected attempts, score
+and length. Reconstruct each team using the Gen 5 generator with
+SplitMix64 of twice the draw and the next integer. Restore the
+generator's shiny flags for rendering. Send only the two team seeds
+to Showdown. Replay the accepted commands using the native raw
+chance words. Compare the mechanics log, requests, every observation
+channel and alternative switches under possible trapping. The
+separate search verifier checks the projected states and work ledger.
+The oracle cannot qualify a synthetic search projection or recover
+historical search timing.
+
+The [48 smoke](../probes/search/evidence/oracle/random-smoke.tsv.gz)
+and [2304 calibration](../probes/search/evidence/oracle/random-calibration.tsv.gz)
+games all agreed. Calibration compared 216763 chance words, 133652
+requests, 115439 accepted choices and 27 Illusion replacements.
+Seven alternative switches were legal and 569 were refused. All
+2304 draw, seat and player keys were unique. The 128 duplicate tape
+pairs were exactly the Exchange48 mirror games on shared draws.
+The smoke check took 1.51 s elapsed and 1.54 CPU s. Calibration took
+46.30 s elapsed and 50.56 CPU s with peak process RSS 282230784 bytes
+on the shared M5 Max.
+
+Altering a digest, a draw or an opponent prevented results from being
+published. The batch process rejects mixed team sources and missing
+OU validation. The [guarded OU block](#guarded-trial-differential)
+a00-fit reproduced all 64 previous rows byte for byte.

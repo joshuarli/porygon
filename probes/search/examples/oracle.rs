@@ -6,6 +6,8 @@ mod simple;
 mod packed;
 #[path = "oracle/batch.rs"]
 mod batch;
+#[path = "oracle/random.rs"]
+mod random;
 #[path = "../src/interrupt.rs"]
 mod interrupt;
 
@@ -31,6 +33,10 @@ oracle packed emit SEED P1_TEAM P2_TEAM COMMANDS
 oracle packed check SEED P1_TEAM P2_TEAM COMMANDS TRACE
   Reconstruct both submitted Gen 9 OU teams and verify a packed command stream.
   Example: oracle packed emit 42 first.team second.team choices > match.json
+oracle random PATH/TO/oracle.mjs BLOCK.tsv NEW_DIR
+  Check one six-batch Random Battle block from the 36d08d8 search trial against Showdown.
+  The oracle generates its own teams from the original seeds. Run random-match verify separately.
+  Example: oracle random ./showdown-oracle/oracle.mjs 000.tsv receipts
 oracle paired PATH/TO/oracle.mjs ARENA_ARCHIVE NEW_DIR
   Compare up to 4096 complete seat pairs in one pinned Node process.
   Save results.tsv after a complete pass and retain the first failing scenario and trace.
@@ -186,7 +192,7 @@ impl Game {
     }
 
     fn json(&self) -> Result<String> {
-        let mut text = scenario_json(&self.scenario, "gen9ou");
+        let mut text = scenario_json(&self.scenario, self.scenario.format.id);
         if text.pop() != Some('}') { return Err("bad scenario serialization".into()); }
         write!(text, ",\"draws\":{:?}}}", self.words).map_err(|e| e.to_string())?;
         Ok(text)
@@ -478,6 +484,10 @@ fn main() -> Result<()> {
             _ => usage(),
         }
         return Ok(());
+    }
+    if let [command,oracle,input,out] = args.as_slice() && command == "random" {
+        interrupt::watch_signals().map_err(|e| e.to_string())?;
+        return random::check(oracle.as_ref(),input.as_ref(),out.as_ref());
     }
     if let [command,oracle,input,out] = args.as_slice() && command == "paired" {
         interrupt::watch_signals().map_err(|e| e.to_string())?;

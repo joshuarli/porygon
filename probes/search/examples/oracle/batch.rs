@@ -202,3 +202,24 @@ fn consecutive_draws_are_independent_and_bad_traces_do_not_pass() {
     }
     oracle.finish().unwrap();
 }
+
+#[test]
+#[ignore = "requires ORACLE pointing at the provisioned Showdown harness"]
+fn generated_teams_cannot_bypass_registered_team_validation() {
+    let path = std::env::var_os("ORACLE").unwrap();
+    let mut oracle = Oracle::new(path.as_ref()).unwrap();
+    let random = r#"{"formatid":"gen9randombattle","seed":"gen5,0000000000000000","teamSeeds":["gen5,0000000000000001","gen5,0000000000000002"],"choices":["p1 move 1"],"draws":[5]}"#;
+    let registered = super::scripted(super::ICE_SEED,&super::IceFace).unwrap().json().unwrap();
+    for text in [
+        random.replace("gen9randombattle","gen9ou"),
+        random.replace("gen9randombattle","gen8randombattle"),
+        random.replace("0000000000000002","bad"),
+        random.replace("\"teamSeeds\":","\"teams\":[\"\",\"\"],\"teamSeeds\":"),
+        registered.replace("\"validate\":\"gen9ou\"","\"validate\":null"),
+        registered.replace("\"teams\":","\"teamSeeds\":[],\"teams\":"),
+    ] {
+        let Capture::Error(error) = oracle.run(&text).unwrap() else { panic!("accepted a mixed format") };
+        assert!(error.contains("Expected validated OU teams"),"{error}");
+    }
+    oracle.finish().unwrap();
+}

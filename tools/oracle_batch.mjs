@@ -10,7 +10,7 @@ import {checkSwitches} from './oracle_switches.mjs';
 const path = process.argv[2];
 if (!path || path === '--help' || path === '-h' || process.argv.length !== 3) {
     console.error('Usage: node tools/oracle_batch.mjs PATH/TO/oracle.mjs\n' +
-        'Read one Gen 9 OU scenario per line and emit length-prefixed Showdown traces.\n' +
+        'Read one Gen 9 OU or Random Battle scenario per line and emit length-prefixed Showdown traces.\n' +
         'Use through the Rust oracle batch command in docs/qualification.md.');
     process.exit(path === '--help' || path === '-h' ? 0 : 2);
 }
@@ -27,18 +27,23 @@ if (require.resolve('pokemon-showdown') !== join(root,'node_modules/pokemon-show
 }
 const {Battle, BattleStream, Teams, TeamValidator} = require('pokemon-showdown');
 
-async function replay({formatid, seed, teams, choices, validate, draws}) {
-    if (formatid !== 'gen9ou' || validate !== formatid || seed !== 'gen5,0000000000000000' ||
-        !Array.isArray(teams) || teams.length !== 2 || !Array.isArray(choices) || !choices.length ||
+async function replay({formatid, seed, teams, teamSeeds, choices, validate, draws}) {
+    const registered = formatid === 'gen9ou' && validate === formatid && teamSeeds === undefined &&
+        Array.isArray(teams) && teams.length === 2 && teams.every(t => typeof t === 'string');
+    const generated = formatid === 'gen9randombattle' && teams === undefined && validate === undefined &&
+        Array.isArray(teamSeeds) && teamSeeds.length === 2 &&
+        teamSeeds.every(t => typeof t === 'string' && /^gen5,[0-9a-f]{16}$/.test(t));
+    if ((!registered && !generated) || seed !== 'gen5,0000000000000000' ||
+        !Array.isArray(choices) || !choices.length ||
         !Array.isArray(draws) || !draws.length || !draws.every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff)) {
-        throw new Error('Expected validated OU teams, choices and raw 32-bit draws');
+        throw new Error('Expected validated OU teams or two Random Battle seeds, choices and raw 32-bit draws');
     }
-    const packed = teams.map(text => {
+    const players = generated ? teamSeeds.map(seed => ({seed})) : teams.map(text => {
         const sets = Teams.import(text);
         if (!sets || sets.length !== 6) throw new Error('Expected six team members');
         const problems = new TeamValidator(validate).validateTeam(sets);
         if (problems) throw new Error(problems.join('\n'));
-        return Teams.pack(sets);
+        return {team: Teams.pack(sets)};
     });
     const stream = new BattleStream({debug: false, noCatch: true});
     const log = [];
@@ -59,9 +64,9 @@ async function replay({formatid, seed, teams, choices, validate, draws}) {
         battle.add('rng', 'random', args.join(','), String(result), site);
         return result;
     };
-    for (const [i,team] of packed.entries()) {
+    for (const [i,player] of players.entries()) {
         const name = 'p' + (i+1);
-        stream.write('>player ' + name + ' ' + JSON.stringify({name,team}));
+        stream.write('>player ' + name + ' ' + JSON.stringify({name,...player}));
     }
     for (const [index,choice] of choices.entries()) {
         if (!/^p[12] [^\r\n]+$/.test(choice)) throw new Error('Malformed choice');

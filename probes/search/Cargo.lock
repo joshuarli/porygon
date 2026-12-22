@@ -314,6 +314,7 @@ dependencies = [
  "pikapro-conformance",
  "pikapro-protocol",
  "pikapro-rl",
+ "pikapro-teams",
  "pikapro-validate",
  "pikapro-view",
  "poke-engine",
