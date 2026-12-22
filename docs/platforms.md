@@ -83,3 +83,44 @@ Run `porygon verify` on native/guided-reuse, native/guided-seeds and
 each of the three projection directories. To compare newly generated
 deterministic files, run `sha256sum -c` with the corresponding archived
 checksum file from inside the new game directory.
+
+## Mid-turn restoration on three targets
+
+Run the [snapshot integration test](../crates/porygon/tests/snapshot.rs)
+and the [packed team example](qualification.md#registered-teams-and-submitted-commands)
+with the same pins and musl linkers as above.
+
+```sh
+cargo test --locked --offline -p porygon --test snapshot --example packed -- --nocapture
+cargo test --locked --offline --release -p porygon --target "$target" --test snapshot --example packed --no-run
+cargo build --locked --offline --release -p porygon --target "$target" --example packed
+```
+
+On macOS arm64 use the native tests. On Alpine 3.25.0 arm64 under
+ctrs and Alpine 3.25.0 x86_64 on Threadripper run each test executable
+with `--test-threads=1 --nocapture`. All five tests passed on all
+three platforms. Run pack and unpack on both original registrations
+and commands, play and replay at seed 42 as in the qualification
+instructions. On each target the packed registrations, submitted
+commands and spectator output agreed byte for byte with the fixture,
+and unpack reproduced the original sheets.
+
+For each generator, use match seeds 5300–5363 with the standard team
+streams, Random P1 and Heuristic P2. At each submission clone the
+entire donor battle including RNG and pending choices. Reject an
+illegal team order or bench slot, try another legal command where
+possible and complete that branch. Discard it, restore the clone
+and submit the recorded command. Compare state, pending requests,
+visible menus, events including random draws and terminal outcome
+with an independently constructed reference after every commitment.
+Also reverse the submission order on every simultaneous request,
+checking that the waiting player's observation is unchanged.
+
+| Generator | Decisions restored | Preview | Replacements | Other legal branches | With draws | Reverse order | Draws on recorded path after initialization |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sets | 3267 | 128 | 491 | 3165 | 2471 | 1401 | 5431 |
+| Uniform | 4422 | 128 | 432 | 4185 | 3350 | 2000 | 7220 |
+
+The counts agree across the three targets. This tests full in-memory
+clones. Copying only the exposed state would omit pending actions and
+future randomness. There is no portable serialized mid-turn snapshot.
