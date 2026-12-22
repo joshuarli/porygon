@@ -1301,3 +1301,49 @@ reproduce the earlier six losses (four Magnet Rise and two Substitute)
 and zero after the v6 fix. The v9 and v5 comparisons took 18.87 and
 295.33 CPU s respectively. These are protocol effects on recorded
 choices. They do not measure downstream changes in strength.
+
+## Symmetric decision deadlines
+
+Use the following policy for **new** large search tournaments that
+explicitly cite it before collection. Keep all earlier rules and
+retired draws, including both the 250 ms Platinum trial and the
+already reserved 500 ms comparison.
+
+Measure the same quantity on both sides. A player has 250000000 ns
+of process CPU per required decision, including all retries after
+a private refusal on that request. Charge measured work even when
+a request overruns, a returned attempt fails, the game has already
+been adjudicated, or the search uses a fallback. A wait costs zero
+and is excluded from the count. Equality meets the deadline.
+Compare request numbers from the battle, independently of which
+side the host calls first.
+
+1. Finish and replay every legal game. Record the ordinary terminal
+   result for **strength**. Never drop, replace, truncate or rerun
+   a slow game. In each evaluation window require all games, complete
+   receipts, all declared replay checks and a challenger to reference
+   aggregate process CPU ratio in [0.95, 1.05]. Count both seats and
+   half points for draws.
+2. Independently adjudicate the first late request as a forfeit by
+   the offending side. If both sides first exceed the deadline on
+   the same request the adjudicated result is a draw. Later timeouts
+   still count toward reliability. Publish the paired result under
+   this rule as well. Require the same score gate on both measures
+   for promotion so an advantage from late play cannot decide it.
+3. Report each player's number of decisions, total CPU, peak CPU for
+   a single decision, late decisions, affected games and first late
+   request per affected game. **Reliability** requires at most one
+   late decision per thousand decisions for each player separately,
+   per window. Report a failed reliability gate even if the strength
+   comparison passes. Automatic promotion requires both.
+4. Malformed responses, crashes, missing or inconsistent clocks,
+   invalid actions that cannot be resolved by the protocol,
+   interrupted games and replay drift still invalidate a window.
+   A watchdog cancellation is an incomplete game. A watchdog
+   cannot provide the missing legal continuation.
+
+Use the intersection of the strength and adjudicated gates. Each
+is tested at the declared endpoint error level. Requiring both
+cannot increase the chance of passing when either null holds.
+Report both intervals and eligibility separately. Do not interpret
+the two marginal bounds as a simultaneous interval for both effects.
