@@ -1,0 +1,329 @@
+use super::{Agent, BattleRng, Choice, Fnv1a, LegalActions, Manifest, PlayerView, Projection,
+    Range, Request, Result, Runner, SideId, TEACHER, TEST, TRAIN, Teams,
+    checksum, continuations, format_choice, hex, identity, interrupt, menu};
+use crate::intervention;
+use pikapro::{Team, data::SpeciesId};
+use porygon::student::{Example, Student};
+use std::{collections::HashSet, fs, io::{BufRead, BufReader, Write}, path::Path, sync::Mutex};
+
+#[derive(Clone, Copy)]
+pub(super) enum Purpose<'a> {
+    Check,
+    Learn { soft: bool },
+    Compare([&'a dyn Agent; 4]),
+}
+
+#[derive(Default)]
+pub(super) struct Report {
+    calls: usize,
+    ns: u64,
+    samples: usize,
+    iterations: u64,
+    partial: usize,
+    forced: usize,
+    fallback: usize,
+    previews: usize,
+    unsupported: usize,
+    eligible: usize,
+    examples: Vec<Example>,
+    mass: [f64; 4],
+    agreement: [usize; 4],
+}
+
+struct Replay<'a> {
+    rows: std::str::Split<'a, char>,
+    report: Report,
+    purpose: Purpose<'a>,
+}
+
+fn distribution(text: &str, n: usize, report: &mut Report) -> Option<Vec<f64>> {
+    let mut target = vec![0.; n];
+    let mut samples = 0;
+    if text.is_empty() { return None; }
+    for row in text.split(';') {
+        if samples >= TEACHER.budget().0 { return None; }
+        let counts = row.split(',').map(str::parse::<u32>).collect::<std::result::Result<Vec<_>, _>>().ok()?;
+        if counts.len() != n { return None; }
+        let sum = counts.iter().try_fold(0u32, |x, &y| x.checked_add(y))?;
+        let expected = TEACHER.iterations(samples);
+        if sum == 0 || !sum.is_multiple_of(1000) || (expected != 0 && sum != expected) { return None; }
+        for (mass, visits) in target.iter_mut().zip(counts) {
+            *mass += f64::from(visits) / f64::from(sum);
+        }
+        report.iterations = report.iterations.checked_add(sum.into())?;
+        samples += 1;
+    }
+    report.samples += samples;
+    for x in &mut target { *x /= samples as f64; }
+    if samples < TEACHER.budget().0 { report.partial += 1; }
+    Some(target)
+}
+
+fn action(text: &str, options: &[Choice], preview: bool) -> Option<Choice> {
+    if preview {
+        let order: [u8; 6] = text.strip_prefix("team ")?.as_bytes().try_into().ok()?;
+        let mut sorted = order;
+        sorted.sort_unstable();
+        if sorted != *b"123456" { return None; }
+        Some(Choice::team(&order.map(|i| i - b'1')))
+    } else {
+        options.iter().copied().find(|x| format_choice(x, 1) == text)
+    }
+}
+
+impl Replay<'_> {
+    fn next(&mut self, v: &PlayerView<'_>, legal: &LegalActions, rng: &BattleRng) -> Option<Choice> {
+        let report = &mut self.report;
+        report.calls += 1;
+        let mut row = self.rows.next()?.split('|');
+        let side = match row.next()? { "P1" => SideId::P1, "P2" => SideId::P2, _ => return None };
+        if v.me != side { return None; }
+        let preview = matches!(legal.request(), Request::TeamPreview { .. });
+        let options = menu(legal);
+        let selected = action(row.next()?, &options, preview)?;
+        report.ns = report.ns.checked_add(row.next()?.parse().ok()?)?;
+        let visits = row.next()?;
+        if row.next().is_some() { return None; }
+        if options.len() == 1 {
+            report.forced += 1;
+            return (visits == "-").then_some(selected);
+        }
+        if let Some(partial) = visits.strip_prefix('-') {
+            if !partial.is_empty() { distribution(partial, options.len(), report)?; }
+            report.fallback += 1;
+            return Some(selected);
+        }
+        let target = distribution(visits, options.len(), report)?;
+        let chosen = options.iter().position(|&a| a == selected)?;
+        if target.iter().any(|&p| p > target[chosen]) { return None; }
+        if preview {
+            report.previews += 1;
+            return Some(selected);
+        }
+        let Some(example) = Example::new(v, legal, selected) else {
+            report.unsupported += 1;
+            return Some(selected);
+        };
+        report.eligible += 1;
+        match self.purpose {
+            Purpose::Check => {}
+            Purpose::Learn { soft } => {
+                report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
+            }
+            Purpose::Compare(agents) => {
+                for (i, agent) in agents.iter().enumerate() {
+                    let predicted = agent.decide(v, legal, &mut rng.clone())?;
+                    let j = options.iter().position(|&a| a == predicted)?;
+                    report.agreement[i] += usize::from(j == chosen);
+                    report.mass[i] += target[j];
+                }
+            }
+        }
+        Some(selected)
+    }
+}
+
+struct Reader<'a>(Mutex<Replay<'a>>);
+
+impl Agent for Reader<'_> {
+    fn name(&self) -> &str { "visits-tape" }
+    fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        interrupt::checkpoint();
+        self.0.lock().ok()?.next(v, legal, rng)
+    }
+}
+
+pub(super) fn replay(manifest: &Manifest, teams: [Team; 2], seed: u64, line: &str, purpose: Purpose<'_>) -> Result<Report> {
+    let (digest, trace) = line.split_once('\t').ok_or("missing trace")?;
+    let mut rows = trace.split('\t');
+    if rows.next() != Some(&seed.to_string()) { return Err(format!("expected seed {seed}").into()); }
+    let winner = rows.next().ok_or("missing outcome")?;
+    let turns = rows.next().ok_or("missing turns")?.parse::<u16>()?;
+    let decisions = rows.next().ok_or("missing decisions")?.parse::<usize>()?;
+    let reader = Reader(Mutex::new(Replay { rows, report: Report::default(), purpose }));
+    let result = Runner::new([&reader; 2]).run(teams, seed, None);
+    let mut replay = reader.0.into_inner().map_err(|_| "lost replay")?;
+    let game = result.map_err(|e| format!("{seed} decision {}: {e}", replay.report.calls))?;
+    if game.outcome.as_str() != winner || game.turns != turns || game.decisions.len() != decisions
+        || replay.rows.next().is_some() || checksum(manifest, seed, game, trace) != digest {
+        return Err(format!("self-play trace drift at {seed}").into());
+    }
+    Ok(replay.report)
+}
+
+fn roster(team: &Team) -> Vec<SpeciesId> {
+    let mut ids = team.sets.iter().map(|s| s.species).collect::<Vec<_>>();
+    ids.sort_unstable();
+    ids
+}
+
+fn distinct(source: &Teams) -> Result<()> {
+    let mut seen = HashSet::new();
+    for seed in 72000..76096 { seen.insert(roster(&source.generate(seed)?)); }
+    for seed in super::SMOKE.chain(TRAIN).chain(TEST) {
+        for team in continuations::matchup(source, seed)? {
+            if !seen.insert(roster(&team)) { return Err(format!("repeated roster at {seed}").into()); }
+        }
+    }
+    eprintln!("distinct rosters including prior and smoke {}", seen.len());
+    Ok(())
+}
+
+fn read(source: &Teams, manifest: &Manifest, path: &Path, seeds: Range<u64>, purpose: Purpose<'_>,
+        mut visit: impl FnMut(u64, Report) -> Result<()>) -> Result<Fnv1a> {
+    let mut input = BufReader::new(fs::File::open(path)?).lines();
+    let mut digest = Fnv1a::new();
+    digest.write(include_bytes!("fit.rs"));
+    for seed in seeds {
+        interrupt::checkpoint();
+        let line = input.next().ok_or("missing game")??;
+        let report = replay(manifest, continuations::matchup(source, seed)?, seed, &line, purpose)?;
+        visit(seed, report)?;
+        digest.write(line.as_bytes());
+        digest.write(b"\n");
+    }
+    if input.next().is_some() { return Err("extra games in corpus".into()); }
+    Ok(digest)
+}
+
+fn costs(dir: &Path, label: &str) -> Result<fs::File> {
+    let mut out = fs::File::create_new(dir.join(format!("{label}.tsv")))?;
+    writeln!(out, "seed\tcalls\tdecision_ns\tsamples\titerations\tpartial\tforced\tfallback\tpreviews\tunsupported\teligible")?;
+    Ok(out)
+}
+
+fn record(out: &mut fs::File, seed: u64, row: &Report) -> Result<()> {
+    writeln!(out, "{seed}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", row.calls, row.ns,
+        row.samples, row.iterations, row.partial, row.forced, row.fallback, row.previews, row.unsupported, row.eligible)?;
+    Ok(())
+}
+
+fn fit(source: &Teams, manifest: &Manifest, path: &Path, dir: &Path, soft: bool) -> Result<(Student, [u8; 32])> {
+    let label = if soft { "soft" } else { "hard" };
+    let mut out = if soft { Some(costs(dir, "train")?) } else { None };
+    let mut examples = Vec::new();
+    let mut digest = read(source, manifest, path, TRAIN, Purpose::Learn { soft }, |seed, mut row| {
+        if let Some(out) = &mut out { record(out, seed, &row)?; }
+        examples.append(&mut row.examples);
+        Ok(())
+    })?;
+    let raw = digest.digest();
+    digest.write(label.as_bytes());
+    eprintln!("{label} examples={} corpus={}", examples.len(), hex(&digest.digest()));
+    let model = Student::fit(&mut examples, true, digest.digest())?;
+    let student = Student::decode(&model)?;
+    fs::write(dir.join(format!("{label}.txt")), model)?;
+    Ok((student, raw))
+}
+
+fn compare(train: &Path, test: &Path, dir: &Path) -> Result<()> {
+    let engine = Projection::new(TEACHER)?;
+    let manifest = identity(&engine);
+    let source = Teams::gen9ou_sets()?;
+    distinct(&source)?;
+    let (soft, first) = fit(&source, &manifest, train, dir, true)?;
+    let (hard, second) = fit(&source, &manifest, train, dir, false)?;
+    if first != second { return Err("training traces changed between fits".into()); }
+    let student = Student::decode(include_str!("../../../../crates/porygon/tests/fixtures/student32.txt"))?;
+    let agents: [&dyn Agent; 4] = [&soft, &hard, &student, &engine.fallback];
+    let names = ["soft", "hard", "student32", "exchange48"];
+    let mut totals = costs(dir, "test")?;
+    let mut scores = fs::File::create_new(dir.join("scores.tsv"))?;
+    writeln!(scores, "seed\tpolicy\teligible\tagree\tmass")?;
+    let mut data = Vec::new();
+    let mut eligible = 0;
+    let mut hits = [0; 4];
+    let digest = read(&source, &manifest, test, TEST, Purpose::Compare(agents), |seed, row| {
+        record(&mut totals, seed, &row)?;
+        let mass = row.mass.map(|x| x / row.eligible.max(1) as f64);
+        for i in 0..4 {
+            hits[i] += row.agreement[i];
+            writeln!(scores, "{seed}\t{}\t{}\t{}\t{}", names[i], row.eligible, row.agreement[i], mass[i])?;
+        }
+        eligible += row.eligible;
+        data.push(mass);
+        Ok(())
+    })?;
+    let mut result = fs::File::create_new(dir.join("comparison.txt"))?;
+    writeln!(result, "games={} eligible={eligible} test={}", data.len(), hex(&digest.digest()))?;
+    let means = [0,1,2,3].map(|i| data.iter().map(|row| row[i]).sum::<f64>() / data.len() as f64);
+    for i in 0..4 {
+        writeln!(result, "{} {} mass={:.8} agree={}", names[i], agents[i].name(), means[i], hits[i])?;
+    }
+    let mut selected = None;
+    for i in 0..2 {
+        let mut passed = true;
+        for j in 2..4 {
+            let diffs = data.iter().map(|r| r[i]-r[j]).collect::<Vec<_>>();
+            let (mean, se) = intervention::estimate(&diffs);
+            let lower = intervention::lower_at(&diffs, 80.);
+            writeln!(result, "{} vs {} gain={mean:.8} se={se:.8} lower={lower:.8}", names[i], names[j])?;
+            passed &= lower > 0.;
+        }
+        if passed && selected.is_none_or(|k| means[i] > means[k]) { selected = Some(i); }
+    }
+    writeln!(result, "selected={}", selected.map_or("none", |i| names[i]))?;
+    Ok(())
+}
+
+pub(super) fn run(train: &Path, test: &Path, dir: &Path) -> Result<()> {
+    if dir.try_exists()? { return Err(format!("{dir:?} exists").into()); }
+    let staging = dir.with_file_name(format!(".distill-{}.pending", std::process::id()));
+    fs::create_dir(&staging)?;
+    let result = compare(train, test, &staging).and_then(|()| {
+        interrupt::checkpoint();
+        fs::rename(&staging, dir)?;
+        Ok(())
+    });
+    if result.is_err() { fs::remove_dir_all(staging)?; }
+    result
+}
+
+#[test]
+fn samples_have_equal_weight_and_keep_unvisited_options() {
+    let mut report = Report::default();
+    let p = distribution("1000,0,0;0,4000,0;500,500,0", 3, &mut report).unwrap();
+    assert_eq!(p, [0.5, 0.5, 0.]);
+    assert_eq!((report.samples, report.iterations, report.partial), (3,6000,1));
+    for bad in ["", "0,0", "1000", "1000,0,0", "1,999;1000,0", "999,0", "x,y", "4294967295,1",
+                "1000,0;4000,0;1000,0;4000,0;3000,0;1000,0"] {
+        assert!(distribution(bad, 2, &mut Report::default()).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn preview_order_must_be_a_complete_permutation() {
+    assert_eq!(action("team 324561", &[], true), Some(Choice::team(&[2,1,3,4,5,0])));
+    for bad in ["team 1234567","team 123455","team 023456","team 12345","team 12345t"] {
+        assert_eq!(action(bad, &[], true), None);
+    }
+}
+
+#[test]
+fn split_rosters_are_disjoint_from_the_teacher_prior() {
+    distinct(&Teams::gen9ou_sets().unwrap()).unwrap();
+}
+
+#[test]
+fn replay_requires_matching_roles_menus_counts_and_digest() {
+    let seed = super::SMOKE.start;
+    let source = Teams::gen9ou_sets().unwrap();
+    let teams = continuations::matchup(&source, seed).unwrap();
+    let engine = Projection::new(TEACHER).unwrap();
+    let manifest = identity(&engine);
+    let teacher = super::Teacher { engine: &engine, trace: Mutex::new(String::new()) };
+    let game = Runner::new([&teacher; 2]).run(teams.clone(), seed, None).unwrap();
+    let trace = teacher.trace.into_inner().unwrap();
+    let row = format!("{seed}\t{}\t{}\t{}{trace}", game.outcome.as_str(), game.turns, game.decisions.len());
+    let line = format!("{}\t{row}", checksum(&manifest, seed, game, &row));
+    let check = |text: &str| replay(&manifest, teams.clone(), seed, text, Purpose::Learn { soft: true });
+    let result = check(&line).unwrap();
+    assert_eq!(result.previews, 2);
+    assert_eq!(result.examples.len(), result.eligible);
+    assert!(result.eligible > 0);
+    assert_eq!(result.calls, result.eligible + result.previews + result.forced + result.fallback + result.unsupported);
+    for changed in [line.replacen("P1|", "P2|", 1), line.replacen("team ", "team 0", 1),
+                    line.replacen(',', ",1,", 1), format!("bad\t{row}"), format!("{line}\textra")] {
+        assert!(check(&changed).is_err());
+    }
+}

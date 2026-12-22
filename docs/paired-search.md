@@ -676,3 +676,35 @@ mass, breaking ties toward the soft target. Also report top-choice
 agreement. This measures imitation only. Evaluate any use of the model
 to allocate search on fresh games, including an allocation control
 without the model, before considering a second generation.
+
+### Replaying a distillation block
+
+Build the search probe from the collection revision. Its identity binds
+the Visits source, fallback, probe manifest, collector and runner.
+One line per game holds a checksum, seed, outcome, turns, accepted
+decision count and all agent calls in order. A call holds the seat,
+canonical action, process nanoseconds and comma-separated visit counts
+in visible slot order. Semicolons separate samples. Preview columns
+correspond to lead slots 1 through 6. A leading minus marks a forced
+choice or fallback and excludes any unfinished root from training.
+The checksum binds the exact accepted action shard and the trace,
+including retries. Verification uses the visible menu on each call,
+checks sample totals and the chosen maximum, and replays to termination.
+Search uses a clock and private random draws. Retain the original
+traces to reproduce training.
+
+```sh
+cargo build --locked --offline --release --manifest-path probes/search/Cargo.toml --target-dir target/search --bin porygon-search
+s=target/search/release/porygon-search
+"$s" distill collect 442368000 4 > smoke.tsv 2> smoke.log
+"$s" distill collect 445644800 32 > first.tsv 2> first.log
+"$s" distill fit train.tsv test.tsv models
+```
+
+For the full run, collect blocks of 32 at each start plus 32 times the
+block index. Concatenate the 64 training blocks and 16 test blocks
+separately in seed order. Publish only completed blocks. An interrupted
+collector discards the in-memory block. Use an absent output directory
+for fitting. Both fits must read the same training corpus. The scorer
+returns per-game costs, shares and agreement alongside the two models
+and the four simultaneous lower bounds.

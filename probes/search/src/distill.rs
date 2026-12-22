@@ -1,0 +1,139 @@
+use super::{Agent, BattleRng, Choice, Fnv1a, LegalActions, PlayerView, Policy, Projection,
+    Request, Teams, continuations, hex, interrupt, map, read_clock};
+use pikapro::SideId;
+use pikapro_protocol::format_choice;
+use poke_engine::mcts::MctsResult;
+use porygon::{Manifest, Runner, Shard, engine::RecordedBattle, play_verified};
+use std::{fmt::Write, io::Write as _, ops::Range, sync::Mutex};
+
+mod fit;
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+const TEACHER: Policy = Policy::PacedVisits(11);
+const SMOKE: Range<u64> = 442368000..442368004;
+const TRAIN: Range<u64> = 445644800..445646848;
+const TEST: Range<u64> = 448921600..448922112;
+
+pub const HELP: &str = "porygon-search distill collect FIRST COUNT
+  Collect 1..32 consecutive Paced Visits self-play games as a checked block on stdout.
+  Ranges start at 442368000 (4 smoke), 445644800 (2048 fit) and 448921600 (512 test).
+  Example: porygon-search distill collect 442368000 4 > smoke.tsv
+porygon-search distill fit TRAIN.tsv TEST.tsv NEW_DIR
+  Replay complete ranges in seed order. Write hard and soft models, held-out scores and costs.
+  Ctrl-C stops at a decision boundary. Rerun the interrupted block before combining.";
+
+fn range(first: u64, count: u64) -> Option<Range<u64>> {
+    let end = first.checked_add(count)?;
+    ((1..=32).contains(&count) && [SMOKE, TRAIN, TEST].iter()
+        .any(|r| r.contains(&first) && end <= r.end)).then_some(first..end)
+}
+
+fn identity(engine: &Projection) -> Manifest {
+    let mut hash = Fnv1a::new();
+    hash.write(engine.name().as_bytes());
+    hash.write(include_bytes!("distill.rs"));
+    hash.write(include_bytes!("../../../crates/porygon/src/engine.rs"));
+    Manifest::gen9ou("pikapro-teams:sets", format!("visits-selfplay-{}", hex(&hash.digest())))
+}
+
+fn checksum(manifest: &Manifest, seed: u64, game: RecordedBattle, trace: &str) -> String {
+    let tape = Shard::new(manifest, seed, false, game.outcome, game.turns, game.decisions);
+    let mut hash = Fnv1a::new();
+    hash.write(&tape.encode());
+    hash.write(trace.as_bytes());
+    hex(&hash.digest())
+}
+
+fn menu(legal: &LegalActions) -> Vec<Choice> {
+    if matches!(legal.request(), Request::TeamPreview { bring: 6 }) {
+        super::PARTY.into_iter().filter_map(|i| map(super::Action::Switch(i), legal)).collect()
+    } else {
+        legal.slot(0).iter().copied().map(Choice::single).collect()
+    }
+}
+
+fn counts(result: &MctsResult, legal: &LegalActions, menu: &[Choice]) -> Option<Vec<u32>> {
+    let mut row = vec![None; menu.len()];
+    for entry in &result.s1 {
+        let choice = map(entry.move_choice, legal)?;
+        let index = menu.iter().position(|&x| x == choice)?;
+        if row[index].replace(entry.visits).is_some() { return None; }
+    }
+    let row: Vec<_> = row.into_iter().map(Option::unwrap_or_default).collect();
+    (row.iter().sum::<u32>() == result.iteration_count).then_some(row)
+}
+
+struct Teacher<'a> {
+    engine: &'a Projection,
+    trace: Mutex<String>,
+}
+
+impl Agent for Teacher<'_> {
+    fn name(&self) -> &str { self.engine.name() }
+
+    fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+        interrupt::checkpoint();
+        let choices = menu(legal);
+        let mut samples = Vec::new();
+        let begin = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)?;
+        let (chosen, searched) = self.engine.select(v, legal, rng, |sample| {
+            samples.push(counts(sample, legal, &choices));
+        })?;
+        let elapsed = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)?.checked_sub(begin)?;
+        let mut trace = self.trace.lock().ok()?;
+        write!(trace, "\t{:?}|{}|{}|", v.me, format_choice(&chosen, 1), elapsed.as_nanos()).ok()?;
+        if !searched { trace.push('-'); }
+        for (sample, row) in samples.into_iter().enumerate() {
+            if sample != 0 { trace.push(';'); }
+            for (index, visits) in row?.into_iter().enumerate() {
+                if index != 0 { trace.push(','); }
+                write!(trace, "{visits}").ok()?;
+            }
+        }
+        Some(chosen)
+    }
+}
+
+fn collect(seeds: Range<u64>) -> Result<()> {
+    let engine = Projection::new(TEACHER)?;
+    let manifest = identity(&engine);
+    let source = Teams::gen9ou_sets()?;
+    let mut block = String::new();
+    for seed in seeds {
+        interrupt::checkpoint();
+        let teacher = Teacher { engine: &engine, trace: Mutex::new(String::new()) };
+        let teams = continuations::matchup(&source, seed)?;
+        let game = play_verified(&Runner::new([&teacher; 2]), teams.clone(), seed)?;
+        let trace = teacher.trace.into_inner().map_err(|_| "lost trace")?;
+        let mut row = format!("{seed}\t{}\t{}\t{}", game.outcome.as_str(), game.turns, game.decisions.len());
+        row.push_str(&trace);
+        let line = format!("{}\t{row}", checksum(&manifest, seed, game, &row));
+        fit::replay(&manifest, teams, seed, &line, fit::Purpose::Check)?;
+        writeln!(block, "{line}")?;
+    }
+    interrupt::checkpoint();
+    std::io::stdout().lock().write_all(block.as_bytes())?;
+    Ok(())
+}
+
+pub fn run(args: &[String]) -> Result<()> {
+    interrupt::watch_signals()?;
+    match args {
+        [cmd, first, n] if cmd == "collect" => {
+            let seeds = first.parse().ok().and_then(|start| range(start, n.parse().ok()?)).ok_or(HELP)?;
+            collect(seeds)
+        }
+        [cmd, train, test, dir] if cmd == "fit" => fit::run(train.as_ref(), test.as_ref(), dir.as_ref()),
+        _ => Err(HELP.into()),
+    }
+}
+
+#[test]
+fn blocks_cannot_cross_a_split_or_wrap_the_seed() {
+    assert_eq!(range(SMOKE.start, 4), Some(SMOKE));
+    assert_eq!(range(TEST.end-32, 32), Some(TEST.end-32..TEST.end));
+    for (first, n) in [(0,1), (SMOKE.start,5), (TRAIN.start,0), (TRAIN.start,33),
+                        (TRAIN.end-2,3), (TEST.end,1), (u64::MAX,1)] {
+        assert_eq!(range(first,n), None);
+    }
+}

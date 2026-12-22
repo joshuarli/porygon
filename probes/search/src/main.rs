@@ -2,6 +2,7 @@
 #[path = "../../../crates/porygon/examples/arena.rs"]
 mod arena;
 mod continuations;
+mod distill;
 mod reanalysis;
 mod intervention;
 mod interrupt;
@@ -438,8 +439,9 @@ impl Projection {
         Some(scores)
     }
 
-    fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
-        let scores = self.rank(v, legal, rng)?;
+    fn choose(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
+              observe: impl FnMut(&poke_engine::mcts::MctsResult)) -> Option<Choice> {
+        let scores = self.rank_observed(v, legal, rng, observe)?;
         let best = scores.iter().max_by(|a,b| a.1.total_cmp(&b.1))?;
         let leader = map(best.0, legal)?;
         if let Some(judge) = &self.judge
@@ -467,19 +469,20 @@ impl Projection {
 }
 
 impl Projection {
-    fn select(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
+    fn select(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng,
+              observe: impl FnMut(&poke_engine::mcts::MctsResult)) -> Option<(Choice, bool)> {
         if !matches!(legal.request(), Request::TeamPreview { .. }) && legal.slot(0).len() == 1 {
-            return Some(Choice::single(legal.slot(0)[0]));
+            return Some((Choice::single(legal.slot(0)[0]), false));
         }
-        if let Some(c) = self.choose(v, legal, rng) {
+        if let Some(c) = self.choose(v, legal, rng, observe) {
             eprintln!("searched {:?}", legal.request());
-            return Some(c);
+            return Some((c, true));
         }
         eprintln!("fallback {:?}", legal.request());
         match self.policy {
             Policy::HeuristicFallback => porygon::agents::Heuristic.decide(v, legal, rng),
             _ => self.fallback.decide(v, legal, rng),
-        }
+        }.map(|choice| (choice, false))
     }
 }
 
@@ -488,7 +491,7 @@ impl Agent for Projection {
     fn decide(&self, v: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Option<Choice> {
         reanalysis::checkpoint();
         let start = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)?;
-        let choice = self.select(v, legal, rng);
+        let choice = self.select(v, legal, rng, |_| {}).map(|(choice, _)| choice);
         let cost = read_clock(libc::CLOCK_PROCESS_CPUTIME_ID)?.checked_sub(start)?;
         eprintln!("projection_cpu_ns {}", cost.as_nanos());
         choice
@@ -528,6 +531,7 @@ Example: PORYGON_SEARCH=calibrated-sets porygon-search projection simple 5 250 3
 {}
 {}
 {}
+{}
 porygon-search collect DIR... > rows
 porygon-search transfer V7_DIR... > comparison.tsv
 porygon-search stability V7_DIR... > repeats.tsv
@@ -536,8 +540,11 @@ porygon-search relabel REPEATS V7_DIR... > targets.tsv
 porygon-search fit-search value|policy TARGETS V7_DIR... > model
 porygon-search score-search MODEL TRANSFER V7_DIR... > decisions.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
-Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP, intervention::HELP, posterior::HELP);
+Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP, intervention::HELP, posterior::HELP, distill::HELP);
         return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some("distill") {
+        return distill::run(&std::env::args().skip(2).collect::<Vec<_>>());
     }
     if std::env::args().nth(1).as_deref() == Some(intervention::COMMAND) {
         let args = std::env::args_os().skip(2).collect::<Vec<_>>();

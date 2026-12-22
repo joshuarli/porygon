@@ -195,6 +195,10 @@ fn fit(data: &[Option<Row>]) -> Result<Model> {
 }
 
 fn lower(deltas: &[f64]) -> f64 {
+    lower_at(deltas, 20.)
+}
+
+pub(super) fn lower_at(deltas: &[f64], threshold: f64) -> f64 {
     let (mut left, mut right) = (-1., 1.);
     for _ in 0..48 {
         let d = (left + right) / 2.;
@@ -202,12 +206,12 @@ fn lower(deltas: &[f64]) -> f64 {
             let lambda = f64::from(k) / (100. * (1. + d));
             deltas.iter().map(|x| (lambda * (x-d)).ln_1p()).sum::<f64>().exp()
         }).sum::<f64>() / 99.;
-        if evidence >= 20. { left = d; } else { right = d; }
+        if evidence >= threshold { left = d; } else { right = d; }
     }
     left
 }
 
-fn estimate(xs: &[f64]) -> (f64, f64) {
+pub(super) fn estimate(xs: &[f64]) -> (f64, f64) {
     let n = xs.len() as f64;
     let mean = xs.iter().sum::<f64>() / n;
     let se = (xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n * (n-1.))).sqrt();
