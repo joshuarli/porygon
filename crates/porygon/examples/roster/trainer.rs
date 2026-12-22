@@ -239,7 +239,7 @@ pub(super) fn run(bank: &Bank,file: &str) -> Result<()> {
     writeln!(out,"{HEADER}").map_err(|e| e.to_string())?;
     let mut digest = Fnv1a::new();
     for file in [include_bytes!("trainer.rs").as_slice(),include_bytes!("matrix.rs"),
-                 include_bytes!("../roster.rs"),include_bytes!("../arena/lead.rs"),
+                 include_bytes!("../roster.rs"),include_bytes!("catalog.rs"),include_bytes!("../arena/lead.rs"),
                  include_bytes!("../arena/simple.rs"),include_bytes!("../arena/interval.rs"),
                  super::FINGERPRINT.as_bytes(),prior.name().as_bytes()] { digest.write(file); }
     let mut counts = [0;6];

@@ -143,7 +143,7 @@ fn summary(rows: &[Row]) -> [bool;2] {
 pub(super) fn run(bank: &Bank) -> Result<()> {
     let exchange = Exchange::decode(include_str!("../../tests/fixtures/exchange48.txt"))?;
     let mut digest = Fnv1a::new();
-    for input in [include_bytes!("../roster.rs").as_slice(),include_bytes!("matrix.rs"),
+    for input in [include_bytes!("../roster.rs").as_slice(),include_bytes!("catalog.rs"),include_bytes!("matrix.rs"),
                   include_bytes!("../arena/simple.rs"),include_bytes!("../arena/interval.rs"),
                   include_bytes!("../../../../Cargo.lock"),FINGERPRINT.as_bytes(),HEADER.as_bytes()] {
         digest.write(input);

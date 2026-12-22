@@ -2,6 +2,7 @@
 #[path = "../../../crates/porygon/examples/arena.rs"]
 mod arena;
 mod allocation;
+mod clock;
 mod continuations;
 mod distill;
 mod forecast;
@@ -16,6 +17,7 @@ mod posterior;
 #[cfg(test)]
 mod tests;
 
+use clock::read_clock;
 use pikapro::{BattleRng, Choice, Format, Investment, LegalActions, PokemonSet, Request, SlotAction,
     data::{AbilityId, ItemId, MoveId, SpeciesId, Stat, Type, TypeSet}, state::SideCondition as C};
 use pikapro_view::{ItemState, MonView, OwnMoves, PlayerView, PublicSide, PublicVolatiles as V, StatusKind};
@@ -177,15 +179,6 @@ fn restrict_replies(foe: &mut Side, public: &PublicSide) {
     }
 }
 
-fn read_clock(clock: libc::clockid_t) -> Option<Duration> {
-    let mut ts = std::mem::MaybeUninit::uninit();
-    // SAFETY: ts owns aligned, writable storage for one libc timespec.
-    if unsafe { libc::clock_gettime(clock, ts.as_mut_ptr()) } != 0 { return None; }
-    // SAFETY: clock_gettime initialized both fields on success.
-    let time = unsafe { ts.assume_init() };
-    Some(Duration::new(time.tv_sec.try_into().ok()?, time.tv_nsec.try_into().ok()?))
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Policy {
     Visits,
@@ -296,6 +289,7 @@ impl Projection {
         let fallback = Exchange::decode(include_str!("../../../crates/porygon/tests/fixtures/exchange48.txt"))?;
         let mut id = Fnv1a::new();
         id.write(include_bytes!("main.rs"));
+        id.write(include_bytes!("clock.rs"));
         id.write(include_bytes!("../Cargo.lock"));
         id.write(include_bytes!("../Cargo.toml"));
         #[cfg(porygon_leaf)]

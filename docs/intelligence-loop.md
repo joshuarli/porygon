@@ -521,3 +521,54 @@ and 63242240 bytes peak RSS. Binary SHA-256 was
 `1973443250ed73f9af51a3a0d472e07f61159170540ef9bb0c25bf2120110fb2`.
 Run the [lead command](#learning-from-forced-leads) at that revision
 on the original decompressed slates. Expect exit 1 after the digest.
+
+### Team selection at equal work
+
+Freeze the [million-game estimates](#million-game-catalog) before
+building the families. Use a pair of independent Sets parents with
+twelve distinct displayed species. Copy entire members, including
+their moves, ability, item, stats and Tera, without edits. The eight
+choices are the two parents and six crossovers. Masks in order are
+0, 63, 7, 56, 21, 42, 25 and 38. Bit i chooses the second parent's
+member in slot i. Each parental member appears four times. Require
+every resulting team and the independent rival to validate unchanged.
+Reject the family before selection for a repeated roster or invalid
+crossover. Abort on an invalid rival or insufficient valid families.
+
+Use team keys s, s XOR 2^48 and s XOR 2^49 for the parents and rival.
+Exclude every roster in the earlier catalog and intervention checks,
+and four test families at 743833600. For each cell take the first
+16384 valid families in 32768 attempts. Run two panels, each against
+Simple, Exchange48 and Duel, starting at 747110400 with stride 3276800.
+Check both panels before play. Rank without seeing the rival. Compare
+three frozen tables using the identical 48 lookups, additions and
+earliest-maximum selection per family.
+
+* **Stats** uses only summed displayed base stats.
+* **Shuffled** permutes the empirical member values as in the original
+  intervention.
+* **Learned** uses the true member table.
+
+Meter process CPU around single-threaded selection in batches of
+128 families, rotating execution order by batch and cell. Require
+learned CPU within 5% of both controls in each cell. Also compare
+with the better parent according to the same learned table and with
+the first parent. These two restricted controls have no CPU gate.
+
+For a common payoff table play **all eight teams** as heuristic-v2
+in both seats at battle seed s against the same opponent, including
+replay. This isolates the selection decision. Neither an individual
+game's length nor an equal CPU limit on battle play enters that
+comparison. Report 24 simultaneous paired one-sided 95% lower bounds
+using the 99-bet threshold 480. Require every lower bound positive
+and all clocks matched. No replacement after selection. The TSV
+records zero-based choices and each seat's eight half-point scores.
+The family checksum covers the sixteen tapes in mask then seat order.
+
+```sh
+cargo test --release --offline --locked --manifest-path probes/search/Cargo.toml \
+    --target-dir target/search --example draft
+cargo build --release --offline --locked --manifest-path probes/search/Cargo.toml \
+    --target-dir target/search --example draft
+target/search/release/examples/draft trial > family.tsv 2> draft.txt
+```
