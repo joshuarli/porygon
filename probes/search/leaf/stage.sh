@@ -36,7 +36,7 @@ cp -R crates/porygon "$dst/crates/"
 cp -R probes/pikapro "$dst/probes/"
 cp -R probes/search/Cargo.toml probes/search/Cargo.lock probes/search/src probes/search/leaf \
     probes/search/examples probes/search/tests "$probe/"
-cp -R probes/search/evidence/v7-22k "$probe/evidence/"
+cp -R probes/search/evidence/v7-22k probes/search/evidence/v10-paced "$probe/evidence/"
 cp probes/search/evidence/distill/soft.txt "$probe/evidence/distill/"
 cp probes/search/evidence/value/value.txt "$probe/evidence/value/"
 patch -s -F 0 -d "$probe" -p1 < probes/search/leaf/dependency.patch

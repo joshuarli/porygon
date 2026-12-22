@@ -7,6 +7,8 @@ use porygon::{Manifest, Runner, Shard, engine::RecordedBattle, play_verified};
 use std::{fmt::Write, io::Write as _, ops::Range, sync::Mutex};
 
 mod fit;
+#[cfg(porygon_leaf)]
+pub(super) mod replies;
 pub(super) mod value;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -27,7 +29,10 @@ porygon-search distill value TRAIN.tsv TEST.tsv NEW_DIR
   Compare with donor scores using the same projections and one paired observation per game.
   Example: porygon-search distill value train.tsv test.tsv probabilities
 porygon-search distill transfer NEW_DIR
-  Replay both v10 windows. Score the frozen outcome model on Visits requests, by seed pair.";
+  Replay both v10 windows. Score the frozen outcome model on Visits requests, by seed pair.
+porygon-search distill replies TRAIN.tsv TEST.tsv NEW_DIR
+  In a staged donor build, predict replies in Paced Visits and v10 games from public views.
+  Example: porygon-search distill replies train.tsv test.tsv replies";
 
 fn range(first: u64, count: u64) -> Option<Range<u64>> {
     let end = first.checked_add(count)?;
@@ -132,6 +137,8 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         [cmd, train, test, dir] if cmd == "fit" => fit::run(train.as_ref(), test.as_ref(), dir.as_ref()),
         [cmd, dir] if cmd == "transfer" => value::transfer(dir.as_ref()),
+        #[cfg(porygon_leaf)]
+        [cmd, train, test, dir] if cmd == "replies" => replies::run(train.as_ref(), test.as_ref(), dir.as_ref()),
         [cmd, train, test, dir] if cmd == "value" => value::run(train.as_ref(), test.as_ref(), dir.as_ref()),
         _ => Err(HELP.into()),
     }

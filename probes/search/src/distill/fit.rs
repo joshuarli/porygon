@@ -12,6 +12,8 @@ pub(super) enum Purpose<'a> {
     Learn { soft: bool },
     Compare([&'a dyn Agent; 4]),
     Value(&'a Projection),
+    #[cfg(porygon_leaf)]
+    Recover,
 }
 
 #[derive(Default)]
@@ -32,6 +34,8 @@ pub(super) struct Report {
     pub(super) positions: Vec<super::value::Position>,
     pub(super) unavailable: usize,
     pub(super) outcome: Option<porygon::Outcome>,
+    #[cfg(porygon_leaf)]
+    pub(super) tape: Option<porygon::Shard>,
 }
 
 struct Replay<'a> {
@@ -117,6 +121,8 @@ impl Replay<'_> {
         report.eligible += 1;
         match self.purpose {
             Purpose::Check | Purpose::Value(_) => {}
+            #[cfg(porygon_leaf)]
+            Purpose::Recover => {}
             Purpose::Learn { soft } => {
                 report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
             }
@@ -155,6 +161,10 @@ pub(super) fn replay(manifest: &Manifest, teams: [Team; 2], seed: u64, line: &st
     let mut replay = reader.0.into_inner().map_err(|_| "lost replay")?;
     let game = result.map_err(|e| format!("{seed} decision {}: {e}", replay.report.calls))?;
     replay.report.outcome = Some(game.outcome);
+    #[cfg(porygon_leaf)]
+    if matches!(purpose,Purpose::Recover) {
+        replay.report.tape = Some(porygon::Shard::new(manifest,seed,false,game.outcome,game.turns,game.decisions.clone()));
+    }
     if game.outcome.as_str() != winner || game.turns != turns || game.decisions.len() != decisions
         || replay.rows.next().is_some() || checksum(manifest, seed, game, trace) != digest {
         return Err(format!("self-play trace drift at {seed}").into());
@@ -162,13 +172,13 @@ pub(super) fn replay(manifest: &Manifest, teams: [Team; 2], seed: u64, line: &st
     Ok(replay.report)
 }
 
-fn roster(team: &Team) -> Vec<SpeciesId> {
+pub(super) fn roster(team: &Team) -> Vec<SpeciesId> {
     let mut ids = team.sets.iter().map(|s| s.species).collect::<Vec<_>>();
     ids.sort_unstable();
     ids
 }
 
-pub(super) fn distinct(source: &Teams) -> Result<()> {
+pub(super) fn distinct(source: &Teams) -> Result<HashSet<Vec<SpeciesId>>> {
     let mut seen = HashSet::new();
     for seed in 72000..76096 { seen.insert(roster(&source.generate(seed)?)); }
     for seed in super::SMOKE.chain(TRAIN).chain(TEST) {
@@ -177,7 +187,7 @@ pub(super) fn distinct(source: &Teams) -> Result<()> {
         }
     }
     eprintln!("distinct rosters including prior and smoke {}", seen.len());
-    Ok(())
+    Ok(seen)
 }
 
 pub(super) fn read(source: &Teams, manifest: &Manifest, path: &Path, seeds: Range<u64>, purpose: Purpose<'_>,

@@ -145,7 +145,7 @@ fn features(v: &PlayerView<'_>, mon: &MonView, c: &Class) -> Features {
     ]
 }
 
-fn distribution(weights: &Features, rows: &[Features]) -> Vec<f64> {
+pub(super) fn distribution<const N: usize>(weights: &[f64;N], rows: &[[f64;N]]) -> Vec<f64> {
     let mut values: Vec<_> = rows.iter().map(|x| x.iter().zip(weights).map(|(a,b)| a*b).sum::<f64>()).collect();
     let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     for x in &mut values { *x = (*x-max).exp(); }

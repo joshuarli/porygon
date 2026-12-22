@@ -7,7 +7,7 @@ use poke_engine::{choices::MoveCategory, engine::{damage_calc::type_effectivenes
 use porygon::{Outcome, contract::splitmix64};
 use std::{fs, io::Write, path::Path};
 
-const CORPUS: &str = "visits-selfplay-727d9116ddc65c453e3e60fc8a0e7912dbdb1a36cd433593e2c80296937ddcfb";
+pub(super) const CORPUS: &str = "visits-selfplay-727d9116ddc65c453e3e60fc8a0e7912dbdb1a36cd433593e2c80296937ddcfb";
 const WIDTH: usize = 32;
 type Row = [f64; WIDTH];
 

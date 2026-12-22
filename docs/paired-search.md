@@ -1258,3 +1258,57 @@ block with `porygon verify` and run `transfer leaf DIRECTORY`.
 Preflight requires 32608 distinct rosters across the learning, prior,
 development and screen schedules. Positive results still need fresh
 replication before a new generation can use the policy.
+
+## Predicting replies from both players' information
+
+A sampled search gives the simulated opponent our exact team. Test
+whether concealing our unrevealed sets improves the reply distribution.
+Hold the sampled opponent fixed in five paired worlds. For each world
+run 1000 iterations twice with the same donor RNG seed and ordinary
+evaluator. For the second search regenerate our six sets independently
+from the 4096-team prior subject to the public record. Rebuild HP,
+conditions, boosts and move restrictions from that record. Never use
+our private menu to filter the masked search. The first search retains
+the normal menu filter. This tests information available to a modeled
+opponent. Both variants are approximate and neither receives the actual
+opposing sets.
+
+Replay the archived Paced Visits traces with their original manifest.
+Score both seats on turns 1, 5, 9 and so on, requiring a move request
+with at least two shown actions. Generate forecasts before replaying
+the rival seat for the label. Identify switches by species and moves
+by name and Tera use, independent of roster and move ordering. Track
+the union of projected replies. If the actual action is absent its
+mass is zero and it still contributes to the multiclass Brier loss.
+Split top credit over ties. Record projections without support separately.
+
+Use the 2048 self-play games for fitting. Compare raw opposing visit
+shares from each search and two softmax models trained on actual
+Visits actions. The control fits the Tera and switch indicators, fraction
+of full worlds offering the action, pooled visit share, its square root
+and scaled log, fraction of worlds leading the visits and mean score
+advantage over the visited average. The second fit adds the five
+corresponding search statistics from the masked worlds. Use 24 epochs
+in seed order with rate 0.04 divided by the square root of the epoch
+and weight penalty 0.0005. Fit only supported labels. No v10 labels
+enter either model.
+
+Require at least 90% coverage of selected requests and a forecast for
+at least 98% of seed groups on every split. Compare the joint fit with
+raw and calibrated full-information replies on the 512 test games and
+the 512 distinct v10 seed pairs. Average scored requests within a seed.
+Groups with no forecast have zero paired gain and are excluded from
+descriptive means. Divide Brier differences by two for the 99-bet
+bound and rescale afterwards. Require all four lower bounds positive
+at threshold 80. These are development diagnostics on archived games,
+with no live strength claim.
+
+```sh
+probes/search/leaf/stage.sh predict
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg porygon_leaf"
+cargo build --offline --locked --release --manifest-path .work/tmp/predict/probes/search/Cargo.toml --target-dir target/search-leaf --bin porygon-search
+for split in train test; do
+  gzip -dc "probes/search/evidence/distill/$split-traces.tsv.gz" >".work/tmp/predict/$split.tsv"
+done
+target/search-leaf/release/porygon-search distill replies .work/tmp/predict/train.tsv .work/tmp/predict/test.tsv .work/tmp/predict/output
+```
