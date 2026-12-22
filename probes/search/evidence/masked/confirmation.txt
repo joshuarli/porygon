@@ -1,0 +1,3 @@
+confirmation pairs=256 digest=3499a5765aa858bbecd3321479ad8ee24766528289401d3955afb19966ddaf5e matched=true
+fit Meter { ns: 401186859000, peak: 60394000, calls: 15846, samples: 140735, iterations: 259460800, partial: 97, forced: 415, fallback: 209 }
+base Meter { ns: 395961015000, peak: 60333000, calls: 15700, samples: 140278, iterations: 341926100, partial: 68, forced: 372, fallback: 206 }

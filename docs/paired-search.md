@@ -2211,6 +2211,19 @@ Shorten each of those two limits to 3.4 ms for the masked model
 only. Keep the three fixed batches. Use two workers for confirmation
 and no further correction.
 
+### Masked confirmation
+
+At 486ad28 the staged executable with SHA-256
+`4883ab3c58e72657b888774f6a8b83368874bf41dbd525eaf488ef672ca35d9e`
+[passed confirmation](../probes/search/evidence/masked/confirmation.txt)
+on [512 games](../probes/search/evidence/masked/confirmation.tar.gz).
+All replayed. Masked used 401.187 CPU s versus 395.961 (+1.32%).
+The [ledger](../probes/search/evidence/masked/confirmation-work.tsv)
+includes 64031400 iterations for the public forecasts, with 12802
+complete forecasts and 151 discarded. The two workers used 800.23
+CPU s in 473.20 s elapsed. Peak process RSS was 29540352 bytes.
+Keep the 3.4 ms limits and two workers for both scoring windows.
+
 ## Predicting the parent's final choice
 
 Use the [parent archive](#self-play-with-the-first-fitted-filter)
