@@ -1457,3 +1457,66 @@ matched. The control preserved the volatile during Ting-Lu's move
 at 901121877 P2 request 33 and Bisharp's at 904397318 P2 request
 6. The latter lost its warning on request 7. No live adapter or
 benchmark changed.
+
+## Testing v11 damage inference across switches
+
+Use the same 16 fitted channels as for the [order check](#checking-v11-move-order-against-recorded-items).
+An empty intersection is the warning that a reverse damage check
+would reject every remaining possibility. Foul Play retains the
+pool in that case. Count events by seed, Foul Play seat, receiving
+request, direction, turn and move. Compare controls on copies of
+the same complete games. No control changes v11 or its scores.
+
+| Channel sample | Games | Empty intersections | With control | Newly empty |
+|---|---:|---:|---:|---:|
+| A, stages | 4096 | 128 | 111 | 0 |
+| B, stages | 4096 | 112 | 96 | 0 |
+| A, public Tera on entry | 142 | 35 | 29 | 0 |
+| B, public Tera on entry | 150 | 17 | 17 | 0 |
+
+The [stage comparison](../probes/search/evidence/oracle/v11-stages.tsv.gz)
+cleared 30 critical hits in 24 games and three noncritical Sacred
+Sword hits in three games. For the 207 warnings common to both
+runs, set counts and the distinct reported maxima for the hitting
+side and critical flag were unchanged. A dash in either control
+column means no empty intersection at that key. It gives no set
+count or new damage maximum for a successful check.
+
+For the [return comparison](../probes/search/evidence/oracle/v11-entry.tsv.gz)
+keep whole games with a literal `|Zoroark` in the original channel.
+On opponent switch or drag, replace the stored type with the
+public Tera tag or clear it if missing. Apply it to a copy for the
+next roll only when the inferred Zoroark form lacks Tera. The
+[58 changed pool checks](../probes/search/evidence/oracle/v11-restore.tsv.gz)
+span five games. The six cleared warnings occurred at 901120590
+P2 request 27, 901121056 P1 requests 20 (both directions) and
+24, and 901121608 P1 requests 20 and 36. None of the other 46
+warnings changed pool size or maxima. These games overlap the
+stage sample. Do not add the results.
+
+A separate [Illusion control](../probes/search/evidence/oracle/v11-illusion.tsv.gz)
+skipped the damage check when the same active slot explicitly
+ended its disguise in the event sequence. There were 42 such
+events in 40 games. The original check reduced 26 team pools,
+emptying 23, and reduced three Smogon pools. The skipped checks
+preserved all 84 pools. Earlier changes also altered the incoming
+sizes of two team pools. The number of rejected sets can be
+positive even if Foul Play kept every set after the warning.
+Preserving the pool does not establish the real identity or an
+improvement in play.
+
+```sh
+python3 tools/foul_play_audit.py --adapter v11 --roll-inputs "$PRIOR" < a0.channel
+python3 tools/foul_play_audit.py --adapter v11 --roll-inputs --control stages "$PRIOR" < a0.channel
+python3 tools/foul_play_audit.py --adapter v11 --roll-inputs --control entry "$PRIOR" < a0.fox
+python3 tools/foul_play_audit.py --adapter v11 --illusions "$PRIOR" < a0.fox
+python3 tools/foul_play_audit.py --adapter v11 --illusions --control illusion "$PRIOR" < a0.fox
+```
+
+Retain the full-game baseline rows for the same seed and seat as
+the entry replay. The entry control writes changed checks to stderr.
+Join Illusion rows on the same event key plus pool. Two workers
+took 3825.87 s elapsed, 6205.67 CPU s and 79527936 bytes peak RSS
+for both full passes, then 235.36 s elapsed, 422.39 CPU s and
+76611584 bytes peak RSS for the subset controls including the
+Throat Chop replay.

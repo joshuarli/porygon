@@ -216,8 +216,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    cleared ten other v8 checks across Unaware, Tablets of Ruin and
    Comatose. [Stage and Tera controls](arena.md#stage-and-tera-ghost-controls)
    cleared four v10 checks on the original prior. The expanded prior
-   cleared three more on its own. Test public Illusion history
-   across switches and qualify any combined
+   cleared three more on its own. Across [8192 v11 games](arena.md#testing-v11-damage-inference-across-switches),
+   the stages control cleared 33 warnings. Public Tera on reentry
+   cleared six within the 292-game Zoroark subset. Qualify combined
    corrections on untouched channels. Preserve the benchmark prior.
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.
