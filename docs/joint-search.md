@@ -110,3 +110,36 @@ and CPU gates. The [reply reservation](../probes/search/evidence/replies/windows
 also excluded these rosters from both subsequent reply windows.
 If the confirmation misses, stop this schedule. Calibration scores
 are ineligible for promotion.
+
+### Confirmation and frozen screen
+
+On the final [3072 replays](../probes/search/evidence/joint/confirmation.tar.gz)
+all spending comparisons passed. The [ledger](../probes/search/evidence/joint/confirmation.tsv)
+counts three incompatible menus. The shared M5 Max took 1434.65 s
+elapsed, 2804.75 CPU s and 88637440 bytes maximum process RSS.
+
+| Rival | Baseline CPU s | Joint CPU s | Prior CPU s | Rival CPU s in arm order |
+| --- | ---: | ---: | ---: | --- |
+| v10 | 323.806 | 338.987 | 335.718 | 339.407, 353.539, 348.637 |
+| Simple | 243.106 | 240.124 | 244.215 | Unmeasured |
+
+Freeze the 0b07463 executable with ten fixed batches for Paced
+Visits and nine for the shared roots. Alternate arms in blocks
+of 32 fresh pairs, two workers, 32 blocks per window. Prefixes
+`a` and `b` use v10 at 711065600 and 714342400. Use `c` and `d`
+for Simple at 717619200 and 720896000. Require complete mirrored
+replays and the same 5% process CPU tests on each window. The
+displayed-roster check covers 127352 teams including calibration.
+
+Pool both windows per rival. Use the 99-bet lower bound with
+threshold 120 for six one-sided comparisons at 5% family error.
+Require the prior to beat both controls against both rivals.
+Separately report joint versus baseline to isolate the common
+root. This screen cannot promote a teacher. Simple has a different
+budget. Run the transfer checker on all 384 directories together,
+named `a00-base`, `a00-joint`, `a00-prior` through `d31-prior`,
+each with its per-game `cpu.tsv`.
+
+```sh
+cargo run --offline --locked --release -p porygon --example transfer -- joint trials
+```

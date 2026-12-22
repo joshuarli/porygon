@@ -206,6 +206,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    smoke at 543948800, calibrations at 547225600, 550502400 and
    576716800 through 586547200 and all four screen windows from
    553779200 through 563609600. Keep Paced Visits as the teacher.
+   The [common root](joint-search.md#confirmation-and-frozen-screen)
+   met its final calibration. Retire the smoke at 694681600 and
+   calibrations at 697958400 through 707788800, 789708800 and
+   792985600. Test the shared policy and its distilled prior on
+   four frozen windows at 711065600 through 720896000.
    The [reply fits](paired-search.md#reply-prediction-results)
    reduced Brier loss against v10. The extra gain from concealing
    our sets failed the external bound. The [live reply screen](paired-search.md#reply-screen-results)

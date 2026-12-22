@@ -521,7 +521,7 @@ fn matched_challengers(reuse: u128, seeds: u128) -> bool {
 const V9: &str = "fp-v9-6ed2ae50217ee9e4a20bc42ba8803cb170776badc0de8ee6eac53da96b85440a-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
 
 #[derive(Clone,Copy,Eq,PartialEq)]
-enum SearchSchedule { Allocation, Forecast, Leaf, Replies, Support }
+enum SearchSchedule { Allocation, Forecast, Leaf, Replies, Support, Joint }
 
 struct SearchTrial {
     schedule: SearchSchedule,
@@ -587,12 +587,23 @@ const SUPPORT: SearchTrial = SearchTrial {
     starts: [[675020800,678297600],[681574400,684851200]],
 };
 
+const JOINT: SearchTrial = SearchTrial {
+    schedule: SearchSchedule::Joint,
+    driver: "7734f8607763907384d16a5394b8494519abef6bfe1be6f149f193d61058fc41",
+    base: "projection-",
+    arms: [("base","PacedVisits(10)-570aeadb91976b75f689f7a01ab7b6716eea781cc997c4c45303d66b8a0e0c45"),
+        ("joint","PacedVisits(9)-570aeadb91976b75f689f7a01ab7b6716eea781cc997c4c45303d66b8a0e0c45-joint-visits-8cbf0e2335679ed172f6577dcea15175a41fd92fc1969beb50d22c16d3ca45d1"),
+        ("prior","PacedVisits(9)-570aeadb91976b75f689f7a01ab7b6716eea781cc997c4c45303d66b8a0e0c45-prior-visits-361976149ab465b0c6ee2def515393b810a338e38b5528f0caf4539d4f3825f7")],
+    opponent: FORECAST.opponent,
+    starts: [[711065600,714342400],[717619200,720896000]],
+};
+
 type SearchWindow = (&'static str, &'static str, [&'static str;2], [u64;2], usize);
 
 impl SearchTrial {
     fn windows(&self) -> [SearchWindow;2] {
         let pairs = match self.schedule {
-            SearchSchedule::Leaf | SearchSchedule::Replies | SearchSchedule::Support => 32,
+            SearchSchedule::Leaf | SearchSchedule::Replies | SearchSchedule::Support | SearchSchedule::Joint => 32,
             SearchSchedule::Allocation | SearchSchedule::Forecast => 16,
         };
         [(self.opponent.0, self.opponent.1, ["a","b"], self.starts[0], pairs),
@@ -607,7 +618,7 @@ fn search_draws(schedule: SearchSchedule) -> Result<usize, String> {
 fn search_rosters(schedule: SearchSchedule) -> Result<HashSet<Vec<pikapro::data::SpeciesId>>,String> {
     let source = Teams::gen9ou_sets()?;
     let mut seen = HashSet::new();
-    let wide = schedule==SearchSchedule::Support;
+    let wide = matches!(schedule,SearchSchedule::Support | SearchSchedule::Joint);
     let identity = |t:&Team| {
         if !wide { return roster(t); }
         let mut species = t.sets.iter().map(|s| pikapro_protocol::details_species(s.species)).collect::<Vec<_>>();
@@ -632,7 +643,7 @@ fn search_rosters(schedule: SearchSchedule) -> Result<HashSet<Vec<pikapro::data:
             add(start,128)?;
         }
     }
-    for trial in [&ALLOCATION,&FORECAST,&LEAF,&REPLIES,&SUPPORT] {
+    for trial in [&ALLOCATION,&FORECAST,&LEAF,&REPLIES,&SUPPORT,&JOINT] {
         let pilots: &[(u64,u64)] = match trial.schedule {
             SearchSchedule::Allocation => &[(442368000,4),(445644800,2048),(448921600,512),(458752000,32),(462028800,32)],
             SearchSchedule::Forecast => &[(484966400,4),(488243200,64),(491520000,256),(494796800,256),(498073600,96)],
@@ -640,6 +651,7 @@ fn search_rosters(schedule: SearchSchedule) -> Result<HashSet<Vec<pikapro::data:
                                     (583270400,128),(586547200,128)],
             SearchSchedule::Replies => &[(609484800,4),(612761600,256),(616038400,256)],
             SearchSchedule::Support => &[(655360000,4),(658636800,256),(661913600,256)],
+            SearchSchedule::Joint => &[(694681600,4),(697958400,256),(701235200,256),(704512000,256),(707788800,256),(789708800,256),(792985600,256)],
         };
         for &(first,n) in pilots { add(first,n)?; }
         for (_,_,_,starts,size) in trial.windows() {
@@ -657,12 +669,17 @@ fn search_screen(root: &Path, trial: &SearchTrial) -> Result<(), String> {
         SearchSchedule::Leaf => "leaf",
         SearchSchedule::Replies => "replies",
         SearchSchedule::Support => "support",
+        SearchSchedule::Joint => "joint",
     };
     let arms = trial.arms;
     println!("distinct rosters including prior, calibration and distillation={}", search_draws(trial.schedule)?);
     let mut matched = true;
     let mut improved = true;
-    let threshold = if trial.schedule == SearchSchedule::Leaf { 160. } else { 80. };
+    let threshold = match trial.schedule {
+        SearchSchedule::Leaf => 160.,
+        SearchSchedule::Joint => 120.,
+        _ => 80.,
+    };
     for (label, rival, windows, starts, size) in trial.windows() {
         let mut scores = [Vec::new(), Vec::new(), Vec::new()];
         for (window, first) in windows.into_iter().zip(starts) {
@@ -683,6 +700,11 @@ fn search_screen(root: &Path, trial: &SearchTrial) -> Result<(), String> {
                 println!("{label} {first} {arm} native_ns={} rival_{clock}_us={} matched={}",
                     cost.native_ns, cost.rival_us, relative && external);
             }
+        }
+        if trial.schedule == SearchSchedule::Joint {
+            let endpoint = format!("{label}/joint-vs-base");
+            let shared = report(&endpoint, &scores[1], &scores[0], |_| true, 0., threshold);
+            println!("joint vs base on {label} passed={shared}");
         }
         for i in 0..2 {
             let endpoint = format!("{label}/{}", arms[i].0);
@@ -718,6 +740,12 @@ fn replies_exclude_all_prior_search_windows_and_calibrations() {
 #[test]
 fn wide_search_checks_disclosed_rosters_against_v7_training_and_both_paced_tests() {
     assert_eq!(search_draws(SearchSchedule::Support).unwrap(), 41832 + 61440 + 2 * (14*128+4+512+4096));
+}
+
+#[test]
+fn joint_search_excludes_every_prior_window_and_calibration() {
+    assert_eq!(search_draws(SearchSchedule::Joint).unwrap(),116080 + 2 * (4+1536+4096));
+    assert_eq!(JOINT.windows().map(|w| w.4),[32,32]);
 }
 
 fn guided_screen(root: &Path) -> Result<(), String> {
@@ -784,6 +812,7 @@ transfer forecast DIRECTORY
 transfer leaf DIRECTORY
 transfer replies DIRECTORY
 transfer support DIRECTORY
+transfer joint DIRECTORY
 transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
@@ -808,6 +837,8 @@ Replies tests the fitted distribution against raw visits and unrestricted search
 Example: transfer replies trials
 Support tests systematic sampling against independent draws and the original Visits prior.
 Example: transfer support trials
+Joint tests a common root with and without the distilled prior against Paced Visits.
+Example: transfer joint trials
 Replication tests frozen Lead48 on two fresh panels (see docs/exchange.md).
 Example: transfer replication panels
 Qualification excludes earlier search and native draws before reserving both challenger panels.
@@ -842,6 +873,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("leaf") => return search_screen(Path::new(model), &LEAF),
             Some("replies") => return search_screen(Path::new(model), &REPLIES),
             Some("support") => return search_screen(Path::new(model), &SUPPORT),
+            Some("joint") => return search_screen(Path::new(model), &JOINT),
             Some("openings") => return openings::run(Path::new(model)),
             Some("switches") => return switches::run(Path::new(model)),
             Some("replication") => return replication::run(Path::new(model)),
