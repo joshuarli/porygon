@@ -76,7 +76,7 @@ impl Reservation {
     }
 }
 
-pub(super) fn plan(output: &Path) -> Result<()> {
+fn reserved() -> Result<(Reservation,String)> {
     let mut schedule = Reservation::new()?;
     let prior = schedule.seen.len();
     let mut text = "panel\tpool\tpeer\tblock\tseeds\n".to_owned();
@@ -92,7 +92,32 @@ pub(super) fn plan(output: &Path) -> Result<()> {
     let mut hash = Fnv1a::new();
     hash.write(text.as_bytes());
     eprintln!("prior={prior} distinct={distinct} schedule={}",hex(&hash.digest()));
+    Ok((schedule,text))
+}
+
+pub(super) fn plan(output: &Path) -> Result<()> {
+    let (_,text) = reserved()?;
+    write(output,&text)
+}
+
+fn write(output: &Path,text: &str) -> Result<()> {
     File::create_new(output).and_then(|mut file| file.write_all(text.as_bytes())).map_err(|e| e.to_string())
+}
+
+pub(super) const REPEAT: [(&str,u64,usize);4] = [
+    ("x",796262400,8),("y",799539200,8),("a",802816000,64),("b",806092800,64),
+];
+
+pub(super) fn reserve_replies(output: &Path) -> Result<()> {
+    let (mut schedule,_) = reserved()?;
+    let mut text = String::from("window\tfirst\tpairs\tdistinct\n");
+    for (window,first,blocks) in [("joint-x",789708800,8),("joint-y",792985600,8)].into_iter().chain(REPEAT) {
+        let n = 32*blocks;
+        let draws = schedule.reserve(first,"sets",n,true)?;
+        if !draws.into_iter().eq(first..first+n as u64) { return Err("replication seed drift".into()); }
+        text.push_str(&format!("{window}\t{first}\t{n}\t{}\n",schedule.seen.len()));
+    }
+    write(output,&text)
 }
 
 #[test]
@@ -161,4 +186,84 @@ fn score_bounds_use_pairs_and_map_the_two_extremes() {
     let split = score_bound(&[0,0,1024,0,0]);
     assert!(split>0.35 && split<0.5);
     assert!(split>score_bound(&[512,0,0,0,512]));
+}
+
+const REPLY_THRESHOLD: f64 = 600.;
+
+fn external_bounds(scores: &[f64]) -> (f64,f64) {
+    let mut hist = [0;5];
+    for x in scores { hist[(4.*x) as usize] += 1; }
+    let low = super::lower_at(&hist,REPLY_THRESHOLD);
+    hist.reverse();
+    let high = -super::lower_at(&hist,REPLY_THRESHOLD);
+    ((1.+low)/2.,(1.+high)/2.)
+}
+
+fn comparable(costs: &[super::Cost;3]) -> bool {
+    costs.iter().all(|c| c.matched())
+        && costs[1..].iter().all(|c| super::matched_challengers(c.native_ns,costs[0].native_ns))
+        && super::matched_challengers(costs[2].native_ns,costs[1].native_ns)
+}
+
+pub(super) fn repeat(root: &Path,phase: Phase) -> Result<()> {
+    let trial = &super::REPLIES;
+    let policies = [trial.base.replace("PacedVisits(10)","PacedVisits(11)"),
+        format!("{}{}",trial.base,trial.arms[1].1),format!("{}{}",trial.base,trial.arms[2].1)];
+    let windows = match phase {
+        Phase::Calibration => &REPEAT[..1],
+        Phase::Confirmation => &REPEAT[1..2],
+        Phase::Trial => &REPEAT[2..],
+    };
+    let mut matched = true;
+    let mut cleared = true;
+    for &(window,first,blocks) in windows {
+        let mut scores: [Vec<f64>;3] = Default::default();
+        let mut costs: [super::Cost;3] = Default::default();
+        for block in 0..blocks {
+            for (i,(name,_)) in trial.arms.iter().enumerate() {
+                let dir = root.join(format!("{window}{block:02}-{name}"));
+                scores[i].extend(super::read_measured(&dir,first+32*block as u64,32,&policies[i],
+                    trial.opponent.1,trial.driver,Some(&mut costs[i]))?);
+            }
+        }
+        let passed = comparable(&costs);
+        matched &= passed;
+        println!("first={first} pairs={} matched={passed}",blocks*32);
+        for (i,(name,_)) in trial.arms.iter().enumerate() {
+            let cost = &costs[i];
+            println!("{name} native_ns={} rival_us={} vs_v10={}",cost.native_ns,cost.rival_us,cost.matched());
+            if matches!(phase,Phase::Trial) {
+                let (lower,upper) = external_bounds(&scores[i]);
+                let points = 2.*scores[i].iter().sum::<f64>();
+                let score = points/(2*scores[i].len()) as f64;
+                println!("points={points} score={score:.8} lower={lower:.8} upper={upper:.8}");
+                if i==2 { cleared &= lower>0.50; }
+            }
+        }
+        if matches!(phase,Phase::Trial) {
+            for (i,(name,_)) in trial.arms[..2].iter().enumerate() {
+                cleared &= super::report(&format!("{window}/fit-{name}"),&scores[2],&scores[i],|_| true,0.,REPLY_THRESHOLD);
+            }
+        }
+    }
+    if !matched || !cleared { return Err(format!("reply replication failed: matched={matched} cleared={cleared}")); }
+    Ok(())
+}
+
+#[test]
+fn reply_costs_must_match_each_other_and_external_cpu() {
+    let cost = |n| super::Cost { native_ns:n*1000u128,rival_us:100 };
+    assert!(comparable(&[cost(100),cost(100),cost(105)]));
+    assert!(!comparable(&[cost(100),cost(95),cost(105)]));
+    assert!(!comparable(&[cost(96),cost(96),cost(102)]));
+    assert!(!comparable(&[cost(106),cost(106),cost(106)]));
+}
+
+#[test]
+fn reply_score_interval_reflects_swapped_seats_and_draws() {
+    let scores = [0.,0.25,0.5,0.75,1.].repeat(400);
+    let (lo,hi) = external_bounds(&scores);
+    assert!(lo<0.5 && (1.-lo-hi).abs()<1e-10);
+    assert!(external_bounds(&[0.5;2000]).0>lo);
+    assert!(external_bounds(&[0.5,0.5,0.75].repeat(680)).0>0.5);
 }

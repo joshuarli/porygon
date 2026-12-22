@@ -1475,3 +1475,44 @@ Raw retained 3232309 of 4179843 on its own paths. The fixed
 | b | 1324.239 | 1359.104 | 1360.343 | +2.73% |
 | c | 940.350 | 962.940 | 979.548 | +4.17% |
 | d | 958.702 | 968.911 | 1006.142 | +4.95% |
+
+### Matched v10 replication
+
+Test the external hypothesis separately. Preserve the failed
+multi-opponent gate. Keep the original 3f5e33b staged release,
+`fitted-replies:5`, `raw-replies:5`, v10 environment, 4096-team prior,
+block naming, receipt format and rotating order. Give the unrestricted
+control an extra 1000 iterations in its fourth world with
+`paced-visits:11`. It used less CPU in both earlier windows.
+No trajectory, score or action in the replication may change the
+fit or the filtering rule.
+
+Use `transfer reserve-replies NEW_FILE` to reconstruct the entire
+[challenger reservation](challenger.md) and reject repeated displayed
+rosters across that schedule, two reserved joint-search calibration
+windows, both reply calibrations and both score windows. Use the
+frozen opponent and driver and count every pass and retry. In each
+window require **each** native CPU total within 5% of its v10 total,
+raw and fit within 5% of unrestricted search, and fit within 5% of
+raw. Use 32 pairs per block and a 250 ms cap. For the x calibration
+use eight blocks beginning at 796262400. Reserve y at 799539200
+for a separate spending confirmation. Calibration may assess costs
+only. Use `transfer repeat-cal DIRECTORY` or
+`transfer repeat-confirm DIRECTORY` on extracted receipts.
+
+For the two untouched v10 windows use 64 blocks each at 802816000
+and 806092800, labels a and b. Require complete paired replays in
+both seats. Run `transfer repeat DIRECTORY`. For this replication
+spend a one-sided family error budget of 0.01 on six primary
+comparisons, using threshold 600 for each 99-bet lower bound.
+Require the fit to beat **both** controls and exceed **50%** in
+each window separately. Use a five-bin paired score histogram and
+nine bins for paired differences. Upper bounds and control scores
+are descriptive. Other opponents and generations require independent
+evidence. Do not substitute this test for the earlier Simple result.
+
+The [reservation](../probes/search/evidence/replies/windows.tsv)
+reproduced the challenger schedule digest and ends at 4892567
+distinct displayed rosters. Use two simultaneous blocks for
+calibration with x00-base, x00-raw, x00-fit then rotate one place
+to the left with each block.

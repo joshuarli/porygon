@@ -788,6 +788,8 @@ transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
+transfer reserve-replies NEW_FILE
+transfer repeat-cal|repeat-confirm|repeat DIRECTORY
 transfer challenger-cal|challenger-confirm|challenger DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
@@ -810,6 +812,10 @@ Replication tests frozen Lead48 on two fresh panels (see docs/exchange.md).
 Example: transfer replication panels
 Qualification excludes earlier search and native draws before reserving both challenger panels.
 Example: transfer qualification schedule.tsv
+Reserve-replies checks the v10 replication windows against the entire challenger schedule.
+Example: transfer reserve-replies windows.tsv
+Repeat compares the frozen reply filter with two v10 controls on reserved blocks.
+Example: transfer repeat trials
 Challenger checks v10 CPU spending on calibration, confirmation or two fresh score windows.
 Example: transfer challenger trials
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
@@ -838,6 +844,10 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("switches") => return switches::run(Path::new(model)),
             Some("replication") => return replication::run(Path::new(model)),
             Some("qualification") => return qualification::plan(Path::new(model)),
+            Some("reserve-replies") => return qualification::reserve_replies(Path::new(model)),
+            Some("repeat-cal") => return qualification::repeat(Path::new(model),qualification::Phase::Calibration),
+            Some("repeat-confirm") => return qualification::repeat(Path::new(model),qualification::Phase::Confirmation),
+            Some("repeat") => return qualification::repeat(Path::new(model),qualification::Phase::Trial),
             Some("challenger-cal") => return qualification::external(Path::new(model),qualification::Phase::Calibration),
             Some("challenger-confirm") => return qualification::external(Path::new(model),qualification::Phase::Confirmation),
             Some("challenger") => return qualification::external(Path::new(model),qualification::Phase::Trial),
