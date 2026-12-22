@@ -74,7 +74,7 @@ function begin(id: string, started: Started): void {
   byId('opponent-name').textContent = started.opponent.name;
   const budget = started.opponent.budget_ms;
   byId('opponent-about').textContent =
-    started.opponent.description + (budget === undefined ? '' : ` It thinks for up to ${budget / 1000} seconds.`);
+    started.opponent.description + (budget === undefined ? '' : ` It thinks for up to ${budget / 1000} s.`);
   setThinking(false);
   showPhase(game);
 }

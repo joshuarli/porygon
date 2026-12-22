@@ -6,7 +6,7 @@ repository=https://github.com/pkmn/ps
 revision=4b3cd9db67dc772b6ec4e8dd3d6d69e5ee47d424
 generation=9
 
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 mode=${1:-write}
 case "$mode" in
 write | --check) ;;

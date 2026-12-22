@@ -4,9 +4,13 @@ set -eu
 
 cd -- "$(dirname -- "$0")"
 vendor=../../vendor/pkmn-ps
-inputs=$(find index.html src style tsconfig.vendor.json build.sh bundle.mjs package.json pnpm-lock.yaml \
-    pnpm-workspace.yaml "$vendor" -type f | LC_ALL=C sort | xargs sha256sum | sha256sum)
-if test -f dist/index.html && test "$(cat .built 2>/dev/null)" = "$inputs"; then
+files=$(find index.html src style tsconfig.vendor.json build.sh bundle.mjs package.json pnpm-lock.yaml \
+    pnpm-workspace.yaml "$vendor" -type f)
+files=$(printf '%s\n' "$files" | LC_ALL=C sort)
+inputs=$(printf '%s\n' "$files" | xargs sha256sum)
+inputs=$(printf '%s\n' "$inputs" | sha256sum)
+built=$(cat .built 2>/dev/null) || built=
+if test -f dist/index.html && test "$built" = "$inputs"; then
     exit 0
 fi
 
