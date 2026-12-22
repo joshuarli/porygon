@@ -259,6 +259,8 @@ struct Projection {
     forecast: Option<distill::value::Forecast>,
     #[cfg(porygon_leaf)]
     leaf: Option<leaf::Evaluator>,
+    #[cfg(porygon_leaf)]
+    replies: Option<distill::replies::live::Filter>,
     judge: Option<porygon::student::Student>,
     prior: HashMap<SpeciesId, Vec<PokemonSet>>,
     posterior: Option<(posterior::Pool, posterior::Model)>,
@@ -307,6 +309,8 @@ impl Projection {
         Ok(Self { policy, prior, posterior, fallback, judge: None, allocation: None, forecast: None,
             #[cfg(porygon_leaf)]
             leaf: None,
+            #[cfg(porygon_leaf)]
+            replies: None,
             name: format!("projection-{policy:?}-{}", hex(&id.digest())) })
     }
 
@@ -415,6 +419,10 @@ impl Projection {
                      mut record: Option<&mut Vec<forecast::Sample>>) -> Option<Vec<(Action, f64)>> {
         if matches!(legal.request(), Request::Move) && !matches!(v.own.active[0]?.moves, OwnMoves::Moves(_)) {
             return None;
+        }
+        #[cfg(porygon_leaf)]
+        if legal.request()==Request::Move && let Some(filter) = &self.replies {
+            return filter.rank(self,v,legal,rng,observe);
         }
         let mut scores: Vec<(Action, f64)> = Vec::new();
         let start = Instant::now();
@@ -587,7 +595,7 @@ porygon-search score-search MODEL TRANSFER V7_DIR... > decisions.tsv
 porygon-search fit-pairs one|eight ROWS DIR... > model
 Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 252313600 2 trial", reanalysis::HELP, intervention::HELP, posterior::HELP, distill::HELP);
         #[cfg(porygon_leaf)]
-        println!("{}", leaf::HELP);
+        println!("{}\n{}", leaf::HELP,distill::replies::live::HELP);
         return Ok(());
     }
     if std::env::args().nth(1).as_deref() == Some("distill") {
@@ -643,6 +651,10 @@ Example: PORYGON_SEARCH=values porygon-search projection v4:prior 5 250 25231360
             }
             Ok(mode) if matches!(mode.split(':').next(), Some("forecast-visits" | "static-visits")) => {
                 return arena::run(Some(Box::new(forecast::engine(mode)?)), None);
+            }
+            #[cfg(porygon_leaf)]
+            Ok(mode) if matches!(mode.split(':').next(),Some("raw-replies" | "fitted-replies")) => {
+                return arena::run(Some(Box::new(distill::replies::live::engine(mode)?)), None);
             }
             #[cfg(porygon_leaf)]
             Ok(mode) if leaf::accepts(mode) => {

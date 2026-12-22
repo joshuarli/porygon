@@ -39,5 +39,7 @@ cp -R probes/search/Cargo.toml probes/search/Cargo.lock probes/search/src probes
 cp -R probes/search/evidence/v7-22k probes/search/evidence/v10-paced "$probe/evidence/"
 cp probes/search/evidence/distill/soft.txt "$probe/evidence/distill/"
 cp probes/search/evidence/value/value.txt "$probe/evidence/value/"
+mkdir "$probe/evidence/replies"
+cp probes/search/evidence/replies/model.txt "$probe/evidence/replies/"
 patch -s -F 0 -d "$probe" -p1 < probes/search/leaf/dependency.patch
 printf '%s\n' "$probe/Cargo.toml"

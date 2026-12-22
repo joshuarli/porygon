@@ -6,6 +6,7 @@ use poke_engine::{engine::evaluate::evaluate, mcts::{MctsResult, perform_mcts_wi
 use porygon::contract::splitmix64;
 use std::{collections::BTreeMap, time::Duration};
 
+pub(crate) mod live;
 mod report;
 pub(super) use report::run;
 

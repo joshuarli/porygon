@@ -1347,3 +1347,46 @@ SHA-256 was `639fb4e3f179a23578e2ccb48ef977c04caccb4e35c87aaa2a154d558d144d04`.
 Reproduce at c64636a with the commands above. Compare all output files
 after decompressing the three tables. Interchanging the two input
 files failed before publication.
+
+### Restricting sampled replies
+
+In the staged build only, `raw-replies:N` and `fitted-replies:N`
+first run 1000 ordinary iterations in each of five sampled worlds
+on normal move requests. Aggregate the opponent visits across
+the worlds. Use the raw distribution or the frozen full-information
+column of the [reply model](../probes/search/evidence/replies/model.txt).
+For each world divide each available action's probability by the
+fraction of worlds offering it. Retain the shortest descending prefix
+covering 85% of the resulting mass, all cutoff ties and every local
+visit leader. This heuristic conditions on availability alone.
+
+Search each original root again with its restricted opponent menu.
+The first and third follow-ups have 5 ms timers. Divide N fixed
+1000-iteration batches among the other three as in Paced Visits.
+Each initial search has one vote and each completed follow-up has
+three, distributed by normalized own visits. After 60 ms start no
+further searches. An incomplete first pass uses only the votes
+collected. Keep the original Paced Visits 10 for preview and forced
+switches and the same Exchange48 fallback. `reply_options OLD NEW`
+records the number of opponent choices before and after filtering.
+The donor selection, expansion, evaluation and backup are unchanged.
+
+[Smoke](../probes/search/evidence/replies/smoke.tar.gz) at 609484800
+verified 24 games on four shared v10 pairs. The
+[ledger](../probes/search/evidence/replies/smoke.tsv) counted 6959
+of 9183 reply options kept with raw visits and 3641 of 13481 with
+the fit. These are different live trajectories. Neither rate measures
+whether the realized reply remained available.
+
+Freeze the staged executable with SHA-256
+`cd3b840b7bd51142cc34ef12110c1c0bbec020c4db565f2aac9f613036a4fe91`.
+Use the [reply build](#predicting-replies-from-both-players-information)
+and the v10 environment with the frozen 4096-team prior. Calibrate
+`paced-visits:10`, `raw-replies:5` and `fitted-replies:5` as base,
+raw and fit. Use 256 paired draws each against v10 at 612761600
+and Simple at 616038400, 5 ms samples and a 250 ms cap. Alternate
+windows per block of 32 pairs, rotate arms left by block plus
+window index from zero and run six workers. Require native CPU
+within 5% of base on each rival and within 5% of external process
+CPU against v10. Count all search passes. Keep calibration separate
+from strength screening.
