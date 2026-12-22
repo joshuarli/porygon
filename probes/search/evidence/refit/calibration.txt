@@ -1,0 +1,3 @@
+calibration pairs=256 digest=58797966995629bdd426fa880e63611b0141e3d9df3f8d3c5132c05bceb4e46c matched=true
+fit Meter { ns: 373697465000, peak: 60505000, calls: 15128, samples: 132489, iterations: 338132600, partial: 28, forced: 446, fallback: 297 }
+base Meter { ns: 369802348000, peak: 60447000, calls: 14951, samples: 131969, iterations: 338936000, partial: 24, forced: 376, fallback: 297 }

@@ -173,6 +173,13 @@ fn conceal(slate: &mut Slate, engine: &Projection, v: &PlayerView<'_>, worlds: &
 }
 
 impl Filter {
+    fn limit(&self, i: usize) -> (Duration,u32) {
+        let (time,work) = self.follow.limit(i);
+        if work==0 && matches!(self.rule,ForecastRule::Masked { .. }) {
+            (Duration::from_micros(3400),0)
+        } else { (time,work) }
+    }
+
     pub(crate) fn rank(&self, engine: &Projection, v: &PlayerView<'_>, legal: &LegalActions,
                        rng: &mut BattleRng, mut observe: impl FnMut(&MctsResult),
                        mut sample: impl FnMut(&mut BattleRng,usize) -> Option<State>) -> Option<Vec<(Action,f64)>> {
@@ -220,7 +227,7 @@ impl Filter {
                 let theirs = forecast.condition(&probabilities,&state,&result,offset.map(|n| stratum(n,i)))?;
                 eprintln!("reply_options {} {}",result.s2.len(),theirs.len());
                 let ours = result.s1.iter().map(|node| node.move_choice).collect();
-                let (time,work) = self.follow.limit(i);
+                let (time,work) = self.limit(i);
                 let update = engine.search(&mut state,ours,theirs,time,work,start);
                 if !engine.counted(update.iteration_count,work,start) { break; }
                 observe(&update);
@@ -332,6 +339,13 @@ fn only_the_expanded_fit_can_use_concealed_searches() {
     let masked = guarded("guarded-masked-replies:3").unwrap();
     assert_ne!(refit.name,masked.name);
     assert_ne!(refit.name,guarded("guarded-fitted-replies:6").unwrap().name);
+    for i in 0..DRAWS {
+        let plain = refit.replies.as_ref().unwrap().limit(i);
+        let short = masked.replies.as_ref().unwrap().limit(i);
+        assert_eq!(plain,Policy::PacedVisits(6).limit(i));
+        if i==0 || i==2 { assert_eq!(short,(Duration::from_micros(3400),0)); }
+        else { assert_eq!(short,(Duration::ZERO,1000)); }
+    }
     let ForecastRule::Fitted(a) = refit.replies.unwrap().rule else { panic!() };
     let ForecastRule::Masked { full:b,public:c } = masked.replies.unwrap().rule else { panic!() };
     assert_eq!((a,b,c),(full,full,public));

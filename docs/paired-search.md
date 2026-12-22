@@ -2188,3 +2188,25 @@ attempts, 246 completed. Neither arm used any of those iterations
 as player votes. Masked exceeded its parent's CPU by 8.56% here.
 Use one worker per calibration. Only the reserved calibration
 determines whether to adjust either budget.
+
+### Next generation calibration
+
+Replaying the [refit](../probes/search/evidence/refit/calibration.tar.gz)
+and [masked](../probes/search/evidence/masked/calibration.tar.gz)
+archives verified all 1024 games. Each run used one process with
+the 2b10d4f staged executable from the smoke tests.
+
+| Candidate | Candidate CPU s | Parent CPU s | Change | Elapsed s | Process CPU s | Peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Refit](../probes/search/evidence/refit/calibration.txt) | 373.697 | 369.802 | +1.05% | 758.45 | 746.49 | 32604160 |
+| [Masked](../probes/search/evidence/masked/calibration.txt) | 430.621 | 390.825 | +10.18% | 837.44 | 824.47 | 31571968 |
+
+Keep [six batches](../probes/search/evidence/refit/calibration-work.tsv)
+for refit and run three workers across both trial windows. Masked
+failed the cost check. Its [work ledger](../probes/search/evidence/masked/calibration-work.tsv)
+records 12436 complete forecasts, 292 incomplete and 62180000
+forecast iterations. The excess of 39.795 CPU s over 12728 attempts
+corresponds to 1.56 ms per timed follow-up at two per attempt.
+Shorten each of those two limits to 3.4 ms for the masked model
+only. Keep the three fixed batches. Use two workers for confirmation
+and no further correction.
