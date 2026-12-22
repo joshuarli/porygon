@@ -443,3 +443,27 @@ The shared M5 Max binary uses four workers and has SHA-256
 ```sh
 cargo run --offline --locked --release -p porygon --example random -- follow > follow.tsv
 ```
+
+### Next request results
+
+The frozen 269ac40 policy failed the three-rival test. It improved
+the ordinary opening continuation against both simulated rivals.
+The interval against the unseen rival includes zero. Keep the
+untouched continuation.
+
+| Rival | Changed / 65536 | No support | Simulated games | Gain in points | Lower |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Simple | 9966 | 35590 | 5000568 | +1.254 | +0.924 |
+| Exchange48 | 5422 | 48617 | 2565340 | +0.377 | +0.137 |
+| Student32 | 7278 | 43873 | 3705192 | +0.116 | −0.174 |
+
+All 393216 trial games and 11271100 simulations replayed. The
+[report](../probes/search/evidence/random/follow.txt) preserves the
+failed exit and paired histograms. The compressed
+[rows](../probes/search/evidence/random/follow.tsv.gz) reproduce
+all three counts, work totals and half-point sums. The uncompressed
+SHA-256 is `808c79698f879c8292585dfc7a73cb8def2006c351e2726c2b41620ffa8f0154`.
+Four workers took 1231.75 s elapsed and 4618.44 s of CPU, peaking
+at 135184384 resident bytes. The pilot and this screen both used
+the pinned generator, with all 740408 rosters distinct through
+this screen.

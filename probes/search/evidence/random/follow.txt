@@ -1,0 +1,19 @@
+unique_rosters=740408
+gen9randombattle-follow-1 policy=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 workers=4
+rival=pikapro-simple-setup-tera start=845414400
+pairs=32768 half_points=[79742, 81386] changed=[9966] unsupported=35590
+trial Cost { games: 131072, turns: 2346424, decisions: 5823558, refused: 1462 }
+rollouts Cost { games: 5000568, turns: 95316438, decisions: 234163680, refused: 70228 }
+follow vs base gain=0.01254272 se=0.00091597 lower=0.00923727 hist=[17, 0, 1307, 0, 29324, 0, 2077, 0, 43]
+rival=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=848691200
+pairs=32768 half_points=[65536, 66030] changed=[5422] unsupported=48617
+trial Cost { games: 131072, turns: 2507716, decisions: 6174882, refused: 2332 }
+rollouts Cost { games: 2565340, turns: 49133267, decisions: 120705096, refused: 37853 }
+follow vs base gain=0.00376892 se=0.00067815 lower=0.00137144 hist=[0, 0, 865, 0, 30791, 0, 1112, 0, 0]
+rival=student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 start=851968000
+pairs=32768 half_points=[64866, 65018] changed=[7278] unsupported=43873
+trial Cost { games: 131072, turns: 2858252, decisions: 6896548, refused: 2836 }
+rollouts Cost { games: 3705192, turns: 71217631, decisions: 174713030, refused: 52753 }
+follow vs base gain=0.00115967 se=0.00080683 lower=-0.00174053 hist=[20, 0, 1285, 0, 30077, 0, 1371, 0, 15]
+verified=393216 digest=8fb9d976be5e87aa50bec4dfbf19e9b3e2f24a1eb899e70c69c8c2756eafbb9e passed=false
+Error: "follow-up screen failed"

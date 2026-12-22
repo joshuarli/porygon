@@ -332,8 +332,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    606208000. The [next request pilot](random-battle.md#after-the-first-exchange)
    found four matching simulations in 1086 of 2724 eligible decisions.
    Retire 512 pairs each at 832307200, 835584000 and 838860800 and
-   eight tests at 842137600. Test the pooled choice at the next request
-   against all three rivals with the first action unchanged.
+   eight tests at 842137600. The [next request](random-battle.md#next-request-results)
+   cleared Simple and Exchange48 but missed held-out Student32.
+   Retire 32768 pairs each at 845414400, 848691200 and 851968000.
+   Test the frozen reply model on sampled Random Battle openings
+   with the same full-team prior for both search policies.
 
 ## North star and constraints
 
