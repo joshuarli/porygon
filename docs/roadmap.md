@@ -98,10 +98,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 1. Target parity at matched process CPU. Preserve v4 through v7.
    [V7](arena.md) resolved three critical Body Press contradictions
-   on replay. [Avalanche](arena.md#known-avalanche-discrepancy) lacks
-   preceding damage in the donor roll API. Test a public-hit-conditioned
-   calculation at 298188926 in both seats with misses, immunity and
-   substitutes as controls, then address the other eleven contradictions.
+   on replay. The [public hit audit](arena.md#public-hit-audit) resolved
+   both Avalanche contradictions at 298188926 offline. Qualify a live
+   implementation separately. Investigate the remaining eleven cases,
+   starting with per-hit damage attribution for Beat Up and Icicle Spear.
    Retire v7 smoke seed pairs 321126400–321126403.
    Before fitting another judge, measure Visits label stability on
    fresh roots with two independent searches on the same eight

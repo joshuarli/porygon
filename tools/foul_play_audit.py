@@ -10,10 +10,12 @@ import sys
 from typing import TextIO, override
 from unittest.mock import patch
 
+from poke_engine import State
 from fp import __file__ as fp_file
 from fp.battle import inference, protocol
 from fp.battle.state import Battle, LastUsedMove
 from fp.config import FoulPlayConfig
+from fp.search.poke_engine_helpers import battle_to_poke_engine_state
 from foul_play_match import REVISION, load_prior, preview, revival_target
 from foul_play_v2 import normalize_events
 from foul_play_v3 import cure_by_identity, end_effect
@@ -22,9 +24,36 @@ import foul_play_v6
 import foul_play_v7
 
 
+def preceding_hit(events: list[str], actor: str) -> str | None:
+    previous = None
+    hit = None
+    for line in events:
+        fields = line.split("|")
+        match fields:
+            case ["", "move", source, move, target, *_]:
+                if source.startswith(actor + "a:") and move == "Avalanche":
+                    return hit if previous and previous[:2] == (target, source) else None
+                previous = (source, target, protocol.normalize_name(move))
+                hit = None
+            case ["", "-damage", victim, _] if previous and previous[1] == victim:
+                hit = previous[2]
+            case ["", "switch" | "drag" | "turn" | "upkeep" | "faint" | "move", *_]:
+                previous = None
+                hit = None
+    return None
+
+
+def avalanche_rolls(helper: Path, state: State, actor: str, hit: str) -> list[int]:
+    result = subprocess.run([helper], input=f"{actor}\n{hit}\n{state.to_string()}\n",
+                            capture_output=True, text=True, check=True, timeout=5)
+    ordinary, critical = map(int, result.stdout.split())
+    return [ordinary, critical]
+
+
 class Audit(logging.Handler):
-    def __init__(self) -> None:
+    def __init__(self, helper: Path | None = None) -> None:
         super().__init__()
+        self.helper = helper
         self.context = {}
         self.rejected = []
         self.original = inference._do_check
@@ -41,6 +70,21 @@ class Audit(logging.Handler):
         self.rejected.clear()
         self.context.update(turn=battle.turn, kind=kind, count=len(candidates),
                             first=first, lower=lower, **damage._asdict())
+        helper = self.helper
+        if helper and damage.move == "avalanche":
+            ours = kind == "damage_received"
+            seat = self.context["seat"].lower()
+            actor = seat if ours else {"p1": "p2", "p2": "p1"}[seat]
+            hit = preceding_hit(self.context["events"], actor)
+            if hit and first != ours:
+                def probe(state, *_):
+                    rolls = avalanche_rolls(helper, battle_to_poke_engine_state(state),
+                                            "user" if ours else "opponent", hit)
+                    return (rolls, None) if ours else (None, rolls)
+
+                with patch.object(inference, "poke_engine_get_damage_rolls", probe):
+                    self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
+                return
         self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
 
 
@@ -104,6 +148,7 @@ def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False) ->
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prior", type=Path)
+    parser.add_argument("--avalanche", type=Path, help="v7 only, path to the offline Rust roll probe")
     parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7"), default="v3",
                         help="replay protocol handling, without invoking search (default v3)")
     args = parser.parse_args()
@@ -113,7 +158,9 @@ def main() -> None:
         raise ValueError("unexpected Foul Play or poke-engine revision")
     subprocess.run(["git", "-C", root, "diff", "--quiet", "HEAD", "--", "fp"], check=True)
     FoulPlayConfig.pokemon_format = "gen9ou"
-    audit = Audit()
+    if args.avalanche and args.adapter != "v7":
+        parser.error("--avalanche requires --adapter v7")
+    audit = Audit(args.avalanche)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
     inference.logger.setLevel(logging.DEBUG)

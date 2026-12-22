@@ -2,16 +2,49 @@ import io
 import json
 import unittest
 from contextlib import redirect_stdout
+from pathlib import Path
 
 import poke_engine
 from fp import constants
 from fp.battle.state import Battle, Pokemon
 from fp.config import FoulPlayConfig
-from foul_play_audit import Audit, replay, selected
+from foul_play_audit import Audit, avalanche_rolls, preceding_hit, replay, selected
 from foul_play_v7 import boosted_press
 
 
 class ChannelTests(unittest.TestCase):
+    def test_only_direct_damage_from_the_avalanche_target_counts(self):
+        attack = "|move|p1a: Mew|Thunderbolt|p2a: Avalugg"
+        reply = "|move|p2a: Avalugg|Avalanche|p1a: Mew"
+        damage = "|-damage|p2a: Avalugg|30/100"
+        self.assertEqual(preceding_hit([attack, damage, "|-damage|p1a: Mew|90/100|[from] item: Life Orb",
+                                        reply], "p2"), "thunderbolt")
+        for events in (
+            ["|-miss|p1a: Mew|p2a: Avalugg"],
+            ["|-immune|p2a: Avalugg"],
+            ["|-activate|p2a: Avalugg|Substitute|[damage]"],
+            [damage + "|[from] psn"],
+            [damage, "|turn|2"],
+            [damage, "|switch|p1a: Mew|Mew|100/100"],
+        ):
+            with self.subTest(events=events):
+                self.assertIsNone(preceding_hit([attack, *events, reply], "p2"))
+        self.assertIsNone(preceding_hit([attack, damage, reply], "p1"))
+
+    def test_hit_conditioned_rolls_in_both_directions(self):
+        helper = Path("target/search/release/examples/avalanche")
+        if not helper.is_file():
+            self.skipTest("build the search probe avalanche example for the cross-language check")
+        for actor in ("user", "opponent"):
+            moves = ("avalanche", "hornleech") if actor == "user" else ("thunderbolt", "avalanche")
+            a, b = [poke_engine.Side(pokemon=[poke_engine.Pokemon(
+                id="mew", types=("psychic", "typeless"), hp=300, maxhp=300,
+                moves=[poke_engine.Move(id=move)],
+            )]) for move in moves]
+            state = poke_engine.State(side_one=a, side_two=b)
+            hit = moves[1] if actor == "user" else moves[0]
+            self.assertEqual(avalanche_rolls(helper, state, actor, hit), [54, 81])
+
     def test_pinned_avalanche_rolls_omit_the_preceding_hit(self):
         def side(move):
             return poke_engine.Side(pokemon=[poke_engine.Pokemon(

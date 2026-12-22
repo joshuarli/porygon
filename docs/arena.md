@@ -15,6 +15,56 @@ The test characterizes the upstream discrepancy. Update it when
 qualifying a corrected dependency. A selected attack alone cannot
 establish a hit. Misses, immunity and substitutes need separate controls.
 
+### Public hit audit
+
+An optional v7 audit uses the same pinned Rust donor to calculate
+Avalanche rolls after an observed hit. The detector requires a direct
+damage event on the Avalanche user from the immediately preceding
+move by its target and consistent move order. It excludes attributed
+residual damage and resets across switches and turn boundaries. The
+probe supplies a positive damage marker on the preceding attacker
+because Avalanche checks only positivity. It never estimates damage
+by multiplying the final roll. In the Mew controls the maxima become
+54 and 81 in both orientations. Miss, immunity, Substitute-only and
+residual damage controls did not trigger the correction.
+
+At seed 298188926 the P2 Thunderbolt and P1 Horn Leech cases both
+retained candidates. Across the 512 archived v5 games, the other
+11 contradictions matched v7 byte for byte. This checks only empty
+intersections. It does not verify every candidate, recover the true
+set or change live search. The diagnostic spawns a process per
+candidate and is unsuitable for live CPU qualification.
+
+Build from the repository root in the pinned environment below.
+Use the v5 channel from the v6 instructions. Run both variants on
+each consecutive 64-game partition and concatenate in input order.
+The Rust example reads trusted donor state from the audit only.
+
+```sh
+cargo build --offline --locked --release --manifest-path probes/search/Cargo.toml --target-dir target/search --example avalanche
+python3 tools/test_foul_play_audit.py
+python3 tools/foul_play_audit.py --adapter v7 --avalanche target/search/release/examples/avalanche "$PRIOR" <"$RAW/channel" >"$RAW/hit.jsonl"
+jaq -c 'select(.move != "avalanche")' "$RAW/v7.jsonl" >"$RAW/nonice"
+jaq -c . "$RAW/hit.jsonl" | cmp - "$RAW/nonice"
+```
+
+Remaining cases by seed, seat and request follow. These are replay
+coordinates, with no causal attribution yet.
+
+| Move | Seed | Seat | Request |
+| --- | ---: | --- | ---: |
+| Beat Up | 294912011 | P1 | 47 |
+| Stored Power | 294912015 | P1 | 8 |
+| Ice Beam | 294912050 | P2 | 24 |
+| Acrobatics | 294912053 | P1 | 9 |
+| Heavy Slam | 294912065 | P2 | 3 |
+| Gunk Shot | 294912083 | P2 | 13 |
+| Outrage | 294912124 | P1 | 17 |
+| Dark Pulse | 298188817 | P1 | 9 |
+| Stored Power | 298188880 | P1 | 5 |
+| Earthquake | 298188893 | P1 | 8 |
+| Icicle Spear | 298188920 | P1 | 10 |
+
 ## V7 critical Body Press
 
 The pinned poke-engine 0.0.48 critical Body Press path in
