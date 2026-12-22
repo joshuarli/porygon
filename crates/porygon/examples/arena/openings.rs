@@ -8,11 +8,11 @@ use std::{collections::HashSet, fs, io::{BufWriter, Write}, path::Path, sync::On
 type Result<T> = std::result::Result<T, String>;
 type Matrix = [[u8; 6]; 6];
 const BASE: &str = include_str!("../../tests/fixtures/exchange48.txt");
-const LEAD: &str = include_str!("../../tests/fixtures/lead48.txt");
+pub(super) const LEAD: &str = include_str!("../../tests/fixtures/lead48.txt");
 const HEADS: [&str; 3] = ["fast", "unknown", "mixed"];
-const PAIRS: usize = 8192;
-const TRAIN: u64 = 452198400;
-const TEST: u64 = 455475200;
+pub(super) const PAIRS: usize = 8192;
+pub(super) const TRAIN: u64 = 452198400;
+pub(super) const TEST: u64 = 455475200;
 
 struct Preview {
     features: [lead::Row; 6],
@@ -59,10 +59,10 @@ impl Agent for Fixed<'_> {
     }
 }
 
-struct Draw {
-    seed: u64,
-    source: &'static str,
-    teams: [Team; 2],
+pub(super) struct Draw {
+    pub(super) seed: u64,
+    pub(super) source: &'static str,
+    pub(super) teams: [Team; 2],
 }
 
 struct Grid {
@@ -158,7 +158,7 @@ fn generate(sets: &Teams, uniform: &Teams, seed: u64, pool: &str) -> Result<Opti
     Ok(Some(Draw { seed, source, teams }))
 }
 
-fn draw(sets: &Teams, uniform: &Teams, seen: &mut HashSet<Vec<SpeciesId>>,
+pub(super) fn draw(sets: &Teams, uniform: &Teams, seen: &mut HashSet<Vec<SpeciesId>>,
         first: u64, label: &str, size: usize) -> Result<Vec<Draw>> {
     let mut draws = Vec::with_capacity(size);
     for seed in first..first+16384 {
@@ -230,13 +230,18 @@ fn compare(out: &mut impl Write, label: &str, games: &[Grid]) -> std::io::Result
     Ok(())
 }
 
+pub(super) fn exclusions(sets: &Teams, uniform: &Teams) -> Result<HashSet<Vec<SpeciesId>>> {
+    let mut seen = prior_rosters(sets, uniform, Trial::Order)?;
+    for (i,label) in ["sets","sets","uniform","uniform","hybrid","hybrid"].into_iter().enumerate() {
+        draw(sets, uniform, &mut seen, 222822400 + 32768*i as u64, label, 4096)?;
+    }
+    Ok(seen)
+}
+
 fn experiment(dir: &Path) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let sets = Teams::gen9ou_sets()?;
     let uniform = Teams::gen9ou_uniform()?;
-    let mut seen = prior_rosters(&sets, &uniform, Trial::Order)?;
-    for (i,label) in ["sets","sets","uniform","uniform","hybrid","hybrid"].into_iter().enumerate() {
-        draw(&sets, &uniform, &mut seen, 222822400 + 32768*i as u64, label, 4096)?;
-    }
+    let mut seen = exclusions(&sets, &uniform)?;
     let base = Exchange::decode(BASE)?;
     let incumbent = lead::Lead::decode(LEAD)?;
     let mut policies = Policies { base: &base, incumbent: &incumbent, learned: None };
@@ -270,10 +275,18 @@ fn experiment(dir: &Path) -> std::result::Result<(), Box<dyn std::error::Error>>
 }
 
 pub(super) fn run(dir: &Path) -> Result<()> {
+    publish(dir, experiment)
+}
+
+pub(super) fn publish<T>(dir: &Path,
+    run: impl FnOnce(&Path) -> std::result::Result<T, Box<dyn std::error::Error>>) -> Result<T> {
     if dir.try_exists().map_err(|e| e.to_string())? { return Err(format!("{dir:?} exists")); }
-    let stage = dir.with_file_name(format!(".openings-{}.pending", std::process::id()));
+    let stage = dir.with_file_name(format!(".transfer-{}.pending", std::process::id()));
     fs::create_dir(&stage).map_err(|e| e.to_string())?;
-    let result = experiment(&stage).and_then(|()| Ok(fs::rename(&stage, dir)?));
+    let result = run(&stage).and_then(|value| {
+        fs::rename(&stage, dir)?;
+        Ok(value)
+    });
     if result.is_err() { fs::remove_dir_all(&stage).map_err(|e| e.to_string())?; }
     result.map_err(|e| e.to_string())
 }

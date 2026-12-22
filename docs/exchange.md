@@ -323,3 +323,58 @@ for file in fast.txt unknown.txt mixed.txt comparisons.tsv; do
   cmp "$TMPDIR/openings/$file" "$r/$file" || exit 1
 done
 ```
+
+## First voluntary switch
+
+Freeze Lead48 with its original reserve order and Exchange48 continuation.
+At the first move request where the policy chooses a switch and could
+use a move, compare that switch with the choice of the same policy
+when restricted to the visible moves, including Tera. Keep the full
+menu, turn, request ordinal, seat, team order and seed common to both
+branches. The opponent receives its own view in each game. Both
+policies resume immediately after this one choice, including on any
+retry after a hidden restriction.
+
+Verify each battle by replay. Check the complete tape prefix and both
+accepted decisions. Record a refused choice separately and require
+identical tapes and outcomes when refused or when there is no proposal.
+Keep those draws in evaluation. Use the paired menu in switch, move
+order for the 36-feature, 16-unit Student head. Train once on executed
+pairs with different outcomes. The switch target is one half plus half
+the difference in game points, counting a draw as one half. Break
+ties in favor of the original switch. No opponent identity or private
+roster information enters the selector.
+
+Train on four blocks of 16384 draws starting at 478412800 with stride
+32768. Alternate Sets and Uniform by seed parity. Use the heuristic,
+Exchange48, Student32 and Lead48 as opponents in order by the second
+and third low bits of the seed. Play both seats. Exclude any pair with
+a fast team, defined as at least three members with base Speed at least
+100, from this fit. These teams can occur in previous training of the
+frozen policies. Require unique species rosters across the prior, the
+historical exclusions in the opening test, all four opening windows,
+all switch training draws including exclusions, and the test draws.
+
+Use four fresh blocks of 12288 valid draws per population and opponent
+beginning at 481689600 with stride 32768. Use Sets, Uniform and hybrid
+in order, Simple then duel within each, and both seats. Keep the first
+valid pairs of each 16384-seed window. Play **three** verified games
+per seat, including the learned policy independently. Require the learned
+tape and outcome to equal the chosen branch in full. Exclude no draws
+on the basis of outcomes. Compare the learned policy to both Lead48
+and always staying at this request, overall and on the fast subset.
+Use 99 bets with threshold 480 across all 24 paired one-sided bounds,
+averaging within draw before forming a difference. Require all lower
+bounds positive to justify replication. No external promotion.
+
+```sh
+cargo build --release --offline --locked -p porygon --example transfer
+target/release/examples/transfer switches "$TMPDIR/switches"
+```
+
+Use a fresh directory. A completed screen writes the selector, per-seat
+outcomes, checksums of ordered action shards per block and paired
+histograms, then exits nonzero if any gate failed. The `switch` and
+`stay` columns give twice the seat score. Each evaluation `model`
+column encodes the choice (1 to stay, 0 otherwise) followed by twice
+the score. Preserve leading zeros.

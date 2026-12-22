@@ -108,9 +108,7 @@ fn audit(replication: bool) -> Result<Vec<bool>, String> {
             for s in [seed, seed ^ OPPONENT_MASK] {
                 let team = source.generate(stream_seed(s, Stream::Teams))?;
                 if !seen.insert(roster(&team)) { return Err(format!("repeated roster at {seed}")); }
-                let dex = Format::gen9_ou().dex;
-                held_out |= team.sets.iter().filter(|m|
-                    dex.species(m.species).base_stats[Stat::Spe] >= 100).count() >= 3;
+                held_out |= fast_team(&team);
             }
             if start == 36044800 { fast.push(held_out); }
             if start == 32768000 && !held_out { training += 1; }
@@ -123,6 +121,11 @@ fn audit(replication: bool) -> Result<Vec<bool>, String> {
     if training != 3072 { return Err("training split drift".into()); }
     println!("{} distinct rosters including prior and rejected training draws", seen.len());
     Ok(fast)
+}
+
+fn fast_team(team: &Team) -> bool {
+    let dex = Format::gen9_ou().dex;
+    team.sets.iter().filter(|m| dex.species(m.species).base_stats[Stat::Spe] >= 100).count() >= 3
 }
 
 #[cfg(test)]
@@ -207,6 +210,10 @@ fn replicas(dir: &Path) -> Result<(), String> {
 mod lead;
 #[path = "arena/openings.rs"]
 mod openings;
+#[path = "arena/pair.rs"]
+mod alternatives;
+#[path = "arena/switches.rs"]
+mod switches;
 #[path = "arena/simple.rs"]
 mod simple;
 
@@ -668,6 +675,7 @@ transfer posterior DIRECTORY
 transfer guided DIRECTORY
 transfer allocation DIRECTORY
 transfer openings NEW_DIRECTORY
+transfer switches NEW_DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
 the matching checkpoint and exit nonzero on an unmet gate. Screen uses
@@ -681,6 +689,9 @@ Example: transfer allocation trials
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
 It writes three models, the response matrices and paired bounds. Use an absent directory.
 Example: transfer openings measured
+Switches pairs the first voluntary Lead48 switch with its best move. See docs/exchange.md.
+It writes a selector, paired outcomes and bounds, exiting nonzero on a failed screen.
+Example: transfer switches result
 Example: transfer guided retained
 Example: transfer posterior priors
 Example: transfer controls controls
@@ -694,6 +705,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("guided") => return guided_screen(Path::new(model)),
             Some("allocation") => return allocation_screen(Path::new(model)),
             Some("openings") => return openings::run(Path::new(model)),
+            Some("switches") => return switches::run(Path::new(model)),
             Some("student") => Some(Trial::Student),
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),
