@@ -105,7 +105,10 @@ porygon-search distill branches verify train|test PARENT.tsv PAIRS.tsv
   Example: porygon-search distill branches verify train train.tsv pairs.tsv
 porygon-search distill branches fit TRAIN.tsv TRAIN_PAIRS.tsv TEST.tsv TEST_PAIRS.tsv NEW_DIR
   Replay both splits, fit the advantage of the runner-up and test it alongside Tera conservation.
-  Example: porygon-search distill branches fit train.tsv a.tsv test.tsv b.tsv gains";
+  Example: porygon-search distill branches fit train.tsv a.tsv test.tsv b.tsv gains
+porygon-search distill branches prefer TRAIN.tsv TRAIN_PAIRS.tsv TEST.tsv TEST_PAIRS.tsv NEW_DIR
+  Learn a ranking on terminal regret for each close pair and measure both seats on the diagnostic split.
+  Example: porygon-search distill branches prefer train.tsv a.tsv test.tsv b.tsv preference";
 
 fn range(first: u64, count: u64) -> Option<Range<u64>> {
     let end = first.checked_add(count)?;

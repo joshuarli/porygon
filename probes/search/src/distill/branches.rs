@@ -10,6 +10,7 @@ const WIDTH: usize = 12;
 type Features = [f64;WIDTH];
 
 mod learn;
+mod preference;
 pub(super) mod single;
 pub(super) mod depth;
 
@@ -360,6 +361,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         [cmd,name,block,path] if cmd=="collect" => collect(name,block.parse()?,path.as_ref()),
         [cmd,name,path,branches] if cmd=="verify" => verify(name,path.as_ref(),branches.as_ref()).map(drop),
         [cmd,train,a,test,b,dir] if cmd=="fit" => learn::run(train.as_ref(),a.as_ref(),test.as_ref(),b.as_ref(),dir.as_ref()),
+        [cmd,train,a,test,b,dir] if cmd=="prefer" => preference::run(train.as_ref(),a.as_ref(),test.as_ref(),b.as_ref(),dir.as_ref()),
         _ => Err(super::HELP.into()),
     }
 }

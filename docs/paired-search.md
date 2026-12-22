@@ -3159,3 +3159,43 @@ sample summaries omit 535 such samples. The learned policy made
 4005, Narrow 3567, Wide 803, Uncertain 1048 and Budget 1056.
 Calibration used spending alone. No score from these games selects
 a policy.
+
+### Which close action deserves protection
+
+The [first paired fit](#fitted-intervention-result) used aggregate
+votes, switch, Tera, priority and status indicators. Test whether
+the observation features of the native action ranker can identify
+costly pruning mistakes on the same decisions. Reuse its 36 inputs
+and training implementation. Initialize new weights for both a
+linear comparison and a 16-hidden-unit nonlinear comparison.
+No Student32 weights or continuations enter the labels.
+
+Reconstruct each original player channel and both accepted or
+retried **attempts** using the c9f0585 [paired archive](#collecting-paired-attempts).
+Rank only the two legal options. The target is whichever attempt
+earned the greater terminal score under the guarded fitted
+six-batch continuation on both sides. Include an example once
+per half point lost by the worse attempt. Equal scores contribute
+no update. Require at least 90% of training regret to be encodable.
+Fit and serialize both models before opening the diagnostic split.
+
+On the reused diagnostic split measure the change from protecting
+the first move to protecting the second. Take the second only if
+ranked first in both menu orders. Compare the linear model, the
+nonlinear model and requiring both to agree on the switch. Keep
+the original on an unencodable pair. Include zero for missing
+opportunities and average both seats per seed. For each rule
+require 90% diagnostic coverage, at least 64 changes and a positive
+paired lower bound at threshold 600 before trying to guide search.
+This measures the cost of a binary choice on known close pairs.
+It cannot establish the value of actually dropping an option
+from a search. Even a passing rule needs independent live tests.
+
+```sh
+"$engine" distill branches prefer train.tsv a.tsv test.tsv b.tsv preference
+```
+
+Use the training, training-pair, diagnostic and diagnostic-pair files
+in the same order as `distill branches fit`. The command replays
+the two original inputs per split, verifies both continuations
+and records every target weight and diagnostic decision.
