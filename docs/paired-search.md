@@ -1517,6 +1517,19 @@ distinct displayed rosters. Use two simultaneous blocks for
 calibration with x00-base, x00-raw, x00-fit then rotate one place
 to the left with each block.
 
+#### Spending for the replication
+
+The 1536 [calibration games](../probes/search/evidence/replies/replication-cal.tar.gz)
+replayed and [passed every spending check](../probes/search/evidence/replies/replication-cal.txt).
+On the [block ledger](../probes/search/evidence/replies/replication-cal.tsv)
+the unrestricted search spent 348.778 CPU s to v10's 341.965,
+raw 347.374 to 345.975, and the fit 344.668 to 356.006. Total
+process CPU was 2116.80 s with peak RSS 87441408 bytes. Use the
+unchanged 3f5e33b executable for both score windows and five workers
+on the shared M5 Max. Alternate windows per block and rotate order
+left by block plus window index from zero. Leave y unused and
+excluded. Score exactly 24576 trial games.
+
 ## Direct comparison with the teacher
 
 The first fitted filter learned opponent actions in Paced Visits

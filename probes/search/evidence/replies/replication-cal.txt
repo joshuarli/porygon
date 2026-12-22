@@ -1,0 +1,4 @@
+first=796262400 pairs=256 matched=true
+base native_ns=348778182000 rival_us=341964984 vs_v10=true
+raw native_ns=347374190000 rival_us=345974993 vs_v10=true
+fit native_ns=344668048000 rival_us=356005977 vs_v10=true
