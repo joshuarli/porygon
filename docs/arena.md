@@ -37,7 +37,13 @@ ordinary move PP. Forced locks and recharge omit PP. The change
 restored switches at all 120 affected requests. All 25 remaining
 omissions came from upstream treating maybeTrapped as trapped.
 That conservative choice avoids attempting a switch that could be
-refused. No opponent secrets enter this correction.
+refused. No opponent secrets enter this correction. The [alternative
+switch comparison](qualification.md#alternative-switches) distinguishes
+accepted from refused attempts. A fresh check of v9-paced covered
+13879 requests and 25506 samples. All 53 extra Tera options were
+filtered. Every selected action was available. All six omissions
+involved possible trapping. This pass used 202.41 CPU seconds and
+81199104 bytes peak RSS.
 
 Use the pinned environment below and PYTHONHASHSEED=1. Each v4
 block contains 512 games in emitted order. The receipt counts

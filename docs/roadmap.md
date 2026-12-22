@@ -197,9 +197,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    against guided-reuse on common draws with matched spending. The fresh
    v3 pilots improved coverage but left score differences unresolved.
 4. The [archived differential](qualification.md#archived-arena-decisions)
-   matched all 3072 bounded v4, v5 and v8 games including trapped,
+   matched all 3584 bounded v4, v5, v8 and v9 games including trapped,
    locked, revival, Illusion and recharge events on recorded paths.
-   Exercise rejected hidden-trap switches separately. Trace Choice item,
+   All 207 [alternative switches](qualification.md#alternative-switches)
+   under possible trapping agreed, including 106 refusals. Preserve
+   the conservative upstream policy. Trace Choice item,
    Throat Chop and Substitute warnings. Start the 33 reverse damage
    discrepancies with 68812810 P1 request 27 and the 12 Avalanche
    cases. Replay all 512 reference games before new independent gates.

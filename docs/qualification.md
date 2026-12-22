@@ -86,10 +86,10 @@ Exhaustive interactions and competitive strength remain open.
 
 ## Archived arena decisions
 
-All 3072 games in three Sets archives matched pinned Showdown on
+All 3584 games in four Sets archives matched pinned Showdown on
 macOS arm64 with Node 26.14.0. The [per-game receipts](../probes/search/evidence/oracle)
-identify the exact replays. They include 303765 random words, 192396
-requests including waits and 168105 recorded choices across both players.
+identify the exact replays. They include 353868 random words, 224310
+requests including waits and 195956 recorded choices across both players.
 The bounded v4 paired receipt was rebuilt from the original outcome
 ledger and checked against every replay. The verifier also checks the
 paired receipt for the CPU trials.
@@ -99,6 +99,7 @@ paired receipt for the CPU trials.
 | bounded v4 | 2048 | 202615 | 128676 | 112409 | 755 | 39 | 476 | 72 | 4 | 58502 | 52 |
 | v5 | 512 | 50965 | 31666 | 27671 | 184 | 5 | 94 | 28 | 0 | 14627 | 10 |
 | v8-21k | 512 | 50185 | 32054 | 28025 | 177 | 11 | 130 | 20 | 0 | 14179 | 9 |
+| v9-paced | 512 | 50103 | 31914 | 27851 | 190 | 7 | 141 | 9 | 0 | 14407 | 15 |
 
 The native replayer reconstructs the fast generator from the recorded
 battle seed and verifies each word against its bounded result. After
@@ -111,10 +112,45 @@ An extra word and a modified preview flag both failed the check.
 
 Counts from Trapped through Tera describe requests that led to choices.
 Replace counts protocol lines associated with Illusion. This covers
-the recorded actions and observations. Hidden-trap rejections on
-alternative actions, the agents' internal models and unobserved
-interactions need separate checks. Prescribing draws tests mechanics
-under controlled chance and says nothing about equivalence of generators.
+the recorded actions and observations. The agents' internal models
+and unobserved interactions need separate checks. Prescribing draws
+tests mechanics under controlled chance and says nothing about
+equivalence of generators.
+
+### Alternative switches
+
+For every maybeTrapped move request, try each visible switch on a
+fresh copy before submitting the actual choice. Pikapro checks its
+shown menu, submits the choice to a cloned battle and handles a
+refusal by updating the acting player's overlay. The updated menu
+must remove all switches. Showdown reconstructs a copy from its
+serialized state and runs the side's own choice parser. An accepted
+switch must select the intended slot and prevent undo. A refusal
+must issue an unavailable-choice error and a new trapped request.
+Check each appended switchcheck line against the native result in
+order, including the choice index, player and slot. A missing line
+failed before publication. Neither policy receives any probe results.
+
+| Archive | Games with possible trapping | Accepted switches | Refused switches | Accepted for Foul Play | Refused for Foul Play |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| bounded v4 | 18 | 51 | 78 | 24 | 34 |
+| v5 | 4 | 16 | 2 | 16 | 0 |
+| v8-21k | 6 | 24 | 12 | 10 | 9 |
+| v9-paced | 4 | 10 | 14 | 5 | 14 |
+
+Both engines agreed on all 207 switches. The probes field in
+the per-game TSV lists seat, request number, accepted count and
+refused count for each case. The verifier derives the rival seat
+from the paired manifest and the match identity. Across v4 and v8,
+the [menu audit](arena.md#internal-actions-and-v9) found 77 omitted
+switches at 25 such requests. Matching seed, seat, request and
+number of missing slots recovered all 25. At 11 requests all 34
+omitted choices were legal. At 14 requests all 43 were refused.
+The fresh v9 channel had six requests with 19 omissions, five
+accepted at one request and 14 refused at five. The original v5
+channel lacks a separate selector audit.
+
+### Reproducing archived comparisons
 
 Run from the repository root with a fresh writable scratch directory
 and the pin above. Set CARGO_HOME to the Cargo cache containing the
@@ -131,8 +167,8 @@ cargo build --locked --offline --release -p porygon --example v4
 cargo build --locked --offline --release --manifest-path probes/search/Cargo.toml --target-dir target/search --example oracle
 o=target/search/release/examples/oracle
 e=probes/search/evidence
-for trial in bounded v5 v8-21k; do
-  case "$trial" in bounded) tag=v4;; v5) tag=v5;; v8-21k) tag=v8;; esac
+for trial in bounded v5 v8-21k v9-paced; do
+  case "$trial" in bounded) tag=v4;; v5) tag=v5;; v8-21k) tag=v8;; v9-paced) tag=v9;; esac
   dir="$TMPDIR/cases-$tag"
   target/release/examples/v4 "$trial" verify "$e/$trial" || exit 1
   "$o" emit "$e/$trial" "$dir" || exit 1
@@ -144,6 +180,9 @@ for trial in bounded v5 v8-21k; do
 done
 ```
 
-Four workers on a busy M5 Max used 1052.48, 212.77 and 183.21
-combined user and system CPU seconds for the respective Node runs.
-Peak child RSS was 232652800 bytes. Export and comparison are separate.
+Four workers on a busy M5 Max used 1052.48, 212.77, 183.21 and
+181.76 combined user and system CPU seconds for the respective
+Node runs. Peak child RSS was 232652800 bytes. The first three
+archives reused the initial captures outside the 28 games with
+possible trapping. Those 28 games ran again with the probe. The
+listed times exclude that rerun, export and comparison.

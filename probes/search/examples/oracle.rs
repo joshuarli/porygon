@@ -1,19 +1,21 @@
 #[path = "../src/interrupt.rs"]
 mod interrupt;
 
-use pikapro::{Battle, BattleEvent, BattleOptions, BattleRng, Format, Progress, Request, Seed, SideId};
+use pikapro::{Battle, BattleEvent, BattleOptions, BattleRng, Choice, ChoiceError, Format, Progress,
+    Request, Seed, SideId, SlotAction, legal::shown_actions};
 use pikapro_conformance::{Replay, Scenario, check_replay_channels, compare, compare_requests, normalize,
     render_raw, renderer, scenario_json};
 use pikapro_protocol::{Perspective, parse_choice_for, side_id};
-use pikapro_view::{OwnMoves, OwnOverlay};
-use porygon::{Outcome, Shard, Teams, archive, contract::{Stream, stream_seed}, teams::OPPONENT_MASK};
-use std::{env, fmt::Write, fs, path::Path};
+use pikapro_view::{OwnMoves, OwnOverlay, Unavailable};
+use porygon::{Manifest, Outcome, Shard, Teams, archive, contract::{Stream, match_id, stream_seed},
+    shard::hex, teams::OPPONENT_MASK};
+use std::{env, fmt::Write, fs, io::{BufRead, BufReader, Read}, path::Path};
 
 type Result<T> = std::result::Result<T, String>;
 
 const HELP: &str = "oracle emit ARCHIVE NEW_DIR | oracle check ARCHIVE DIR
   Export Gen 9 OU Sets records with explicit chance draws or check Showdown captures.
-  Requires a complete replay of both sides. The oracle runs separately with oracle_draws.mjs.
+  Requires arena pairs.tsv and complete games. The oracle runs separately with oracle_draws.mjs.
   Ctrl-C discards uncommitted work after the current game (130), twice stops immediately.
   Example: oracle emit probes/search/evidence/v8-21k cases
   See docs/qualification.md for the pinned capture command.";
@@ -27,10 +29,14 @@ struct Triggers {
     recharge: usize,
     reviving: usize,
     tera: usize,
+    accepted: [usize; 2],
+    refused: [usize; 2],
+    requests: Vec<String>,
+    switches: Vec<String>,
 }
 
 impl Triggers {
-    fn observe(&mut self, battle: &Battle, seat: SideId) {
+    fn observe(&mut self, battle: &Battle, seat: SideId, index: usize, request: u32) -> Result<()> {
         let own = OwnOverlay::from_request(&battle.request_data(seat));
         self.reviving += usize::from(own.mons.iter().any(|p| p.reviving));
         if let Some(active) = own.active[0] {
@@ -40,7 +46,37 @@ impl Triggers {
             self.maybe_trapped += usize::from(active.maybe_trapped);
             self.locked += usize::from(matches!(active.moves, OwnMoves::Locked(_)));
             self.recharge += usize::from(matches!(active.moves, OwnMoves::Recharge));
+            if active.maybe_trapped {
+                let mut accepted = 0;
+                let mut refused = 0;
+                for &action in shown_actions(battle, seat, &own.revealed()).slot(0) {
+                    let SlotAction::Switch(slot) = action else { continue };
+                    let result = match battle.clone().submit(seat, Choice::single(action)) {
+                        Ok(_) => {
+                            accepted += 1;
+                            "accepted"
+                        }
+                        Err(ChoiceError::IllegalAction { slot: 0 }) => {
+                            let mut update = own;
+                            if !update.reject(battle, 0, Unavailable::Switch)
+                                || update.active[0].is_none_or(|a| a.maybe_trapped || !a.trapped)
+                                || shown_actions(battle, seat, &update.revealed()).slot(0).iter()
+                                    .any(|a| matches!(a, SlotAction::Switch(_))) {
+                                return Err(format!("switch refusal at choice {index} did not reveal the trap"));
+                            }
+                            refused += 1;
+                            "trapped"
+                        }
+                        Err(e) => return Err(format!("unexpected switch response at choice {index}: {e:?}")),
+                    };
+                    self.switches.push(format!("|switchcheck|{index}|{}|{}|{result}", side_id(seat), slot+1));
+                }
+                self.accepted[seat.index()] += accepted;
+                self.refused[seat.index()] += refused;
+                self.requests.push(format!("{seat:?}:{request}:{accepted}:{refused}"));
+            }
         }
+        Ok(())
     }
 }
 
@@ -89,11 +125,11 @@ impl Game {
         let mut chunk_ends = vec![battle.events().len()];
         let mut sent = vec![requests(&battle)];
         let mut triggers = Triggers::default();
-        for d in &tape.decisions {
+        for (i,d) in tape.decisions.iter().enumerate() {
             if d.request as usize != chunk_ends.len() || battle.request(d.side) == Request::Wait {
                 return Err(format!("unexpected decision {}", d.request));
             }
-            triggers.observe(&battle, d.side);
+            triggers.observe(&battle, d.side, i+1, d.request)?;
             let choice = parse_choice_for(&battle, d.side, &d.choice, &[]).map_err(|e| format!("choice: {e:?}"))?;
             let progress = battle.submit(d.side, choice).map_err(|e| format!("submit: {e:?}"))?;
             if progress == Progress::Resolved {
@@ -119,10 +155,15 @@ impl Game {
         Ok(text)
     }
 
-    fn check(&self, path: &Path) -> Result<String> {
+    fn check(&self, path: &Path, rival: SideId) -> Result<String> {
         let meta = path.metadata().map_err(|e| format!("{path:?}: {e}"))?;
         if !meta.is_file() || meta.len() > 16*1024*1024 { return Err("invalid capture size or type".into()); }
-        let theirs: Vec<_> = fs::read_to_string(path).map_err(|e| e.to_string())?.lines().map(str::to_owned).collect();
+        let mut theirs: Vec<_> = fs::read_to_string(path).map_err(|e| e.to_string())?.lines().map(str::to_owned).collect();
+        let end = theirs.iter().position(|s| s.starts_with("|switchcheck|")).unwrap_or(theirs.len());
+        if theirs[end..] != self.triggers.switches {
+            return Err(format!("alternative switches: expected {:?}, observed {:?}", self.triggers.switches, &theirs[end..]));
+        }
+        theirs.truncate(end);
         let ours = render_raw(&self.scenario, &self.replay);
         if let Some(diff) = compare(&ours, &theirs, true) {
             return Err(format!("mechanics line {}: {diff}", diff.index+1));
@@ -136,23 +177,45 @@ impl Game {
         let t = &self.triggers;
         let requests = self.replay.requests.iter().map(Vec::len).sum::<usize>();
         let reveals = ours.iter().filter(|line| line.starts_with("|replace|")).count();
-        Ok(format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", self.words.len(), requests,
+        let cases = if t.requests.is_empty() { "-".into() } else { t.requests.join(",") };
+        Ok(format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{rival:?}\t{}\t{}\t{cases}", self.words.len(), requests,
             self.scenario.choices.len(), t.moves, t.trapped, t.maybe_trapped, t.locked, t.recharge,
-            t.reviving, t.tera, reveals))
+            t.reviving, t.tera, reveals, t.accepted.iter().sum::<usize>(), t.refused.iter().sum::<usize>(),
+            t.accepted[rival.index()], t.refused[rival.index()]))
     }
+}
+
+fn seats(input: &Path) -> Result<[Manifest; 2]> {
+    let file = fs::File::open(input.join("pairs.tsv")).map_err(|e| format!("pairs.tsv: {e}"))?;
+    let mut line = String::new();
+    BufReader::new(file.take(4096)).read_line(&mut line).map_err(|e| e.to_string())?;
+    let fields = line.trim_end().split('\t').collect::<Vec<_>>();
+    let ["experimental-pairs-1", id, challenger, rival] = fields.as_slice() else {
+        return Err("expected arena receipt".into());
+    };
+    let make = |label| Manifest::gen9ou("pikapro-teams:sets", label);
+    let pair = format!("{challenger}/{rival}");
+    if hex(&make(pair.clone()).hash()) != *id { return Err("arena manifest drift".into()); }
+    Ok(SideId::BOTH.map(|side| make(format!("{pair}/{side:?}"))))
 }
 
 fn process(emit: bool, input: &Path, directory: &Path) -> Result<u64> {
     let source = Teams::gen9ou_sets()?;
-    let mut summary = String::from("seed\tmatch\tdraws\trequests\tchoices\tmoves\ttrapped\tmaybe_trapped\tlocked\trecharge\treviving\ttera\treplace\n");
+    let manifests = seats(input)?;
+    let mut summary = String::from("seed\tmatch\tdraws\trequests\tchoices\tmoves\ttrapped\tmaybe_trapped\tlocked\trecharge\treviving\ttera\treplace\tswitch_accepted\tswitch_trapped\trival\trival_accepted\trival_trapped\tprobes\n");
     let n = archive::visit(input, |tape, _| {
         if interrupt::pending() { return Err("interrupted".into()); }
         let key = format!("{}-{}", tape.match_seed, tape.match_id);
+        let challenger = SideId::BOTH.into_iter().find(|side| {
+            let seat = &manifests[side.index()];
+            tape.manifest_hash == seat.hash() && tape.match_id == match_id(seat, tape.match_seed, false)
+        }).ok_or_else(|| format!("unrecognized arena seat {key}"))?;
         let game = Game::replay(&source, tape).map_err(|e| format!("{key}: {e}"))?;
         if emit {
             fs::write(directory.join(format!("{key}.json")), game.json()?).map_err(|e| format!("{key}: {e}"))?;
         } else {
-            let row = game.check(&directory.join(format!("{key}.trace"))).map_err(|e| format!("{key}: {e}"))?;
+            let row = game.check(&directory.join(format!("{key}.trace")), challenger.foe())
+                .map_err(|e| format!("{key}: {e}"))?;
             writeln!(summary, "{}\t{}\t{row}", tape.match_seed, tape.match_id).map_err(|e| e.to_string())?;
         }
         Ok(())
@@ -209,4 +272,28 @@ fn check_raw_and_bounded_draws() {
     events[1] = BattleEvent::Rng { bound: 100, result: (b+1)%100 };
     assert!(words(seed,&events).is_err());
     assert!(words(seed,&[]).is_err());
+}
+
+#[test]
+fn probing_rejected_and_accepted_switches_keeps_the_recorded_game_intact() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("evidence/v8-21k");
+    let source = Teams::gen9ou_sets().unwrap();
+    let mut seen = [0, 0];
+    archive::visit(&root, |tape, _| {
+        if matches!(tape.match_seed, 396492872 | 399769632) {
+            let t = Game::replay(&source, tape)?.triggers;
+            match tape.match_seed {
+                396492872 => {
+                    seen[0] += t.refused[0];
+                    assert_eq!(t.accepted, [0, 0]);
+                }
+                _ => {
+                    seen[1] += t.accepted[1];
+                    assert_eq!(t.refused, [0, 0]);
+                }
+            }
+        }
+        Ok(())
+    }).unwrap();
+    assert_eq!(seen, [8, 20]);
 }
