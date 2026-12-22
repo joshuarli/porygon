@@ -188,13 +188,17 @@ impl Example {
 }
 
 fn learn(examples: &[Example], width: usize) -> Row {
-    let mut w = [0.;WIDTH];
+    fit_softmax(examples.iter().filter_map(|e|Some((e.forecast.rows.as_slice(),e.target?))),width)
+}
+
+pub(super) fn fit_softmax<'a,const N: usize>(
+    examples: impl Iterator<Item=(&'a [[f64;N]],usize)> + Clone, width: usize,
+) -> [f64;N] {
+    let mut w = [0.;N];
     for epoch in 0..24 {
         interrupt::checkpoint();
         let rate = 0.04/f64::from(1+epoch).sqrt();
-        for example in examples {
-            let Some(target) = example.target else { continue };
-            let rows = &example.forecast.rows;
+        for (rows,target) in examples.clone() {
             if rows.len()<2 { continue; }
             let p = distribution(&w,rows);
             for (j,v) in w.iter_mut().enumerate().take(width) {

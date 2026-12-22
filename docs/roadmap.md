@@ -256,7 +256,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    scored 50.68% and 49.02% at matched CPU. Neither lower bound
    cleared 50%. Keep the shortlist and retire 907673600 through
    920780800 including both spending windows.
-   Keep the independent opponent requirement for general promotion.
+   The [choice predictor](paired-search.md#choice-prediction-results)
+   retained 97.69% of the parent's final actions on held-out games.
+   Test a narrower player menu on fresh draws from 999424000
+   through 1012531200. Keep the independent opponent requirement
+   for general promotion.
    Both [full-policy fits](paired-search.md#full-policy-results)
    improved held-out Visits imitation. Retire the smoke, training
    and test draws at 442368000, 445644800 and 448921600. The

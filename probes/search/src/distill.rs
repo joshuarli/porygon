@@ -8,6 +8,8 @@ use std::{fmt::Write, io::Write as _, ops::Range, sync::Mutex};
 
 mod fit;
 #[cfg(porygon_leaf)]
+mod choices;
+#[cfg(porygon_leaf)]
 mod generation;
 #[cfg(porygon_leaf)]
 pub(super) mod replies;
@@ -60,7 +62,10 @@ porygon-search distill generation value TRAIN.tsv TEST.tsv NEW_DIR
   Example: porygon-search distill generation value train.tsv test.tsv refit
 porygon-search distill generation replies TRAIN.tsv TEST.tsv NEW_DIR
   Refit both reply models on eca24b7 self-play and compare with the parent on complete games.
-  Example: porygon-search distill generation replies train.tsv test.tsv predicted";
+  Example: porygon-search distill generation replies train.tsv test.tsv predicted
+porygon-search distill generation choices TRAIN.tsv TEST.tsv NEW_DIR
+  Predict the parent action from the first five search histograms on eca24b7 self-play.
+  Example: porygon-search distill generation choices train.tsv test.tsv choices";
 
 fn range(first: u64, count: u64) -> Option<Range<u64>> {
     let end = first.checked_add(count)?;

@@ -1,0 +1,12 @@
+train games=4096 missing=0 coverage=true used=201447 options=1800335 other_retry_forced_fallback_partial=[41543, 1, 1632, 4077, 396] digest=ed3d783231736edeaf125b79af9e8fe7d81c076a767c71d1fc5fcf637401c1fc
+raw game_loss=0.677483065 accuracy=0.69454997 retained=201439 kept=1709113
+temperature game_loss=0.439410214 accuracy=0.69454997 retained=194684 kept=734478
+full game_loss=0.414602811 accuracy=0.70073642 retained=196801 kept=779520
+test games=1024 missing=0 coverage=true used=51012 options=453656 other_retry_forced_fallback_partial=[10345, 0, 381, 1080, 61] digest=8673bb7500f518fe38ed848c0cef0448160e9ea66198ecab575823a9ddd4e7e8
+raw game_loss=0.675977711 accuracy=0.70034975 retained=51010 kept=430584
+temperature game_loss=0.434896261 accuracy=0.70034975 retained=49300 kept=185525
+full game_loss=0.411367396 accuracy=0.70510860 retained=49832 kept=196741
+temperature vs raw gain=0.241081449 se=0.002217558 lower=0.223123204
+full vs raw gain=0.264610315 se=0.002413258 lower=0.246303952
+full vs temperature gain=0.023528866 se=0.000802337 lower=0.008065315
+selected=full

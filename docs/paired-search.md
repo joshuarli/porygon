@@ -2260,3 +2260,56 @@ one-sided lower bound on loss reduction against raw shares. Use the
 1% family allowance. Prefer the temperature unless the larger model
 also clears the temperature. Live play must then beat the original
 six-batch filter on two fresh windows at matched CPU.
+
+### Choice prediction results
+
+Use a staged build and unpack the [original self-play files](../probes/search/evidence/generation)
+to a fresh directory. The engine checks the eca24b7 manifests and
+replays both players before publishing.
+
+```sh
+d=probes/search/evidence/generation
+gzip -dc "$d/train.tsv.gz" > "$tmp/train.tsv"
+gzip -dc "$d/test.tsv.gz" > "$tmp/test.tsv"
+"$engine" distill generation choices "$tmp/train.tsv" "$tmp/test.tsv" "$tmp/choices"
+```
+
+The staged binary with SHA-256
+`252adb9aae039004d80e47f0c8b72592834db2c0260209ad1cc9673b1d24bba3`
+trained on [201447 choices](../probes/search/evidence/generation/choices/train.tsv.gz).
+All 1024 [held-out games](../probes/search/evidence/generation/choices/test.tsv.gz)
+contributed. Their 51012 eligible decisions had 453656 displayed
+actions. Ties split top choice credit equally.
+
+| Model | Game Brier loss | Top choice | Choices retained | Options kept |
+| --- | ---: | ---: | ---: | ---: |
+| Raw shares | 0.675978 | 70.03% | 51010 | 430584 |
+| Temperature | 0.434896 | 70.03% | 49300 | 185525 |
+| Full | 0.411367 | 70.51% | 49832 | 196741 |
+
+The [full model](../probes/search/evidence/generation/choices/model.txt)
+passed all conditions. The [adjusted lower bounds](../probes/search/evidence/generation/choices/comparison.txt)
+on its loss reductions were 0.246304 against raw and 0.008065
+against temperature. It kept 97.69% of the actual choices using
+43.37% of the options before local protections. The shared M5 Max
+used 3.61 CPU s over 4.52 s with peak RSS 141410304 bytes. A repeat
+reproduced all four files byte for byte. Swapping the two inputs
+failed at the first seed. An existing output directory is rejected.
+
+### Testing a smaller player menu
+
+Freeze the full column and the parent's original reply model.
+Before each of the five restricted follow-ups, apply the 95% cutoff
+to our displayed actions and keep any additional local visit leaders
+in that sampled world. Keep all votes, the opponent filter and the
+60 ms guard unchanged. Leave retries with the parent policy.
+
+Use `transfer reserve-choices windows.tsv` after the two refit
+schedules. Draw four smoke pairs at 999424000, then 256 calibration
+pairs at 1002700800. Begin with six follow-up batches. Allow one
+correction from cost alone on 256 pairs at 1005977600. Require CPU
+within 5% of the guarded six-batch parent in calibration and each
+trial. Play both seats on 1024 pairs at 1009254400 and another
+1024 at 1012531200. Require complete replay and both paired lower
+bounds above 50% at threshold 1600, a combined error allowance
+of 0.00125. Preserve independent opponents for further tests.

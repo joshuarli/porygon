@@ -110,6 +110,8 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         [cmd,name,file] if cmd=="verify" => verify(name,Path::new(file)),
         [cmd,train,test,dir] if cmd=="value" =>
             fit::publish(Path::new(dir), |staged| super::value::refit(Path::new(train),Path::new(test),staged)),
+        [cmd,train,test,dir] if cmd=="choices" =>
+            fit::publish(Path::new(dir), |staged| super::choices::run(Path::new(train),Path::new(test),staged)),
         [cmd,train,test,dir] if cmd=="replies" =>
             fit::publish(Path::new(dir), |staged| replies::refit(Path::new(train),Path::new(test),staged)),
         _ => Err(super::HELP.into()),

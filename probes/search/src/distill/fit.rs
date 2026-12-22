@@ -20,6 +20,8 @@ pub(super) enum Purpose<'a> {
     Duel([u32;2]),
     #[cfg(porygon_leaf)]
     Generation(Option<&'a Projection>),
+    #[cfg(porygon_leaf)]
+    Choices,
 }
 
 #[derive(Default)]
@@ -44,6 +46,8 @@ pub(super) struct Report {
     pub(super) tape: Option<porygon::Shard>,
     #[cfg(porygon_leaf)]
     pub(super) meters: [super::series::Meter;2],
+    #[cfg(porygon_leaf)]
+    pub(super) choices: super::choices::Game,
 }
 
 struct Replay<'a> {
@@ -161,11 +165,15 @@ impl Replay<'_> {
             Purpose::Series(actor) if actor==side => Votes::Filter(legal.request()==Request::Move),
             Purpose::Duel(follow) => Votes::Guarded(legal.request()==Request::Move,follow[side.index()]),
             #[cfg(porygon_leaf)]
-            Purpose::Generation(_) => Votes::Filter(legal.request()==Request::Move),
+            Purpose::Generation(_) | Purpose::Choices => Votes::Filter(legal.request()==Request::Move),
             _ => Votes::Teacher,
         };
         let visits = row.next()?;
         if row.next().is_some() { return None; }
+        #[cfg(porygon_leaf)]
+        if matches!(self.purpose,Purpose::Choices) {
+            report.choices.observe(legal,v.own.updated,selected,visits)?;
+        }
         if options.len() == 1 {
             report.forced += 1;
             return (visits == "-").then_some(selected);
@@ -190,7 +198,7 @@ impl Replay<'_> {
         match self.purpose {
             Purpose::Check | Purpose::Value(_) => {}
             #[cfg(porygon_leaf)]
-            Purpose::Recover | Purpose::Series(_) | Purpose::Duel(_) | Purpose::Generation(_) => {}
+            Purpose::Recover | Purpose::Series(_) | Purpose::Duel(_) | Purpose::Generation(_) | Purpose::Choices => {}
             Purpose::Learn { soft } => {
                 report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
             }
@@ -215,7 +223,7 @@ impl Agent for Reader<'_> {
         interrupt::checkpoint();
         let mut replay = self.0.lock().ok()?;
         #[cfg(porygon_leaf)]
-        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Duel(_) | Purpose::Generation(_)) {
+        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Duel(_) | Purpose::Generation(_) | Purpose::Choices) {
             let r = &replay.report;
             let before = (r.ns,r.samples,r.iterations,r.forced,r.fallback,r.partial);
             let action = replay.next(v,legal,rng)?;
