@@ -1174,3 +1174,34 @@ requests 10 and 12 changed, removing two Dark Pulse and one Outrage
 warning. The remaining logs were identical. Process CPU was 986.56
 and 989.62 s with 164478976 and 164823040 bytes peak RSS respectively.
 The additional v10 Illusion trace used 226.50 s and 77971456 bytes.
+
+## Tera on an Illusion user's return
+
+At 419430486 P1 request 15, Hitmonchan used Knock Off on the
+apparent Azelf. The move removed 114 of 252 HP in the oracle
+and the player channel showed 55% remaining. The initial turn
+had already shown Tera Normal. The later switch line explicitly
+said `Azelf, tera:Normal`. Foul Play inferred Zoroark-Hisui
+before the hit but supplied Normal/Ghost without Tera to the roll
+calculation. It predicted maximum damage of 240 or 268. The
+calculation with Tera Normal gave 120 or 134. Both candidate spreads
+survived the observed roll, retaining all 29 entries in each pool.
+
+Use the [combined replay procedure](#combined-reverse-checks)
+with `--roll-inputs --control entry`. Save stderr separately. The
+observer follows the opposing slot's public Tera tag at switch or
+drag, resetting even on an untagged entry. Only for Zoroark or
+Zoroark-Hisui missing an active Tera does it reapply the tag to a
+temporary damage calculation. It uses no replacement or future
+event to supply this type. The original v8, v9 and v10 adapters
+and priors remain unchanged.
+
+The [changed checks](../probes/search/evidence/oracle/tera-entry.tsv)
+list both candidate pools for two v8 hits at 396492811 P1 and eleven
+v9 hits at 419430486 P1. No v10 check changed. The 512, 512 and
+1024 archived games yielded 19, 9 and 16 empty intersections,
+respectively. Only the Knock Off warning disappeared. Comparing
+on seed, seat, request and direction preserved the other 44 warnings
+including delivered events and rejected rows. On the shared M5 Max
+the three replays used 160.63, 161.44 and 318.36 CPU s. Maximum
+process RSS was 78659584 bytes.

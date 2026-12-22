@@ -270,7 +270,8 @@ target/release/examples/transfer leads "$f/lead48.txt"
    the remaining cases, Choice item, Throat Chop and Substitute warnings.
    The [same-update guard](arena.md#same-update-guard) retained 312
    entries at seven events including 419430433 P2 request 18.
-   Qualify remaining checks including 419430486 P1 request 15.
+   Restoring the [public Tera tag](arena.md#tera-on-an-illusion-users-return)
+   cleared 419430486 P1 request 15. Qualify on fresh player channels.
    Compare fixed work, matched CPU and deadlines separately.
 5. The [rebuildable catalog](intelligence-loop.md#million-game-catalog)
    contains two million accepted opening selections from 507904

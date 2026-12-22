@@ -36,6 +36,7 @@ from foul_play_v8 import preceding_hit, slow_start_speed, upstream_speed
 
 upstream_form_change = protocol.form_change
 upstream_damage = protocol.get_damage_dealt
+upstream_switch = protocol.switch_or_drag
 
 
 def revealed_opponent(seat: str, following: list[str], raw: list[str]) -> str | None:
@@ -161,11 +162,27 @@ class Audit(logging.Handler):
         self.menus = menus
         self.illusions = illusions
         self.reveal: str | None = None
+        self.entry_tera: str | None = None
         self.context = {}
         self.rejected = []
         self.control = control
         self.inputs: dict[str, dict] = {}
         self.original = inference._do_check
+
+    def switch(self, battle: Battle, split_msg: list[str], switch_or_drag: str = "switch") -> None:
+        if protocol.is_opponent(battle, split_msg):
+            tags = [part[5:] for part in split_msg[3].split(", ")[1:] if part.startswith("tera:")]
+            self.entry_tera = protocol.normalize_name(tags[0]) if len(tags) == 1 and tags[0] else None
+        upstream_switch(battle, split_msg, switch_or_drag=switch_or_drag)
+
+    def restore_entry(self, state: Battle) -> Battle:
+        target = state.opponent.active
+        if not self.entry_tera or target.terastallized or target.name not in {"zoroark", "zoroarkhisui"}:
+            return state
+        trial = deepcopy(state)
+        trial.opponent.active.terastallized = True
+        trial.opponent.active.tera_type = self.entry_tera
+        return trial
 
     def observe(self, battle: Battle, move: list[str], following: list[str]) -> DamageDealt | None:
         self.reveal = revealed_opponent(battle.opponent.name, following, self.context["events"])
@@ -212,15 +229,30 @@ class Audit(logging.Handler):
                     self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
                 return
         control = self.control
-        if control in {"unaware", "tablets", "combined", "stages", "scrappy"}:
+        if control in {"unaware", "tablets", "combined", "stages", "scrappy", "entry"}:
             rolls = inference.poke_engine_get_damage_rolls
 
+            changed = False
+
             def controlled(state: Battle, *args):
-                trial = controlled_input(state, kind == "damage_received", damage, control)
+                nonlocal changed
+                if control == "entry":
+                    trial = self.restore_entry(state)
+                    changed |= trial is not state
+                else:
+                    trial = controlled_input(state, kind == "damage_received", damage, control)
                 return rolls(trial, *args)
 
             with patch.object(inference, "poke_engine_get_damage_rolls", controlled):
                 self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
+            if changed:
+                group = "team" if kwargs.get("allow_emptying") else "smogon"
+                index = 0 if kind == "damage_received" else 1
+                maxima = sorted({r["maxima"][index][int(damage.crit)] for r in self.inputs.values()
+                                 if r["maxima"][index]})
+                print("entry", self.context["seed"], self.context["seat"], self.context["request"],
+                      damage.move, self.entry_tera, group, len(candidates), ",".join(map(str, maxima)) or "-",
+                      sep="\t", file=sys.stderr)
             return
         disguised = self.reveal is not None and self.reveal != battle.opponent.active.name
         if not (control == "illusion" and disguised):
@@ -262,6 +294,7 @@ def replay(stream: TextIO, pool: dict, audit: Audit, *, dancer: bool = False, re
             if lines or seat not in {"P1", "P2"}:
                 raise ValueError("bad game boundary")
             audit.context = {"seed": int(seed), "seat": seat}
+            audit.entry_tera = None
             battle = None
             games += 1
             continue
@@ -313,7 +346,7 @@ def main() -> None:
                          help="trace reverse checks against a disguise revealed in the same update")
     reports.add_argument("--roll-inputs", action="store_true",
                          help="include active stats, stages and native maxima for empty intersections")
-    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined", "stages", "scrappy", "illusion"),
+    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined", "stages", "scrappy", "illusion", "entry"),
                         help="isolate a reverse check on v8 through v10, or guard same-update Illusion reveals on any adapter")
     args = parser.parse_args()
     if args.control == "illusion":
@@ -353,7 +386,9 @@ def main() -> None:
     form = foul_play_v10.form_change if args.adapter == "v10" else upstream_form_change
     boots = comatose_boots if args.control in {"comatose", "combined"} else inference.check_heavydutyboots
     observe = args.illusions or args.control == "illusion"
+    switch = audit.switch if args.control == "entry" else upstream_switch
     with patch.object(inference, "_do_check", audit.check), \
+         patch.object(protocol, "switch_or_drag", switch), \
          patch.object(protocol, "check_heavydutyboots", boots), \
          patch.object(poke_engine_helpers, "calculate_damage",
                       audit.rolls if args.roll_inputs else poke_engine.calculate_damage), \

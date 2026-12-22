@@ -3,6 +3,7 @@ import json
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 import poke_engine
 from fp import constants
@@ -18,6 +19,33 @@ from foul_play_v8 import library_path, maxima, native, preceding_hit, slow_start
 
 
 class ChannelTests(unittest.TestCase):
+    def test_tera_entry_follows_the_opposing_slot_only_until_its_next_switch(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.generation = "gen9"
+        battle.user.name = "p1"
+        battle.opponent.name = "p2"
+        battle.opponent.active = Pokemon("azelf", 100)
+        audit = Audit(control="entry")
+        with patch("foul_play_audit.upstream_switch") as switch:
+            audit.switch(battle, "|switch|p2a: Azelf|Azelf, tera:Normal|100/100".split("|"))
+            self.assertIs(audit.restore_entry(battle), battle)
+            audit.switch(battle, "|switch|p1a: Hitmonchan|Hitmonchan, M|304/304".split("|"))
+            battle.opponent.active = target = Pokemon("zoroarkhisui", 100)
+            trial = audit.restore_entry(battle)
+            self.assertTrue(trial.opponent.active.terastallized)
+            self.assertEqual(trial.opponent.active.tera_type, "normal")
+            self.assertFalse(target.terastallized)
+            target.terastallized = True
+            target.tera_type = "ground"
+            self.assertIs(audit.restore_entry(battle), battle)
+            target.terastallized = False
+            audit.switch(battle, "|drag|p2a: tera:Ghost|Azelf|100/100".split("|"), "drag")
+            self.assertIs(audit.restore_entry(battle), battle)
+            self.assertEqual(switch.call_count, 3)
+            audit.switch(battle, "|switch|p2a: Azelf|Azelf, tera:Dark, tera:Normal|90/100".split("|"))
+            self.assertIs(audit.restore_entry(battle), battle)
+
     def test_category_control_distinguishes_attacking_and_defending_stages(self):
         FoulPlayConfig.pokemon_format = "gen9ou"
         battle = Battle("audit")
