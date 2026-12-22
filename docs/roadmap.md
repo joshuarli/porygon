@@ -209,6 +209,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    with paired continuations on the same move and target. Compare
    [early and full decisions](paired-search.md#the-value-of-a-second-pass)
    to learn when the second search pass earns its cost. The
+   [signed rule](paired-search.md#second-pass-diagnostic-result)
+   would stop on 12987 of 50840 decisions. It still needs the
+   live comparison to measure the benefit of deeper searches. The
    [two additional direct tests](paired-search.md#direct-tests-of-marginal-replies-and-search-depth)
    reserve separate draws from 1068236800 through the final
    schedule at 1097728000. Retire the deadline smoke at 1064960000.

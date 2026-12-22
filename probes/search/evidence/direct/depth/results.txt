@@ -1,0 +1,13 @@
+train source=78d0a374c737623622039bc0576cbd2cba683eea2f8f3d38f56992d8430e3d5c parent=projection-PacedVisits(10)-1cdf078a6281bb38f88a52f769737a8efb0a54b3671d7d064c7281c1e9096ef4-fitted-replies-6-0b9585825c92cbca214769eb6cbc4b1f53661a7d9c2d475a3b453941697168d1-guarded games=4096
+Meter { ns: 11723114418000, peak: 60769000, calls: 528405, samples: 4370909, iterations: 10895512000, partial: 114014, forced: 22337, fallback: 14023 }
+roots=200776 changes=61106 pairs=8053 full_better=1041 full_worse=786 thresholds=[0.10959955420555534, 0.0017545058689755375]
+all stopped=200776 changed=61106 stop_minus_parent=-0.00775012 se=0.00166469 lower=-0.01418972
+probability stopped=50194 changed=3152 stop_minus_parent=-0.00043028 se=0.00037875 lower=-0.00278961
+value stopped=50194 changed=9287 stop_minus_parent=0.00046509 se=0.00059786 lower=-0.00227372
+test source=78d0a374c737623622039bc0576cbd2cba683eea2f8f3d38f56992d8430e3d5c parent=projection-PacedVisits(10)-1cdf078a6281bb38f88a52f769737a8efb0a54b3671d7d064c7281c1e9096ef4-fitted-replies-6-0b9585825c92cbca214769eb6cbc4b1f53661a7d9c2d475a3b453941697168d1-guarded games=1024
+Meter { ns: 3017052522000, peak: 55670000, calls: 136051, samples: 1141179, iterations: 2864262000, partial: 24373, forced: 5521, fallback: 3629 }
+roots=50840 changes=15173 pairs=2012 full_better=279 full_worse=193 thresholds=[0.10959955420555534, 0.0017545058689755375]
+all stopped=50840 changed=15173 stop_minus_parent=-0.00977933 se=0.00326976 lower=-0.02296457
+probability stopped=13064 changed=867 stop_minus_parent=-0.00018581 se=0.00076455 lower=-0.00879002
+value stopped=12987 changed=2418 stop_minus_parent=-0.00084607 se=0.00101993 lower=-0.00966598
+diagnostic=94096187954c7c357ed02a6f889dbd3577ffd15a55eca5427fded34ebefe9d8d

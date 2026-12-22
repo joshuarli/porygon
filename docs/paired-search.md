@@ -3450,3 +3450,45 @@ took 116.43 s elapsed and 71.30 CPU s with 27082752 bytes peak
 process RSS. Keep it in training. The verifier rejected an altered
 request, reversed branch label, changed trace digest and incomplete
 archive.
+
+### Second-pass diagnostic result
+
+Of 200776 eligible training decisions, 61106 changed after
+the second pass. Full search won 1041 of 8053 sampled comparisons
+and lost 786. On the diagnostic split it won 279 and lost 193
+of 2012. All other continuations tied on terminal points.
+
+Across 50840 eligible decisions in the 1024 diagnostic games,
+the [recorded estimates](../probes/search/evidence/direct/depth/results.txt)
+below measure the effect of a single early stop. Units are
+percentage points. The standard errors and lower bounds use
+the paired seat averages.
+
+| Stop rule | Stops | Changed actions | Early minus full | SE | Lower |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Always | 50840 | 15173 | −0.978 | 0.327 | −2.296 |
+| Change probability | 13064 | 867 | −0.019 | 0.076 | −0.879 |
+| Signed value | 12987 | 2418 | −0.085 | 0.102 | −0.967 |
+
+The signed rule changed 1551 more actions than the probability
+rule and did not demonstrate a gain. Keep the registered signed
+rule in the live comparison. It must earn enough on deeper searches
+to pay for early stops elsewhere.
+
+Recover the [paired archive, ledger and coefficients](../probes/search/evidence/direct/depth)
+with the 349102c executable specified above. The compressed
+training parts contain 64 blocks each. The per-position
+`train.tsv.gz` and `test.tsv.gz` are outputs of fitting.
+
+```sh
+d=probes/search/evidence/direct/depth
+gzip -dc "$d/train-a.tsv.gz" "$d/train-b.tsv.gz" > a.tsv
+gzip -dc "$d/test-branches.tsv.gz" > b.tsv
+"$engine" distill depth fit train.tsv a.tsv test.tsv b.tsv depth
+```
+
+The 160 blocks took 26890.05 worker seconds and 14800.44 CPU s
+in aggregate, with peak process RSS 30605312 bytes. The replay
+counted 13759774000 iterations, 17652 fallbacks and 10065 pairs
+of verified continuations. Fitting and verification took 18.04 s
+elapsed and 10.63 CPU s with peak RSS 60735488 bytes.
