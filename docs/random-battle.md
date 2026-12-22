@@ -270,3 +270,37 @@ fails. Use the [opening protocol](#opening-rollout-protocol) for
 all other settings, running `random responses` in place of
 `random rollout`. This comparison holds action simulations fixed.
 The opponents have different computation costs.
+
+### Reply model results
+
+**Four of six comparisons passed.** At ec9d22a modeling Simple's
+replies recovered a gain against Simple. Mirrored replies replicated
+the earlier self-play gain. The mixture gained against both but
+only cleared the lower bound against Simple. Neither pure reply
+model can identify its opponent at the first request.
+
+| Rival | Unmodified | Mirror replies | Simple replies | Mixed replies |
+| --- | ---: | ---: | ---: | ---: |
+| Simple | 60.120% | 59.949% | 63.184% | 61.938% |
+| Exchange48 | 50.000% | 51.428% | 50.418% | 50.830% |
+
+| Rival | Comparison | Gain (pp) | Paired SE | Lower (pp) |
+| --- | --- | ---: | ---: | ---: |
+| Simple | Simple replies vs base | +3.064 | 0.345 | +1.756 |
+| Simple | Simple replies vs mirror | +3.235 | 0.400 | +1.703 |
+| Simple | Mixture vs base | +1.819 | 0.354 | +0.474 |
+| Exchange48 | Mirror vs base | +1.428 | 0.319 | +0.222 |
+| Exchange48 | Mirror vs Simple replies | +1.010 | 0.426 | −0.631 |
+| Exchange48 | Mixture vs base | +0.830 | 0.311 | −0.341 |
+
+The [seat records](../probes/search/evidence/random/responses.tsv.gz)
+and [report](../probes/search/evidence/random/responses.txt) cover
+131072 evaluation games and 6808256 replayed continuations. Preflight
+counted 344064 unique rosters. Both reply arms used the same proposal
+attempts. Unsupported openings numbered 23 on Simple and 13 on
+Exchange48. The process used 1720.22 CPU s with 79069184 bytes peak RSS.
+The executable SHA-256 was
+`59282515d1fe200ba048c7f37ea48fae952a50e85065e494541d1bae97d589de`.
+Reproduce at ec9d22a. Expect exit 1 after verification and compare
+the complete decompressed TSV and report, excluding the timer and
+exit diagnostic.

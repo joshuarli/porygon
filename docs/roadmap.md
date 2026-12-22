@@ -260,8 +260,12 @@ target/release/examples/transfer leads "$f/lead48.txt"
    and 527564800 and tests at 530841600–530841607. [Opening rollouts](random-battle.md#opening-rollout-results)
    gained 1.78 points in self-play alone. Retire 8192 pairs apiece
    at 534118400 and 537395200 and tests at 540672000–540672006.
-   Check why the gains disappear against Simple and test opponent
-   models at equal rollout counts before widening this search.
+   [Simulated replies](random-battle.md#reply-model-results) gained
+   3.06 points against Simple with a matching reply policy and
+   replicated the self-play gain. The mixture cleared only one rival.
+   Retire 8192 pairs apiece at 566886400 and 570163200 and tests at
+   573440000–573440006. Test a common selector on fresh openings
+   and a held-out rival, without access to opponent identity.
 
 ## North star and constraints
 

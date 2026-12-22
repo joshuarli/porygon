@@ -1,0 +1,17 @@
+unique_rosters=344064
+gen9randombattle-responses-1 policy=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 workers=6
+rival=pikapro-simple-setup-tera start=566886400
+pairs=8192 half_points=[19700, 19644, 20704, 20296] changed=[9399, 8757, 9045] unsupported=23
+trial Cost { games: 65536, turns: 1179169, decisions: 2924628, refused: 658 }
+rollouts Cost { games: 3403088, turns: 63675702, decisions: 157201413, refused: 49841 }
+simple vs base gain=0.03063965 se=0.00345463 lower=0.01755882 hist=[49, 0, 1109, 0, 5435, 0, 1489, 0, 110]
+simple vs mirror gain=0.03234863 se=0.00399780 lower=0.01702640 hist=[112, 0, 1401, 0, 4684, 0, 1835, 0, 160]
+mixture vs base gain=0.01818848 se=0.00353560 lower=0.00474422 hist=[81, 0, 1185, 0, 5387, 0, 1433, 0, 106]
+rival=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=570163200
+pairs=8192 half_points=[16384, 16852, 16521, 16656] changed=[9472, 8742, 8957] unsupported=13
+trial Cost { games: 65536, turns: 1264322, decisions: 3110015, refused: 1088 }
+rollouts Cost { games: 3405168, turns: 63656631, decisions: 157173607, refused: 49217 }
+mirror vs base gain=0.01428223 se=0.00319381 lower=0.00222178 hist=[0, 0, 1255, 1, 5446, 1, 1489, 0, 0]
+mirror vs simple gain=0.01010132 se=0.00425717 lower=-0.00631240 hist=[200, 0, 1535, 1, 4570, 2, 1668, 0, 216]
+mixture vs base gain=0.00830078 se=0.00310594 lower=-0.00340980 hist=[0, 0, 1228, 0, 5599, 2, 1363, 0, 0]
+verified=131072 digest=9a7d67af22ea54eaef310e8e59df3d9117f979cee3518044f92744bf9c171d42 passed=false
