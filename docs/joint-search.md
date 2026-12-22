@@ -86,3 +86,27 @@ fixed batches. Repeat calibration with no other policy changes at
 704512000 against v10 and 707788800 against Simple. Keep two workers
 and reduce concurrent work on the shared host. All earlier draws
 stay retired. The 250 ms wall ceiling still applies.
+
+### Adjusted spending
+
+At nine fixed batches [all 3072 games](../probes/search/evidence/joint/calibration.tar.gz)
+replayed. The prior arm spent 329.985420 CPU s against 347.380514 s.
+Its ratio of 94.992496% fell below 95% by about 26 ms of aggregate
+CPU. Reject this calibration using the unrounded totals. The
+[ledger](../probes/search/evidence/joint/calibration.tsv) also records
+three incompatible menus for each shared-root arm against v10. Total
+CPU was 2863.35 s with peak process RSS 88948736 bytes.
+
+| Arm | Native / v10 CPU s | Native CPU s against Simple |
+| --- | ---: | ---: |
+| Paced Visits | 333.029 / 347.246 | 253.954 |
+| Shared root | 341.729 / 353.842 | 257.702 |
+| With prior | 329.985 / 347.381 | 257.431 |
+
+Use one independent confirmation at the same counts. Keep the
+same 0b07463 executable, 256 pairs at 789708800 against v10 and
+256 at 792985600 against Simple, two workers, the original rotation
+and CPU gates. The [reply reservation](../probes/search/evidence/replies/windows.tsv)
+also excluded these rosters from both subsequent reply windows.
+If the confirmation misses, stop this schedule. Calibration scores
+are ineligible for promotion.
