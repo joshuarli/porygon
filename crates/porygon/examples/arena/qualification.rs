@@ -123,6 +123,10 @@ const V11: [(&str,u64,usize);4] = [
 pub(super) enum Through { Replies, Series, Guard, V11, Sampled, Children, Choices }
 
 pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
+    write(output,&replies(through)?.1)
+}
+
+fn replies(through: Through) -> Result<(Reservation,String)> {
     let (mut schedule,_) = reserved()?;
     let mut text = String::from("window\tfirst\tpairs\tdistinct\n");
     let prior = [("joint-x",789708800,8),("joint-y",792985600,8)].into_iter().chain(REPEAT)
@@ -142,7 +146,68 @@ pub(super) fn reserve_replies(output: &Path, through: Through) -> Result<()> {
         if !draws.into_iter().eq(first..first+n as u64) { return Err("replication seed drift".into()); }
         text.push_str(&format!("{window}\t{first}\t{n}\t{}\n",schedule.seen.len()));
     }
+    Ok((schedule,text))
+}
+
+const COMPLETION: [(&str,u64,usize);5] = [
+    ("smoke",1015808000,4),("calibration",1019084800,128),("confirmation",1022361600,128),
+    ("a",1025638400,2048),("b",1028915200,2048),
+];
+
+fn complete_panel(r: &mut Reservation, stage: &str, first: u64, pairs: usize, out: &mut String) -> Result<()> {
+    let size = pairs.min(32);
+    if size==0 || !pairs.is_multiple_of(size) { return Err("invalid panel size".into()); }
+    for (i,pool) in POOLS.into_iter().enumerate() {
+        for (j,peer) in PEERS.into_iter().enumerate() {
+            let base = first+32768*(2*i+j) as u64;
+            let draws = r.reserve(base,pool,pairs,false)?;
+            for (block,part) in draws.chunks_exact(size).enumerate() {
+                let seeds = part.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+                out.push_str(&format!("{stage}\t{pool}\t{peer}\t{block}\t{seeds}\n"));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn reserve_completion(output: &Path) -> Result<()> {
+    let (mut r,history) = replies(Through::Choices)?;
+    let mut past = Fnv1a::new();
+    past.write(history.as_bytes());
+    eprintln!("previous={} windows={}",r.seen.len(),hex(&past.digest()));
+    for seed in 72000..80192 {
+        r.seen.insert(shown(super::roster(&r.uniform.generate(seed)?)));
+    }
+    let prior = r.seen.len();
+    let mut text = "panel\tpool\tpeer\tblock\tseeds\n".to_owned();
+    let mut expected = prior;
+    for (stage,first,pairs) in COMPLETION {
+        complete_panel(&mut r,stage,first,pairs,&mut text)?;
+        expected+=pairs*2*POOLS.len()*PEERS.len();
+        if r.seen.len()!=expected { return Err("overlapping completion panel".into()); }
+    }
+    let mut hash = Fnv1a::new();
+    hash.write(text.as_bytes());
+    eprintln!("prior={prior} distinct={expected} schedule={}",hex(&hash.digest()));
     write(output,&text)
+}
+
+#[test]
+fn completion_reserves_both_rosters_for_every_opponent_and_rejects_partial_blocks() {
+    let mut r = Reservation {
+        sets:Teams::gen9ou_sets().unwrap(), uniform:Teams::gen9ou_uniform().unwrap(), seen:HashSet::new(),
+    };
+    let mut text = String::new();
+    let (stage,first,pairs) = COMPLETION[0];
+    assert!(complete_panel(&mut r,stage,first,33,&mut text).is_err());
+    assert!(text.is_empty() && r.seen.is_empty());
+    complete_panel(&mut r,stage,first,pairs,&mut text).unwrap();
+    assert_eq!(text.lines().count(),6);
+    assert_eq!(r.seen.len(),48);
+    let mut more = String::new();
+    complete_panel(&mut r,stage,first,pairs,&mut more).unwrap();
+    assert_ne!(text,more);
+    assert_eq!(r.seen.len(),96);
 }
 
 #[test]

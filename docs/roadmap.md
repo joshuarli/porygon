@@ -311,9 +311,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    from 766771200 through the final 786432000 schedule. On retired
    Lead48 paths [public completion](challenger.md#five-world-coverage)
    increased five-world coverage from 39 to 13345 of 13486 Uniform
-   decisions. All six support checks passed. Test against Lead48
-   and the original sampler on fresh Uniform and hybrid panels.
-   Preserve independent opponent holdouts.
+   decisions. All six support checks passed. The [completion panels](challenger.md#transfer-with-completed-teams)
+   reserve 1015808000 through 1028915200 for the two filtered
+   players, completed Visits and Lead48. Preserve independent
+   opponent holdouts.
 3. The [first-turn benchmark](reconstruction.md#first-observed-turn)
    retained proposals in 351/512 games without refills. Matched Tera
    Brier loss rose from 0.610109 to 0.679830. Fresh proposals recovered

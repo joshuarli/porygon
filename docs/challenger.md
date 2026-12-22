@@ -286,7 +286,7 @@ any corrections. Never complete a recorded Sketch copy. Use a
 separate agent stream with bit 56 flipped to draw a fresh seed for
 the paired probes, leaving Lead48's stream intact. Altering opposing
 private moves, items and future chance left the rendered search
-states and sampled actions unchanged in the two-seat fixture with
+states and mapped actions unchanged in the two-seat fixture with
 the first prior empty.
 
 Across both samplers the [item ledger](../probes/search/evidence/completion/items.tsv)
@@ -296,3 +296,58 @@ menu does not establish a correct simulation of any such effect.
 The [model IDs and resource receipt](../probes/search/evidence/completion/support.txt)
 cover one worker on the shared M5 Max, 12.53 s elapsed,
 11.81 CPU s and peak process RSS 24395776 bytes.
+
+## Transfer with completed teams
+
+Extend the [last reservation](../probes/search/evidence/choices/windows.tsv)
+through the 8192 Uniform prior draws. Use
+`transfer reserve-completion schedule.tsv`. Exclude all earlier
+displayed rosters as well as either seat of every reserved draw.
+Take the first distinct valid pairs in each cell. Use Sets, Uniform
+and hybrid in that order. For each source use Simple, then Duel.
+Cell starts are 32768 draws apart within a stage.
+
+| Stage | First draw | Pairs per cell |
+|---|---:|---:|
+| Smoke | 1015808000 | 4 |
+| Calibration | 1019084800 | 128 |
+| Confirmation | 1022361600 | 128 |
+| a | 1025638400 | 2048 |
+| b | 1028915200 | 2048 |
+
+Freeze four players on each paired draw and play each against the
+same rival in both seats. All three searches use the 60 ms guard
+and Lead48 reserve. Use the first fitted filter, both with completion
+and with just the original 4096-team prior. Compare to Paced Visits
+with completion and 11 fixed batches and to standalone Lead48.
+Rotate the four players' execution order by draw and seat. Begin
+with six fixed follow-up batches for both filters. Calibrate against
+Paced Visits on each source, combining rivals for spending only.
+Require total CPU within 5% on each source for the completed filter
+against completed Visits. Allow one correction to the fixed batch
+count from calibration spending alone, followed by confirmation.
+Use the same count for all sources. Require every game, replay and
+the 250 ms process CPU ceiling on every search call.
+
+The coverage hypothesis requires search in at least 80% of nontrivial
+decisions by the completed filter in each of the twelve cells. Test
+for gains over the unextended filter and Lead48 separately in the
+eight Uniform and hybrid cells. These comparisons include the cost
+of running search in place of fallback. Keep the matched-cost
+guidance hypothesis separate. Require the same six spending checks
+(three sources per panel) and positive lower bounds over completed
+Visits in all twelve cells. The paired unit averages both seats,
+with half credit for draws. Use threshold 2800 for the 16 transfer
+and 12 guidance endpoints, spending 0.01 across the family. The
+remaining Sets comparisons are descriptive.
+
+### Reserved completion panels
+
+The [reservation](../probes/search/evidence/completion/reservation.txt)
+reproduced the exact prior windows digest through 4946895 distinct
+displayed rosters. The new Uniform prior brought the count to
+4955087. The [822 blocks](../probes/search/evidence/completion/schedule.tsv.gz)
+added 52272 distinct rosters for a total of 5007359. The check used
+279.09 CPU s over 284.55 s on the shared M5 Max with peak process
+RSS 723599360 bytes. Reserve the confirmation block range even if
+calibration passes immediately.
