@@ -33,3 +33,13 @@ pub const ALLOCATION: [(&str,u64,usize);6] = [
     ("a",1058406400,2048),
     ("b",1061683200,2048),
 ];
+
+const fn learned(first: u64) -> [(&'static str,u64,usize);5] {
+    let mut windows = duel(first);
+    windows[3].2 = 4096;
+    windows[4].2 = 4096;
+    windows
+}
+
+pub const MARGINAL: [(&str,u64,usize);5] = learned(1068236800);
+pub const DEPTH: [(&str,u64,usize);5] = learned(1084620800);

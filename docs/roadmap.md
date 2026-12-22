@@ -182,7 +182,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    [Estimate what each reply is worth](paired-search.md#what-one-opponent-reply-is-worth)
    by playing every distinct move the three searches choose. Compare
    [early and full decisions](paired-search.md#the-value-of-a-second-pass)
-   to learn when the second search pass earns its cost.
+   to learn when the second search pass earns its cost. The
+   [two additional direct tests](paired-search.md#direct-tests-of-marginal-replies-and-search-depth)
+   reserve separate draws from 1068236800 through the final
+   schedule at 1097728000. Retire the deadline smoke at 1064960000.
    Test the selected policy in two fresh matched-CPU windows. Use
    [symmetric decision deadlines](arena.md#symmetric-decision-deadlines)
    on new tournaments. Preserve all frozen rules, draws and v4 through v11.

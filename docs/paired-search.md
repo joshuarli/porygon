@@ -3049,3 +3049,59 @@ sample and no extra rows.
 "$engine" distill depth collect test 0 test.tsv > test-000.tsv
 "$engine" distill depth fit train.tsv a.tsv test.tsv b.tsv depth
 ```
+
+### Direct tests of marginal replies and search depth
+
+Keep the two learned policies independent of the [six-way
+selection](#training-on-entire-matches). Both learned from the same
+guarded fitted six-batch teacher's decisions and continuations.
+Hold that teacher fixed as their opponent. A pass demonstrates
+improvement relative to this teacher only. Any competing successors
+still need a fresh comparison.
+
+Run `transfer reserve-direct windows.tsv`. The [reservation](../probes/search/evidence/direct/windows.tsv)
+reconstructs the earlier displayed-roster exclusions through both
+allocation windows, then retires the four adjudicated v11 smoke
+pairs. All 17416 further draws used both seats' rosters without
+a collision or refill, reaching 5143583 distinct rosters. The
+check took 341.12 s elapsed and 290.10 CPU s with 718127104
+bytes peak process RSS on the shared M5 Max.
+
+| Learned policy | Smoke | Calibration | Confirmation | A | B |
+|---|---:|---:|---:|---:|---:|
+| [Marginal replies](#what-one-opponent-reply-is-worth) | 1068236800 | 1071513600 | 1074790400 | 1078067200 | 1081344000 |
+| [Depth](#the-value-of-a-second-pass) | 1084620800 | 1087897600 | 1091174400 | 1094451200 | 1097728000 |
+
+Use consecutive Sets draws in blocks of 32 pairs. No additional
+criterion based on the diagnostic scores selects which policies to
+play. Use the [symmetric deadline rule](arena.md#symmetric-decision-deadlines)
+in all stages. Keep the five pilots, parent vote weights, 60 ms
+guard, preview and replacement policy, and Exchange48 fallback.
+Use the parent on private retries. Marginal replies may apply
+one proposal per decision. Depth may stop after the five pilots
+on a unique vote winner, spending more fixed batches elsewhere.
+
+1. Verify four smoke pairs per policy. Use six fixed batches
+   for marginal replies and eleven for Depth. Keep two 5 ms
+   follow-ups when continuing and divide fixed batches among
+   the remaining three as usual.
+2. Check reliability and match spending on 256 new pairs. If
+   reliable but outside 5% of the parent's total process CPU,
+   allow a single change based solely on the clocks. Increase
+   or decrease the marginal player's fixed budget by one.
+   For Depth add 24 times (parent CPU divided by challenger
+   CPU minus one), rounded to nearest integer with ties away
+   from zero and limited to four batches in either direction.
+   This estimates one batch as roughly 1/24 of average cost,
+   including turns with no follow-up. Confirm the new budget
+   on 256 separate pairs. Reject unreliable or still unmatched
+   policies. Retire unused confirmation draws.
+3. For each eligible player, use 4096 fresh pairs in A and
+   4096 in B. Require complete replay, aggregate CPU within 5%
+   and reliable clocks in each panel. Require paired one-sided
+   lower bounds above 50% for **both** terminal and adjudicated
+   scores in **both** panels. Use threshold 6400 in the paired
+   mixture, allocating at most 0.00125 across eight bounds.
+   No pooling, replacement draws, restarts of failed games or
+   promotion on a point estimate. A direct win still requires
+   independent transfer before a competitive claim.

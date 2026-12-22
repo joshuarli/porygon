@@ -836,7 +836,7 @@ transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
 transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children|reserve-choices NEW_FILE
-transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation NEW_FILE
+transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation|reserve-direct NEW_FILE
 transfer platinum|endurance DIRECTORY
 transfer deadlines DIRECTORY
 transfer repeat-cal|repeat-confirm|repeat DIRECTORY
@@ -890,6 +890,9 @@ Platinum checks both original 250 ms v11 panels against 55% at matched CPU.
 Endurance checks two disjoint v11 panels with a 500 ms decision ceiling.
 Reserve-allocation excludes both 55% schedules from search policy training and evaluation.
 Example: transfer reserve-allocation allocation.tsv
+Reserve-direct excludes the six-policy experiment and the adjudicated v11 smoke before
+reserving both marginal-reply and adaptive-depth direct comparisons.
+Example: transfer reserve-direct direct.tsv
 Example: transfer reserve-endurance windows.tsv
 Deadlines audits a complete adjudicated v11 block without qualifying a player.
 Example: transfer deadlines trial
@@ -939,6 +942,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("reserve-endurance") => return qualification::reserve_endurance(Path::new(model)),
             Some("endurance") => return qualification::endurance(Path::new(model)),
             Some("reserve-allocation") => return qualification::reserve_allocation(Path::new(model)),
+            Some("reserve-direct") => return qualification::reserve_direct(Path::new(model)),
             Some("v11-cal") => return qualification::v11(Path::new(model),qualification::Phase::Calibration),
             Some("v11-confirm") => return qualification::v11(Path::new(model),qualification::Phase::Confirmation),
             Some("v11") => return qualification::v11(Path::new(model),qualification::Phase::Trial),

@@ -227,7 +227,7 @@ pub(super) fn reserve_endurance(output: &Path) -> Result<()> {
     write(output,&fitted_windows(&mut r,ENDURANCE)?)
 }
 
-pub(super) fn reserve_allocation(output: &Path) -> Result<()> {
+fn allocation() -> Result<(Reservation,String)> {
     let (mut r,_) = completion()?;
     fitted_windows(&mut r,PLATINUM)?;
     fitted_windows(&mut r,ENDURANCE)?;
@@ -237,6 +237,27 @@ pub(super) fn reserve_allocation(output: &Path) -> Result<()> {
             return Err("allocation draw drift".into());
         }
         text.push_str(&format!("{name}\t{first}\t{pairs}\t{}\n",r.seen.len()));
+    }
+    Ok((r,text))
+}
+
+pub(super) fn reserve_allocation(output: &Path) -> Result<()> {
+    write(output,&allocation()?.1)
+}
+
+const DEADLINE_SMOKE: u64 = 1064960000;
+
+pub(super) fn reserve_direct(output: &Path) -> Result<()> {
+    let (mut r,_) = allocation()?;
+    let mut text = String::from("policy\twindow\tfirst\tpairs\tdistinct\n");
+    let smoke = [("smoke",DEADLINE_SMOKE,4)];
+    for (policy,windows) in [("v11",&smoke[..]),("marginal",&series::MARGINAL[..]),("depth",&series::DEPTH[..])] {
+        for &(stage,first,n) in windows {
+            if !r.reserve(first,"sets",n,true)?.into_iter().eq(first..first+n as u64) {
+                return Err(format!("{policy} {stage} draw drift"));
+            }
+            text.push_str(&format!("{policy}\t{stage}\t{first}\t{n}\t{}\n",r.seen.len()));
+        }
     }
     write(output,&text)
 }
@@ -473,16 +494,18 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     let mut insert = |first,n| {
         for seed in first..first+n as u64 { assert!(used.insert(seed),"duplicate draw {seed}"); }
     };
-    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED).chain(series::CHOICES).chain(series::ALLOCATION) {
+    for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED).chain(series::CHOICES)
+        .chain(series::ALLOCATION).chain(series::MARGINAL).chain(series::DEPTH) {
         insert(first,n);
     }
-    for first in [855244800,891289600] { insert(first,4); }
+    for first in [855244800,891289600,DEADLINE_SMOKE] { insert(first,4); }
     for windows in [REPEAT,GUARDED,V11] {
         for (_,first,blocks) in windows { insert(first,32*blocks); }
     }
     for (_,first,blocks) in PLATINUM.into_iter().chain(ENDURANCE) { insert(first,32*blocks); }
     let allocation = 4+2*256+1024+2*2048;
-    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+8+20480+24576+allocation);
+    let direct = 2*(4+2*256+2*4096);
+    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+12+20480+24576+allocation+direct);
     assert!(used.iter().all(|seed| !used.contains(&(seed ^ super::OPPONENT_MASK))));
 }
 
