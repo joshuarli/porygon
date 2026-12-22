@@ -1,0 +1,15 @@
+unique_rosters=311296
+gen9randombattle-rollout-1 policy=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 workers=6
+rival=pikapro-simple-setup-tera start=534118400
+pairs=8192 half_points=[19916, 19848, 19972] changed=[9485, 9366] unsupported=5
+trial Cost { games: 49152, turns: 882679, decisions: 2189334, refused: 501 }
+rollouts Cost { games: 3406832, turns: 65539735, decisions: 161252293, refused: 65720 }
+exact vs base gain=0.00170898 se=0.00355596 lower=-0.01145472 hist=[90, 0, 1320, 0, 5347, 0, 1342, 0, 93]
+exact vs coarse gain=0.00378418 se=0.00357353 lower=-0.00944707 hist=[88, 0, 1327, 0, 5304, 0, 1381, 0, 92]
+rival=exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=537395200
+pairs=8192 half_points=[16384, 16826, 16968] changed=[9476, 9443] unsupported=19
+trial Cost { games: 49152, turns: 938078, decisions: 2310417, refused: 920 }
+rollouts Cost { games: 3403920, turns: 65464610, decisions: 161059810, refused: 65102 }
+exact vs base gain=0.01782227 se=0.00321924 lower=0.00601326 hist=[0, 0, 1250, 0, 5400, 0, 1542, 0, 0]
+exact vs coarse gain=0.00433350 se=0.00376288 lower=-0.00965776 hist=[131, 0, 1346, 0, 5162, 0, 1427, 0, 126]
+verified=98304 digest=671d494de26acb7bc0f88b65cc3a74b07d471c17f9789965f91e8e76348242fd passed=false

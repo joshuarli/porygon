@@ -206,3 +206,30 @@ the score gate fails, after writing complete results.
 cargo build --release --locked --offline -p porygon --example random
 /usr/bin/time -l target/release/examples/random rollout > "$TMPDIR/rollout.tsv"
 ```
+
+## Opening rollout results
+
+**Only the comparison to the incumbent in self-play passed.**
+At 2c407f5 the exact arm scored 51.78% against Exchange48, up
+1.78 percentage points. Against Simple it gained 0.17 points.
+The two rollout policies tracked closely on both opponents.
+The data do not establish a benefit from the additional filtering.
+Keep Exchange48 as the continuation for this format.
+
+| Rival | Exchange48 | Coarse | Exact | Exact vs base, SE, lower (pp) | Exact vs coarse, SE, lower (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Simple | 60.779% | 60.571% | 60.950% | +0.171, 0.356, −1.145 | +0.378, 0.357, −0.945 |
+| Exchange48 | 50.000% | 51.349% | 51.782% | +1.782, 0.322, +0.601 | +0.433, 0.376, −0.966 |
+
+All 98304 evaluation games and 6810752 branch games replayed.
+Preflight counted 311296 distinct rosters. On Simple, coarse and
+exact changed 9485 and 9366 of 16384 openings. Five openings lacked
+support. On Exchange48, they changed 9476 and 9443, with 19
+unsupported. The [seat records](../probes/search/evidence/random/rollout.tsv.gz)
+include the shown action order, zero-based indices, scores in half
+points for every candidate, work and digest. The [report](../probes/search/evidence/random/rollout.txt)
+records the histograms and gate failure. Run the protocol at 2c407f5
+and compare to the decompressed TSV. Expect exit 1 after the
+verified line. Process CPU was 1996.56 s with peak RSS of 65880064
+bytes on the shared M5 Max. The executable SHA-256 was
+`f1984abb032b5daf6f0c4ebbfb7b6b50fcf49cceee2e00dd77e4f1d507411930`.

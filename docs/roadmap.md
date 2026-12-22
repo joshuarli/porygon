@@ -254,8 +254,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    517734400 and the tests at 521011200–521011202. [Zero-shot play](random-battle.md#zero-shot-results)
    cleared the epoch 64 comparisons for Student32 and Exchange48
    against both donor policies. Retire 32768 draws apiece at 524288000
-   and 527564800 and tests at 530841600–530841607. Compare opening
-   proposals with Exchange48 continuations in this format.
+   and 527564800 and tests at 530841600–530841607. [Opening rollouts](random-battle.md#opening-rollout-results)
+   gained 1.78 points in self-play alone. Retire 8192 pairs apiece
+   at 534118400 and 537395200 and tests at 540672000–540672006.
+   Check why the gains disappear against Simple and test opponent
+   models at equal rollout counts before widening this search.
 
 ## North star and constraints
 
