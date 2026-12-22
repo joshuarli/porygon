@@ -841,7 +841,7 @@ transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
 transfer qualification NEW_FILE
 transfer reserve-replies|reserve-series|reserve-guard|reserve-v11|reserve-sampled|reserve-children|reserve-choices NEW_FILE
-transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation|reserve-direct|reserve-clocks NEW_FILE
+transfer reserve-completion|reserve-platinum|reserve-endurance|reserve-allocation|reserve-direct|reserve-clocks|reserve-tuning NEW_FILE
 transfer platinum|endurance DIRECTORY
 transfer deadlines DIRECTORY
 transfer deadline-window ID FIRST PAIRS costs|35|50|55|60|70 DIRECTORY
@@ -901,6 +901,8 @@ reserving both marginal-reply and adaptive-depth direct comparisons.
 Example: transfer reserve-direct direct.tsv
 Reserve-clocks excludes both direct comparisons before the v11 deadline rehearsal.
 Example: transfer reserve-clocks clocks.tsv
+Reserve-tuning checks matched policy perturbations and their direct comparison after the rehearsal.
+Example: transfer reserve-tuning tuning.tsv
 Example: transfer reserve-endurance windows.tsv
 Deadlines audits a complete adjudicated v11 block without qualifying a player.
 Example: transfer deadlines trial
@@ -965,6 +967,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("reserve-allocation") => return qualification::reserve_allocation(Path::new(model)),
             Some("reserve-direct") => return qualification::reserve_direct(Path::new(model)),
             Some("reserve-clocks") => return qualification::reserve_clocks(Path::new(model)),
+            Some("reserve-tuning") => return qualification::reserve_tuning(Path::new(model)),
             Some("v11-cal") => return qualification::v11(Path::new(model),qualification::Phase::Calibration),
             Some("v11-confirm") => return qualification::v11(Path::new(model),qualification::Phase::Confirmation),
             Some("v11") => return qualification::v11(Path::new(model),qualification::Phase::Trial),

@@ -196,6 +196,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    at 1101004800. One late Foul Play request incurred a forfeit.
    Both players passed reliability, but the challenger underspent
    by 10.03%. Calibrate on fresh draws before any new tournament.
+   Use [paired match scores](paired-search.md#training-a-reply-policy-on-paired-match-scores)
+   to measure the marginal effects of four search priorities.
+   Reserve training draws at 1104281600 and 1107558400 and
+   independent tests from 1110835200 through 1123942400.
    Preserve all frozen rules, draws and v4 through v11.
    [V11](arena.md#v11-and-taunt-on-the-last-affected-turn) fixes
    the last-turn Taunt projection on a pivot replacement. Retire

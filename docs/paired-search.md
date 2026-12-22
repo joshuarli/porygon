@@ -3224,3 +3224,84 @@ A truncated training archive and a substituted diagnostic record
 both failed before publication. The estimates compare one
 intervention per seat on reused development data. They provide
 no evidence of successive full-game improvements.
+
+## Training a reply policy on paired match scores
+
+Measure how much competitive value the search gains from spending
+effort on a class of replies. Change four parameters together. Use
+[the original fitted reply player](#direct-search-improvement)
+with the 60 ms guard and six follow-up batches as both the starting
+policy and the opponent. Keep it frozen during training. Neither
+the rival's input nor its current choice is visible to the policy.
+The [reply coverage audit](random-battle.md#which-replies-survive-search)
+motivates the classes. Fit exclusively on fresh OU Sets games.
+
+Given the current model's positive reply probabilities `p` over
+the union of five pilot worlds, use local masses proportional to
+
+```text
+p^(1.5^c) * 4^(t * is_tera + s * is_switch) / support
+```
+
+Support is the fraction of pilots offering that reply. Only score
+actions available in the current world. Retain the first 85% of
+mass, cutoff ties and every local visit leader. Keep all pilot
+votes. Scale the follow-up votes by `3 * 2^v`. At zero settings
+this gives the parent. The four coordinates in bit order are
+Tera priority, switch priority, concentration and follow-up
+weight. These changes affect branch allocation and the importance
+of its votes. They leave the donor search and evaluator intact.
+
+### Paired training design
+
+Use the 16 corners of the four-dimensional cube with coordinates
+−1 and +1. A set bit means +1. Split each training window into
+eight consecutive groups of equal size. For group `i` from 0 to
+7 use masks `i` and `15-i` on every draw against the same parent.
+Swap seats in each matchup. Within each group alternate which mask
+plays first by block and group parity. Mix all eight groups at
+each block offset. Use up to eight workers on the shared M5 Max.
+Archive the first attempts. Run the [symmetric deadline check](arena.md#symmetric-decision-deadlines)
+and check the recorded actions, vote totals and costs. Check reliability
+and require total player CPU within 5% of its teacher at every
+corner before fitting. Smoke only checks replay.
+
+For each draw compute the score difference between the two masks,
+averaging both seats. Multiply by the sign of the first mask for
+each coordinate. Average across draws. This estimates a marginal
+effect of changing the allocation over the other sign combinations
+on the generator population. The signs are balanced by design.
+Compute these differences separately for terminal outcomes and
+deadline adjudications. Average the two estimates for learning.
+Use one update in the resulting direction. Divide all four
+components by the larger of 0.02 and the largest absolute component.
+This limits the effect of small estimates and keeps every learned
+parameter within the tested range. Do not select the highest
+scoring corner or claim a gain on training games.
+
+| Phase | First draw | Unique pairs | Games |
+| --- | ---: | ---: | ---: |
+| Training smoke | 1104281600 | 32 | 128 |
+| Paired training | 1107558400 | 4096 | 16384 |
+| Updated player smoke | 1110835200 | 4 | 8 |
+| Calibration | 1114112000 | 256 | 512 |
+| Confirmation only after adjustment | 1117388800 | 256 | 512 |
+| Direct A | 1120665600 | 4096 | 8192 |
+| Direct B | 1123942400 | 4096 | 8192 |
+
+Reserve all windows with `transfer reserve-tuning windows.tsv`.
+Require distinct displayed rosters through the deadline rehearsal.
+Use six batches in calibration, adjust once by one batch in the
+direction of matched cost only if needed and require confirmation
+on any change. Require reliability and CPU matching within 5% in
+each direct window. Use the paired 99-bet bound with threshold
+6400. All four lower bounds must exceed 50%, two windows times
+terminal and adjudicated score. This spends at most 0.000625.
+Keep the other qualification conditions, including independent
+opponents and transfer, separate from beating the teacher.
+
+The [reservation](../probes/search/evidence/tuning/windows.tsv)
+reached 5169767 distinct displayed rosters with no substitutions.
+The transfer checker used 299.03 CPU s over 501.88 s with peak RSS
+717586432 bytes on the shared M5 Max. Its SHA-256 was
+`b1a0f8505de3cbc6132ac515194cbfebae7deb4a07aa19af6a33996a831dea17`.

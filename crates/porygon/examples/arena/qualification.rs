@@ -268,13 +268,33 @@ pub(super) fn reserve_direct(output: &Path) -> Result<()> {
 
 const CLOCKS: (u64,usize) = (1101004800,256);
 
-pub(super) fn reserve_clocks(output: &Path) -> Result<()> {
+fn clocks() -> Result<Reservation> {
     let (mut r,_) = direct()?;
     let (first,n) = CLOCKS;
     if !r.reserve(first,"sets",n,true)?.into_iter().eq(first..first+n as u64) {
         return Err("deadline window draw drift".into());
     }
+    Ok(r)
+}
+
+pub(super) fn reserve_clocks(output: &Path) -> Result<()> {
+    let r = clocks()?;
+    let (first,n) = CLOCKS;
     write(output,&format!("first\tpairs\tdistinct\n{first}\t{n}\t{}\n",r.seen.len()))
+}
+
+pub(super) fn reserve_tuning(output: &Path) -> Result<()> {
+    let mut r = clocks()?;
+    let mut text = String::from("phase\twindow\tfirst\tpairs\tdistinct\n");
+    for (phase,windows) in [("fit",&series::TUNING[..]),("test",&series::UPDATE[..])] {
+        for &(name,first,pairs) in windows {
+            if !r.reserve(first,"sets",pairs,true)?.into_iter().eq(first..first+pairs as u64) {
+                return Err("reply tuning draw drift".into());
+            }
+            text.push_str(&format!("{phase}\t{name}\t{first}\t{pairs}\t{}\n",r.seen.len()));
+        }
+    }
+    write(output,&text)
 }
 
 #[test]
@@ -510,7 +530,8 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
         for seed in first..first+n as u64 { assert!(used.insert(seed),"duplicate draw {seed}"); }
     };
     for (_,first,n) in series::SERIES.into_iter().chain(series::SAMPLED).chain(series::REFIT).chain(series::MASKED).chain(series::CHOICES)
-        .chain(series::ALLOCATION).chain(series::MARGINAL).chain(series::DEPTH) {
+        .chain(series::ALLOCATION).chain(series::MARGINAL).chain(series::DEPTH)
+        .chain(series::TUNING).chain(series::UPDATE) {
         insert(first,n);
     }
     for first in [855244800,891289600,DEADLINE_SMOKE] { insert(first,4); }
@@ -521,7 +542,9 @@ fn all_ou_replications_reserve_non_overlapping_team_draws() {
     let allocation = 4+2*256+1024+2*2048;
     let direct = 2*(4+2*256+2*4096);
     insert(CLOCKS.0,CLOCKS.1);
-    assert_eq!(used.len(),3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+12+20480+24576+allocation+direct+CLOCKS.1);
+    let tuning = 32+4096+4+2*256+2*4096;
+    let original = 3*(2*256+2*2048)+5*(4+2*256+2*1024)+4096+1024+12+20480+24576;
+    assert_eq!(used.len(),original+allocation+direct+CLOCKS.1+tuning);
     assert!(used.iter().all(|seed| !used.contains(&(seed ^ super::OPPONENT_MASK))));
 }
 

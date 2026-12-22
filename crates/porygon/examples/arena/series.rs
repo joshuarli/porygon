@@ -43,3 +43,9 @@ const fn learned(first: u64) -> [(&'static str,u64,usize);5] {
 
 pub const MARGINAL: [(&str,u64,usize);5] = learned(1068236800);
 pub const DEPTH: [(&str,u64,usize);5] = learned(1084620800);
+
+pub const TUNING: [(&str,u64,usize);2] = [
+    ("smoke",1104281600,32),
+    ("train",1107558400,4096),
+];
+pub const UPDATE: [(&str,u64,usize);5] = learned(1110835200);
