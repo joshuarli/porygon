@@ -304,3 +304,44 @@ The executable SHA-256 was
 Reproduce at ec9d22a. Expect exit 1 after verification and compare
 the complete decompressed TSV and report, excluding the timer and
 exit diagnostic.
+
+### Common opening selector
+
+Can a single decision rule exploit the two reply models without knowing
+the identity of the rival? Freeze the [previous trial](#reply-model-results)
+as development. Check its exact decompressed fingerprint before fitting.
+For every supported opening take each distinct proposed change once.
+The target is its paired terminal score minus the incumbent's on the same
+draw and seat. All hero continuations are Exchange48. Check that duplicate
+actions give identical labels. This gives 22,068 Simple and 22,010
+Exchange48 contrasts, with no Student32 labels.
+
+Fit separate ridge regressions for the two development opponents with
+penalty 64 and unpenalized intercept. In coefficient order use the
+intercept, mirror, Simple and mixture gains in rollout win fraction,
+minimum and product of the first two gains, the two pure incumbent
+scores centered at 0.5, three proposal indicators, incumbent and
+proposed switch indicators, incumbent and proposed Tera indicators
+and whether the move stays the same. At inference average the two
+predicted gains, then average that with their minimum. Keep the
+incumbent at zero or below and break other ties in proposal order.
+There is no rival, seed, true opposing roster or eventual result input.
+
+Use the reply protocol with 32768 new draws per rival at 596377600
+(Simple), 599654400 (Exchange48) and 602931200 (Student32). Require
+540672 unique rosters across this test and the prior schedules. Retire
+test draws 606208000–606208005 separately. Play all six choices on
+each opening, including duplicates, and check their replay digests.
+The pooled control averages all 16 simulations per action and changes
+action for a gain of at least 0.25. It sees the same rollouts as the
+learned policy. The original three proposals are diagnostic. Require
+positive paired lower bounds against Exchange48 and the pooled control
+on each rival at threshold 120 for six comparisons. The trial reports
+aggregate compute. Only the two selectors have identical simulation work.
+This is a transfer screen with retraining, separate from zero-shot play.
+
+```sh
+cargo build --release --offline --locked -p porygon --example random
+gzip -dc probes/search/evidence/random/responses.tsv.gz |
+  target/release/examples/random select > select.tsv 2> select.txt
+```

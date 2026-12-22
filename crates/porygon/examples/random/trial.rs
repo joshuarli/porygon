@@ -9,18 +9,20 @@ use std::{collections::HashSet, io::{self,Write}, thread};
 const START: [u64;2] = [534118400,537395200];
 const REPLIES: [u64;2] = [566886400,570163200];
 const PAIRS: usize = 8192;
+const SELECTION: [u64;3] = [596377600,599654400,602931200];
+const TEST_PAIRS: usize = 32768;
 const WORKERS: usize = 6;
 fn header(experiment: Experiment) -> String {
     let arms = experiment.arms();
     let mut columns = ["rival","draw","seat","menu","number","matched"].map(String::from).to_vec();
     let tries = match experiment {
         Experiment::Prior => ["tries_number","tries_matched"],
-        Experiment::Replies => ["tries_mirror","tries_simple"],
+        Experiment::Replies | Experiment::Select(_) => ["tries_mirror","tries_simple"],
     };
     columns.extend(tries.map(String::from));
     columns.push("base".into());
     columns.extend(arms.iter().map(|&name| name.to_string()));
-    columns.extend(arms.iter().map(|name| format!("scores_{name}")));
+    columns.extend(experiment.scores().iter().map(|name| format!("scores_{name}")));
     columns.extend(["rollouts","turns","decisions","refused","base_points"].map(String::from));
     columns.extend(arms.iter().map(|name| format!("{name}_points")));
     columns.extend(["live_turns","live_decisions","live_refused","digest"].map(String::from));
@@ -37,7 +39,8 @@ fn bank(experiment: Experiment) -> Result<Bank> {
     let bank = Bank::build(&source,prior::COUNT,&mut seen)?;
     let mut draws = vec![(FIRST,GAMES),(zero::START[0],zero::PAIRS),(zero::START[1],zero::PAIRS),
                         (START[0],PAIRS),(START[1],PAIRS)];
-    if experiment == Experiment::Replies { draws.extend(REPLIES.map(|first| (first,PAIRS))); }
+    if !matches!(experiment,Experiment::Prior) { draws.extend(REPLIES.map(|first| (first,PAIRS))); }
+    if matches!(experiment,Experiment::Select(_)) { draws.extend(SELECTION.map(|first| (first,TEST_PAIRS))); }
     for (first,n) in draws {
         for key in 2*first..2*(first+n as u64) {
             if !seen.insert(roster(&generate(&source,key)?)) {
@@ -67,12 +70,11 @@ fn row(experiment: Experiment, draw: u64, me: SideId, teams: &[pikapro::Team;2],
     let mut live = Cost::default();
     let mut digest = Fnv1a::new();
     digest.write(&plan.digest);
-    let mut control = None;
-    for (i,j) in std::iter::once(plan.base).chain(plan.selected.iter().copied()).enumerate() {
+    let mut tapes = vec![None;plan.menu.len()];
+    for j in std::iter::once(plan.base).chain(plan.selected.iter().copied()) {
         let (game,initial) = intervene(teams,draw,me,policy,rival,Choice::single(plan.menu[j]))?;
         if initial != Choice::single(plan.menu[plan.base]) { return Err("incumbent changed".into()); }
-        if i == 0 { control = Some(game.digest); }
-        if j == plan.base && Some(game.digest) != control {
+        if *tapes[j].get_or_insert(game.digest) != game.digest {
             return Err("identical policies diverged".into());
         }
         score.push(points(&game,me));
@@ -140,6 +142,7 @@ fn report(experiment: Experiment, mirror: bool, rows: &[[Row;2]]) -> bool {
         Experiment::Prior => (80.,&[(2,0),(2,1)]),
         Experiment::Replies if mirror => (120.,&[(1,0),(1,2),(3,0)]),
         Experiment::Replies => (120.,&[(2,0),(2,1),(3,0)]),
+        Experiment::Select(_) => (120.,&[(5,0),(5,4)]),
     };
     let label = |i: usize| if i == 0 { "base" } else { arms[i-1] };
     for &(i,j) in comparisons {
@@ -171,16 +174,26 @@ pub(super) fn run(experiment: Experiment) -> Result<()> {
                   include_bytes!("../../src/contract.rs"), policy.name().as_bytes(), header.as_bytes()] {
         id.write(bytes);
     }
-    let (starts,version) = match experiment {
-        Experiment::Prior => (START,"rollout-1"),
-        Experiment::Replies => (REPLIES,"responses-1"),
+    let student;
+    let mut rivals: Vec<&dyn Agent> = vec![&Simple,&policy];
+    let (starts,pairs,version) = match experiment {
+        Experiment::Prior => (START.as_slice(),PAIRS,"rollout-1"),
+        Experiment::Replies => (REPLIES.as_slice(),PAIRS,"responses-1"),
+        Experiment::Select(model) => {
+            student = porygon::student::Student::decode(include_str!("../../tests/fixtures/student32.txt"))?;
+            rivals.push(&student);
+            id.write(include_bytes!("select.rs"));
+            id.write(student.name().as_bytes());
+            for v in model.slopes.iter().flatten() { id.write(&v.to_le_bytes()); }
+            (SELECTION.as_slice(),TEST_PAIRS,"select-1")
+        }
     };
     eprintln!("gen9randombattle-{version} policy={} workers={WORKERS}",policy.name());
     let mut output = io::BufWriter::new(io::stdout().lock());
     output.write_all(header.as_bytes()).map_err(|e| e.to_string())?;
     let mut passed = true;
-    for (index, (start,rival)) in starts.into_iter().zip([&Simple as &dyn Agent,&policy]).enumerate() {
-        let rows = window(experiment,start,PAIRS,&bank,&policy,rival)?;
+    for (index, (&start,rival)) in starts.iter().zip(rivals).enumerate() {
+        let rows = window(experiment,start,pairs,&bank,&policy,rival)?;
         for row in rows.iter().flatten() {
             id.write(row.line.as_bytes());
             output.write_all(row.line.as_bytes()).map_err(|e| e.to_string())?;
@@ -189,7 +202,7 @@ pub(super) fn run(experiment: Experiment) -> Result<()> {
         eprintln!("rival={} start={start}",rival.name());
         passed &= report(experiment,index == 1,&rows);
     }
-    eprintln!("verified={} digest={} passed={passed}", PAIRS*4*(1+experiment.arms().len()), hex(&id.digest()));
+    eprintln!("verified={} digest={} passed={passed}", starts.len()*pairs*2*(1+experiment.arms().len()), hex(&id.digest()));
     if !passed { return Err("opening screen failed".into()); }
     Ok(())
 }
@@ -198,7 +211,9 @@ pub(super) fn run(experiment: Experiment) -> Result<()> {
 fn no_support_plays_the_same_tape_in_both_arms() {
     let bank = Bank::build(&generator().unwrap(),0,&mut HashSet::new()).unwrap();
     let policy = incumbent().unwrap();
-    for (experiment,first) in [(Experiment::Prior,540672001),(Experiment::Replies,573440000)] {
+    let model = super::select::Model { slopes: [[0.;16];2] };
+    for (experiment,first) in [(Experiment::Prior,540672001),(Experiment::Replies,573440000),
+                               (Experiment::Select(&model),606208000)] {
         let rows = window(experiment,first,6,&bank,&policy,&Simple).unwrap();
         for r in rows.iter().flatten() {
             assert_eq!(r.rollouts.games,0);

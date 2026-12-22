@@ -11,6 +11,8 @@ mod zero;
 mod prior;
 #[path = "random/rollout.rs"]
 mod rollout;
+#[path = "random/select.rs"]
+mod select;
 #[path = "random/trial.rs"]
 mod trial;
 
@@ -39,7 +41,12 @@ random rollout
 random responses
   Hold the matched worlds fixed and compare three simulated opponent policies.
   Write one row per player opening to stdout and the paired report to stderr.
-  Example: cargo run --offline --locked --release -p porygon --example random -- responses > responses.tsv";
+  Example: cargo run --offline --locked --release -p porygon --example random -- responses > responses.tsv
+
+random select
+  Fit a common opening rule to the frozen responses TSV on stdin and test three fresh rivals.
+  Write each opening to stdout and the fitted coefficients and paired report to stderr.
+  Example: gzip -dc probes/search/evidence/random/responses.tsv.gz | cargo run --offline --locked --release -p porygon --example random -- select > select.tsv";
 
 #[derive(Clone,Copy,Debug,Eq,Ord,PartialEq,PartialOrd)]
 enum Fact {
@@ -158,6 +165,7 @@ fn main() -> Result<()> {
         [mode] if mode == "zero" => zero::run(),
         [mode] if mode == "rollout" => trial::run(rollout::Experiment::Prior),
         [mode] if mode == "responses" => trial::run(rollout::Experiment::Replies),
+        [mode] if mode == "select" => trial::run(rollout::Experiment::Select(&select::Model::train()?)),
         [] => { println!("{HELP}"); Ok(()) }
         [mode] if matches!(mode.as_str(), "-h" | "--help") => { println!("{HELP}"); Ok(()) }
         _ => Err(HELP.into()),

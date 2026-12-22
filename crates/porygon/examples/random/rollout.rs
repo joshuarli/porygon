@@ -5,16 +5,24 @@ use porygon::{agent::Agent, contract::{Fnv1a, Stream, rng_for, stream_seed}, exc
 use std::sync::OnceLock;
 
 const WORLDS: usize = 8;
-const MIN_GAIN: u8 = 4;
+pub(super) const MIN_GAIN: u8 = 4;
 
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Experiment { Prior, Replies }
+#[derive(Clone,Copy)]
+pub(super) enum Experiment<'a> { Prior, Replies, Select(&'a super::select::Model) }
 
-impl Experiment {
+impl Experiment<'_> {
     pub(super) fn arms(self) -> &'static [&'static str] {
         match self {
             Self::Prior => &["coarse","exact"],
             Self::Replies => &["mirror","simple","mixture"],
+            Self::Select(_) => &["mirror","simple","mixture","pooled","learned"],
+        }
+    }
+
+    pub(super) fn scores(self) -> &'static [&'static str] {
+        match self {
+            Self::Select(_) => Self::Replies.arms(),
+            _ => self.arms(),
         }
     }
 }
@@ -78,12 +86,12 @@ pub(super) struct Plan {
     pub(super) digest: [u8;32],
 }
 
-fn choose(scores: &[u8], base: usize) -> usize {
+pub(super) fn choose(scores: &[u8], base: usize, margin: u8) -> usize {
     let mut best = base;
     for (i,&points) in scores.iter().enumerate() {
         if points > scores[best] { best = i; }
     }
-    if scores[best] >= scores[base] + MIN_GAIN { best } else { base }
+    if scores[best] >= scores[base] + margin { best } else { base }
 }
 
 fn shown(battle: &Battle, me: SideId) -> (OwnOverlay,LegalActions) {
@@ -111,7 +119,7 @@ impl Root {
 }
 
 pub(super) struct Planner<'a> {
-    pub(super) experiment: Experiment,
+    pub(super) experiment: Experiment<'a>,
     pub(super) bank: &'a Bank,
     pub(super) policy: &'a Exchange,
     pub(super) own: &'a Team,
@@ -130,12 +138,12 @@ impl Planner<'_> {
     fn plan(&self, me: SideId, observed: &Opening, menu: &[SlotAction],
             base: usize, rng: &mut BattleRng) -> Result<Plan> {
         let pool = self.bank.condition(self.own, observed)?;
-        let replies = self.experiment == Experiment::Replies;
+        let replies = !matches!(self.experiment,Experiment::Prior);
         let pools = [if replies { &pool.matched } else { &pool.number }, &pool.matched];
-        let arms = self.experiment.arms().len();
+        let counts = self.experiment.scores().len();
         let mut plan = Plan {
             menu: menu.to_vec(), base, counts: [pool.number.len(),pool.matched.len()], examined: [0;2],
-            scores: vec![Vec::new();arms], selected: vec![base;arms], cost: Cost::default(), digest: [0;32],
+            scores: vec![Vec::new();counts], selected: vec![base;self.experiment.arms().len()], cost: Cost::default(), digest: [0;32],
         };
         if plan.counts.contains(&0) { return Ok(plan); }
         let mut worlds = Vec::with_capacity(2*WORLDS);
@@ -165,7 +173,7 @@ impl Planner<'_> {
             }
         }
         let mut id = Fnv1a::new();
-        plan.scores = vec![vec![0;menu.len()];arms];
+        plan.scores = vec![vec![0;menu.len()];counts];
         for (world,arm,seed,foe) in worlds {
             let rival: &dyn Agent = if replies && arm == 1 { &super::simple::Simple } else { self.policy };
             let teams = SideId::BOTH.map(|s| if s == me { self.own.clone() } else { foe.clone() });
@@ -181,16 +189,17 @@ impl Planner<'_> {
             }
         }
         plan.digest = id.digest();
-        plan.selected = plan.scores.iter().map(|s| choose(s,base)).collect();
+        plan.selected = plan.scores.iter().map(|s| choose(s,base,MIN_GAIN)).collect();
+        if let Experiment::Select(model) = self.experiment { model.extend(&mut plan); }
         Ok(plan)
     }
 }
 
 #[test]
 fn conservative_ties_and_clear_gains() {
-    assert_eq!(choose(&[12,12,8],1),1);
-    assert_eq!(choose(&[12,9,11],1),1);
-    assert_eq!(choose(&[12,8,12],1),0);
+    assert_eq!(choose(&[12,12,8],1,MIN_GAIN),1);
+    assert_eq!(choose(&[12,9,11],1,MIN_GAIN),1);
+    assert_eq!(choose(&[12,8,12],1,MIN_GAIN),0);
 }
 
 #[test]
