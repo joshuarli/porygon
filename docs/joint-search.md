@@ -67,3 +67,22 @@ and to v10 process CPU separately, within 5% in each case. Simple
 time is wall time. Only spending can select revised batch counts.
 Keep the original data and reserve new seeds for recalibration.
 All calibration draws are excluded from evaluation.
+
+### Interrupted spending calibration
+
+The first calibration at 0b07463 failed. A forced switch exceeded
+250 ms wall time in y04-joint. The [failure](../probes/search/evidence/joint/failure.tsv)
+at 701235352 P2 request 20 took 324.648 ms wall and 25.278 ms
+process CPU. These clocks do not identify the cause of the gap.
+The [archive](../probes/search/evidence/joint/interrupted.tar.gz)
+replayed all 3057 completed games, including 49 from that block.
+The [block ledger](../probes/search/evidence/joint/interrupted.tsv)
+counts all logged work, including the failed game's 469.159 ms CPU.
+Each cpu.tsv covers completed games only.
+
+In the complete v10 window the two common-root arms spent 5.36%
+and 7.82% more CPU than Paced Visits. Reduce both from ten to nine
+fixed batches. Repeat calibration with no other policy changes at
+704512000 against v10 and 707788800 against Simple. Keep two workers
+and reduce concurrent work on the shared host. All earlier draws
+stay retired. The 250 ms wall ceiling still applies.
