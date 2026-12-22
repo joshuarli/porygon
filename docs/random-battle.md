@@ -533,3 +533,15 @@ exercised both searches in all 16 openings and
 [replayed](../probes/search/evidence/random/visits-smoke.txt)
 all 48 games. It took 6.59 s elapsed and 6.49 CPU s including
 startup with peak RSS 63324160 bytes.
+
+### Search calibration
+
+The [512 calibration pairs](../probes/search/evidence/random/visits-calibration.tsv.gz)
+at e45c49b passed the spending requirement.
+[Replaying all 3072 games](../probes/search/evidence/random/visits-calibration.txt)
+confirmed 1024 supported decisions. Visits used 31.142 CPU s and
+fitted replies 31.722 s (+1.86%). The maximum decision CPU was
+56.561 ms. Collection took 67.73 s elapsed and 67.57 CPU s with
+peak RSS 68009984 bytes. Verification took 7.25 s elapsed. Retire
+both calibration ranges. Use six fixed batches for the fit and
+three single-process workers across the trial windows.
