@@ -677,3 +677,26 @@ covers 18128100 iterations. Visits used 9.643 CPU s and fitted replies
 8.125 s. Collection took 25.29 s elapsed and 23.58 CPU s at peak RSS
 81166336 bytes. Verification took 6.40 s elapsed and 5.96 CPU s.
 Keep the six batches through the three calibration blocks.
+
+### Full battle calibration
+
+At 36d08d8 the [three calibration blocks](../probes/search/evidence/random/match-calibration.tar.gz)
+[replayed](../probes/search/evidence/random/match-calibration.txt)
+all 2304 games. Both policies searched more than 95% of nontrivial
+requests on each rival. All three comparisons passed the CPU limit
+using six fixed batches.
+
+| Rival | Visits CPU s | Fitted CPU s | Difference |
+| --- | ---: | ---: | ---: |
+| Simple | 134.682 | 140.936 | +4.64% |
+| Exchange48 | 153.055 | 157.831 | +3.12% |
+| Student32 | 191.351 | 195.205 | +2.01% |
+
+The [block ledger](../probes/search/evidence/random/match-calibration-work.tsv)
+counts 822867300 iterations, 90 cutoffs and one empty sample.
+Collection on one worker used 992.89 CPU s over 1051.24 s with peak
+RSS 90079232 bytes. Verification took 15.99 s elapsed and 15.71 CPU s.
+Exclude the three confirmation windows. Keep the executable and
+budgets fixed. Run three workers. For each offset 0 through 31 rotate
+the six windows left by the offset modulo six and play one block per
+window, using block ID 32 times the window index plus the offset.

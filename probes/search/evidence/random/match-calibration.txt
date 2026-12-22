@@ -1,0 +1,12 @@
+pikapro-simple-setup-tera start=960102400 pairs=128 matched=true covered=true Cost { games: 768, turns: 14224, decisions: 34538, refused: 3 }
+player=0 points=318 Meter { cpu: 30608000, peak: 22000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=456 Meter { cpu: 134682101000, peak: 55578000, iterations: 116826400, forced: 103, locked: 0, unsupported: 193, empty: 0, searched: 5101 }
+player=2 points=460 Meter { cpu: 140936127000, peak: 57927000, iterations: 125215700, forced: 103, locked: 2, unsupported: 202, empty: 4, searched: 5335 }
+exchange-9133cb18c54c97f9340c0769f16f0b2651fa7a458cf8a46e7d6a43273be2f9e7 start=963379200 pairs=128 matched=true covered=true Cost { games: 768, turns: 15799, decisions: 38173, refused: 5 }
+player=0 points=256 Meter { cpu: 30565000, peak: 26000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=410 Meter { cpu: 153055093000, peak: 47618000, iterations: 131716100, forced: 155, locked: 4, unsupported: 227, empty: 0, searched: 5770 }
+player=2 points=440 Meter { cpu: 157831390000, peak: 49050000, iterations: 140225000, forced: 107, locked: 3, unsupported: 234, empty: 7, searched: 5961 }
+student-89ceade3d16c4ffec545f10b6ecde5bce00f68f97c9ee43c0b89b6d03ec3df62 start=966656000 pairs=128 matched=true covered=true Cost { games: 768, turns: 18091, decisions: 42728, refused: 7 }
+player=0 points=254 Meter { cpu: 34230000, peak: 24000, iterations: 0, forced: 0, locked: 0, unsupported: 0, empty: 0, searched: 0 }
+player=1 points=388 Meter { cpu: 191351336000, peak: 58439000, iterations: 149103600, forced: 157, locked: 5, unsupported: 120, empty: 0, searched: 6762 }
+player=2 points=412 Meter { cpu: 195204715000, peak: 60250000, iterations: 159780500, forced: 123, locked: 9, unsupported: 108, empty: 2, searched: 6922 }

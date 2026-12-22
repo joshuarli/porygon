@@ -383,8 +383,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    both calibrations and all three trials at 871628800 through
    888012800. The [full battle sampler](random-battle.md#full-battle-verification)
    searched 707 of 741 nontrivial requests. Retire eight pairs at
-   956825600. Measure spending separately on all three rivals
-   before testing both full-battle windows.
+   956825600. [Calibration](random-battle.md#full-battle-calibration)
+   passed all three spending checks. Retire the six calibration and
+   confirmation windows from 960102400 through 976486400. Check
+   both trial panels from 979763200 through 996147200.
 
 ## North star and constraints
 
