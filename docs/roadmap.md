@@ -1,7 +1,8 @@
 # Campaign: competitive Pokémon intelligence
 
-The Tier 3 campaign remains open. The native runner has completed one
-million **experimental** battles. Zero qualify as production experience.
+The Tier 3 campaign remains open. One million **experimental**
+battles passed [full differential replay](qualification.md#million-game-differential-results).
+Zero qualify as production experience.
 All strength receipts through 60e5aae are invalid. See the
 [evaluation record](intelligence-loop.md), [platform checks](platforms.md)
 and [differential matrix](qualification.md).
@@ -323,7 +324,7 @@ must stay out of training.
 - [ ] One-command local arena with manifest, pinned rules/data/engine/agent identities, team source, deterministic match IDs and independent RNG streams, paired side-swapped matches, bounded workers, time/node budgets, restart-safe shards and idempotent merge.
 - [ ] In-process native agents for hot path; framed external protocol for independent agents. Agents receive only legal observations. Model/search failures and timeouts tracked separately from ordinary wins/losses; explicit adjudication.
 - [ ] Store compact action streams, initial teams, outcomes, chance/seed and provenance; optional per-decision policy/value/compute targets. Immutable checksummed Zstd shards; SQLite catalog and derived indexes; Parquet export for analysis/training only as justified. No per-turn database writes in hot path. Audit storage and retention.
-- [ ] Demonstrate 1,000,000 completed qualified battles locally; count failed/aborted separately. Verify reproducibility across worker counts and resumed execution, sample replay integrity and output checksums. Record exact hardware, wall time, CPU-hours, actual throughput, RSS and storage. Publish benchmark commands and evidence, no extrapolated result presented as measured.
+- [x] Demonstrate 1,000,000 completed battles locally with [corpus-level qualification](qualification.md#million-game-differential-results) against pinned Showdown. Count failed and aborted games separately. Verify reproducibility across worker counts, resumed execution, sample replay integrity and output checksums. Record hardware, wall time, CPU hours, measured throughput, RSS, storage and commands. Production support still depends on M1.
 - [ ] Optimize fixed-size branchable state, zero steady-state allocation, compact action IDs, worker-local buffers, profiling and cache locality. Compare copy vs undo and batching empirically; no unsafe optimization without invariants and tests.
 
 ## M3 — experience and knowledgebase

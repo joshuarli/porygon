@@ -317,6 +317,89 @@ against the original blocks before comparison. Retain all disagreements
 without replacing seeds. Even a complete pass applies only to this corpus,
 format and revision. The archive remains experimental.
 
+### Million-game differential results
+
+**All 1,000,000 games matched** for heuristic-v2 versus itself on the
+named Gen 9 OU Sets corpus. Zero failed, aborted or were replaced.
+The [245 slice receipts](../probes/search/evidence/oracle/million.tsv)
+cover the exact range above. Aggregate counts matched the independent
+[catalog export](intelligence-loop.md#million-game-catalog).
+
+| Compared | Count |
+| --- | ---: |
+| P1 wins / P2 wins / ties | 499927 / 500073 / 0 |
+| Turns / choices | 17488570 / 46100545 |
+| Chance draws / player request frames | 91969708 / 54850162 |
+| Move requests / Tera offered | 34977140 / 34734822 |
+| Trapped / possibly trapped | 207090 / 21097 |
+| Locked / recharging / reviving | 173932 / 6931 / 1 |
+| Identity replacement events | 30268 |
+| Alternative switches accepted / refused | 21105 / 37945 |
+
+The native six-worker run, four-worker restart and cache reuse
+produced identical [SHA-256 lists](../probes/search/evidence/oracle/million.sha256.gz)
+for all 7813 blocks. The decompressed list hashes to
+`8f6013f54fdcd00937cc1aee1cc7b786c784a1a3a199d2f5b5a669d338a11a02`.
+Native archive verification checked a million distinct records and
+replayed 7813 samples. Each separate one-worker slice matched the
+original block bytes before full differential replay. Reversed teams
+share a group in statistical comparisons. The million records are
+not a million independent draws.
+
+Measured on a shared Apple M5 Max (Mac17,7, 18 cores, 48 GiB),
+macOS 27.3 build 26C62, rustc 1.100.1 release and Node 26.14.0.
+Use the [clock ledger](../probes/search/evidence/oracle/million-times.tsv)
+for per-command elapsed, user and system seconds and per-process
+peak RSS from `/usr/bin/time -l`. The full run wrote 256350041 bytes
+(256.35 bytes/game) in 56.37 s, consuming 223.36 CPU seconds
+(0.06204 CPU hours) with peak RSS 15368192 bytes. That run averaged
+17740 games, 310246 turns and 817821 decisions per elapsed second.
+The four-worker differential including single-worker regeneration
+of each slice and block comparison took 4114.03 s, 17808.10 CPU s
+(4.947 CPU hours) and peak RSS 339132416 bytes for the largest
+process. This measures this run under contention. No cross-machine
+speed claim or extrapolation follows.
+
+Rebuild both executables and the oracle at **86f7e5c** with the full
+archive commands above. The recorded macOS SHA-256 hashes were
+`42fd0c1beb024c6c9fd2ea89b8d916723db390ed2b97ff824ab9f68ad86d6961`
+for porygon and
+`bf3a907f70eea4bb5e56be6aa1170017b46c8520b4ee0074193f8c594a317d43`
+for oracle. Copy the three million-game evidence files from this
+revision to `$TMPDIR/receipts` before using the earlier checkout.
+Use a new output directory and run from the root.
+
+```sh
+set -eu
+export LC_ALL=C
+export p="$PWD/target/release/porygon" o="$PWD/target/search/release/examples/oracle"
+export m="$TMPDIR/million" r="$TMPDIR/receipts"
+mkdir "$m"
+"$p" batch 589824000 1000000 6 heuristic "$m/complete"
+"$p" verify "$m/complete"
+"$p" batch 589824000 131072 4 heuristic "$m/resume"
+"$p" batch 589824000 1000000 4 heuristic "$m/resume"
+"$p" batch 589824000 1000000 4 heuristic "$m/resume"
+gzip -dc "$r/million.sha256.gz" > "$m/sha256"
+for dir in complete resume; do
+  (cd "$m/$dir" && shasum -a 256 -c "$m/sha256")
+done
+tail -n +2 "$r/million.tsv" | cut -f1,2 | xargs -P4 -n2 sh -eu -c '
+  d="$m/$1"
+  mkdir "$d"
+  "$p" batch "$1" "$2" 1 heuristic "$d/native"
+  for f in "$d/native/"*.pblock; do cmp "$f" "$m/complete/${f##*/}"; done
+  "$o" batch "$ORACLE" "$d/native" "$1" "$2" "$d/result" > "$d/row"
+' worker
+tail -n +2 "$r/million.tsv" > "$m/expected"
+cat "$m"/[0-9]*/row | cmp - "$m/expected"
+```
+
+This passes corpus-level replay qualification for the recorded
+paths and additional trapped-switch probes. Preserve the experimental
+designation for training. In particular one reviving request cannot
+qualify the full Revival Blessing state space.
+
 ## Hidden Struggle
 
 A player can request a Tera move that resolves as plain Struggle.

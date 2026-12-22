@@ -335,9 +335,11 @@ and 133627904 bytes peak RSS. Both 351612928-byte databases hashed to
 with SHA-256. The exporter hash was
 `4177e2e1cc3d07c0eec5db02c58d816d6c6d09aba07b0d38ff47dfb241a9ecdd`.
 SQLite file layout may change with the version. Compare the logical
-exports for reproduction. This verifies replay and indexing only.
-The [independent simulator check](qualification.md#full-archive-comparison)
-has its own acceptance criteria.
+exports for reproduction. The [independent simulator check](qualification.md#million-game-differential-results)
+subsequently matched the complete corpus, including every request and
+chance draw. That comparison used the original recorded heuristic build.
+New exports after the hidden Struggle correction include a different
+source digest even when the opening rows are identical.
 
 ### Roster and lead interventions
 
