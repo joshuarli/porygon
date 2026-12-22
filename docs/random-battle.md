@@ -920,3 +920,65 @@ Showdown checked 4755 random words and 2900 side requests in
 2.97 s with 1.96 CPU s and 253919232 bytes peak RSS. The only
 eight repeated tapes came from exchanging labels between identical
 Exchange48 policies.
+
+## Which switches the sampler can see
+
+Of 935 actual switches on the [audited calibration
+positions](#which-replies-survive-search), **all 218 switches to a
+previously displayed species were offered** in at least one world.
+Among the 717 switches to species absent from the public roster,
+31 appeared. Only twelve of those survived the filter. On this
+sample the loss before pruning was 686 switches and the loss at
+pruning was 142. Neither count measures the value of responding
+to a switch.
+
+| Rival | Displayed | Offered | Kept | Unseen | Possible from active donor | Expected in five | Offered | Kept |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Simple | 9 | 9 | 7 | 73 | 73 | 2.50 | 1 | 1 |
+| Exchange48 | 122 | 122 | 43 | 391 | 375 | 14.42 | 16 | 4 |
+| Student32 | 87 | 87 | 45 | 253 | 247 | 9.30 | 14 | 7 |
+
+The [switch ledger](../probes/search/evidence/pressure/support.tsv.gz)
+uses the same normalized target species as the reply audit. Displayed
+means the species currently appears in the public tracker, including
+inactive rows. Disguise and form changes can affect this classification.
+No opponent request, hidden set or target enters the proposals.
+The evaluator joins the opponent's action only after checking the
+entire recorded game.
+
+Enumerate the prior tickets compatible with the public active set.
+Each supplies a six-member team. For each of the six cyclic bench
+offsets skip revealed species numbers and stop when the hidden slots
+are full. Count the ticket and offset combinations offering the target.
+With fraction `p` the expected inclusion probability on five independent
+draws is `1 - (1-p)^5`. The ledger reports one for a displayed species.
+Compare presence in the five projected parties with availability as
+a switch in the donor's root menus. The two indicators agreed on
+every switch. Every per-request offered count matched the earlier
+ledger.
+
+Of 717 unseen targets, 715 names occurred in the full prior, 695
+had positive probability from the active donor and 664 of those
+were missed on the realized draws. The five worlds already supplied
+12520 distinct hidden species across 12795 slots, counting distinct
+names within each request. Just removing duplicate species would
+free 275 slots. The higher-priority question is how to use the
+limited slots to represent *plausible responses*, while retaining
+the observed facts and measuring calibration separately.
+
+Use the same three extracted calibration files as for the reply
+audit. Run the staged release with SHA-256
+`c79e037cddea9bae8fa7b4319c524b9ee7485ffc819599e92e83584ca5fc9cb2`.
+
+```sh
+"$engine" random-match support calibration > support.tsv
+gzip -dc probes/search/evidence/pressure/random.tsv.gz |
+  jaq -r --from tsv --to tsv 'select(.[3]==2)|[.[0],.[1],.[2],.[5]]' > original.tsv
+tail -n +2 support.tsv |
+  jaq -r --from tsv --to tsv '[.[0],.[1],.[2],.[11]]' | cmp - original.tsv
+```
+
+The replay took 32.62 s elapsed and 14.89 CPU s with peak RSS
+79085568 bytes on the shared M5 Max. These observations concern
+the earlier player's decisions. They provide no new competitive
+or transfer result.

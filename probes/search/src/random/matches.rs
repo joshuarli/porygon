@@ -6,6 +6,7 @@ use std::{collections::HashMap,fmt::Write as _,io::{self,Write},path::Path,sync:
 
 mod adjudicate;
 mod audit;
+mod bench;
 
 pub(crate) const HELP: &str = "porygon-search random-match reserve
   Check prior and full-game rosters against all earlier Random Battle trials.
@@ -18,6 +19,9 @@ porygon-search random-match verify STAGE BATCHES DIRECTORY
 porygon-search random-match replies DIRECTORY
   Rebuild reply menus on the three archived six-batch calibration blocks.
   Write the forecast and the actual action's support after each verified game.
+porygon-search random-match support DIRECTORY
+  Locate absent switches on the same three archived calibration blocks.
+  Example: porygon-search random-match support calibration > support.tsv
 porygon-search random-match adjudicate reserve
   Check all earlier Random Battle rosters and print the Narrow transfer schedule.
 porygon-search random-match adjudicate play STAGE BATCHES BLOCK
@@ -48,7 +52,18 @@ fn number(s: SpeciesId) -> i16 {
     Format::gen9_random_battle().dex.species(s).num
 }
 
+fn bench<'a>(team:&'a Team, seen:&'a [i16], start:usize) -> impl Iterator<Item=&'a crate::PokemonSet> {
+    (0..6).map(move |i|&team.sets[(start+i)%6])
+        .filter(move |set|!seen.contains(&number(set.species))).take(6-seen.len())
+}
+
 impl Pool {
+    fn tickets(&self, m:&MonView, lead:bool) -> Option<Vec<(usize,usize)>> {
+        let tickets=self.members.get(&m.details_species)?.iter().copied()
+            .filter(|&(i,j)| (!lead || j==0) && compatible(m,&self.teams[i].sets[j])).collect::<Vec<_>>();
+        (!tickets.is_empty()).then_some(tickets)
+    }
+
     fn build(source: &TeamGenerator, n: usize) -> Result<Self> {
         let mut pool = Self { teams:Vec::with_capacity(n), members:HashMap::new() };
         for i in 0..n {
@@ -72,10 +87,7 @@ impl Pool {
             let id = number(m.details_species);
             if numbers.contains(&id) { return None; }
             numbers.push(id);
-            let tickets = self.members.get(&m.details_species)?.iter().copied()
-                .filter(|&(i,j)| (!lead || j==0) && compatible(m,&self.teams[i].sets[j])).collect::<Vec<_>>();
-            if tickets.is_empty() { return None; }
-            candidates.push(tickets);
+            candidates.push(self.tickets(m,lead)?);
         }
         let mut common = State::default();
         let own = &mut common.side_one;
@@ -94,10 +106,7 @@ impl Pool {
             }
             let start = rng.random(6) as usize;
             let mut k = numbers.len();
-            for pos in 0..6 {
-                if k==6 { break; }
-                let set = &self.teams[source].sets[(pos+start)%6];
-                if numbers.contains(&number(set.species)) { continue; }
+            for set in bench(&self.teams[source],&numbers,start) {
                 let m = MonView { species:set.species, details_species:set.species, level:set.level,
                     ..MonView::default() };
                 foe.pokemon.pkmn[k] = enemy(&m,set)?;
@@ -412,8 +421,12 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     if let [cmd,rest @ ..] = args && cmd=="adjudicate" {
         return adjudicate::run(rest);
     }
-    if let [cmd,dir] = args && cmd=="replies" {
-        return audit::run(Path::new(dir));
+    if let [cmd,dir] = args {
+        match cmd.as_str() {
+            "replies" => return audit::run(Path::new(dir),audit::Analysis::Forecast),
+            "support" => return audit::run(Path::new(dir),audit::Analysis::Bench),
+            _ => (),
+        }
     }
     if matches!(args,[cmd] if cmd=="reserve") {
         return reserve(&[]);

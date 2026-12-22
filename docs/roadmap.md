@@ -177,7 +177,15 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Find the second learning generation. Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
+1. Prioritize opponent hypotheses and a second learning generation.
+   The [switch audit](random-battle.md#which-switches-the-sampler-can-see)
+   recovered 218 of 218 already visible targets in at least one
+   world and only 31 of 717 unseen targets. Distinct species
+   already filled 97.9% of hidden slots. Test targeted public
+   matchup proposals against the old sampler and a diversity
+   control. Measure exact support, allocation and decision quality
+   separately. Freeze the original zero-shot studies throughout.
+   Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
    on paired terminal regret and [choose among them on wins](paired-search.md#training-on-entire-matches).
    All six [calibrations](paired-search.md#allocation-spending-result)
    matched CPU with no late decisions. Retire the smoke and both

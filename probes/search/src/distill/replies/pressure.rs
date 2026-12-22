@@ -8,6 +8,12 @@ pub(crate) const FIELDS: &str = "actual\tmass\tsupport\tretained\tmove\tmoves\tk
 #[derive(Debug,PartialEq,Eq)]
 pub(crate) struct Label(Reply);
 
+impl Label {
+    pub(crate) fn switch(&self) -> Option<&str> {
+        if let Reply::Switch(target)=&self.0 { Some(target) } else { None }
+    }
+}
+
 pub(crate) fn label(view: &PlayerView<'_>, choice: Choice) -> Option<Label> {
     recorded(view,choice).map(Label)
 }

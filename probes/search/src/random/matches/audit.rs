@@ -34,9 +34,18 @@ impl Agent for Rival<'_> {
     }
 }
 
+#[derive(Clone,Copy)]
+pub(super) enum Analysis { Forecast, Bench }
+
+enum Evidence {
+    Forecast(Menu),
+    Bench(super::bench::Snapshot),
+}
+
 struct Reanalysis<'a> {
     actor: Player<'a>,
-    menus: Mutex<BTreeMap<u16,Option<Menu>>>,
+    analysis: Analysis,
+    menus: Mutex<BTreeMap<u16,Option<Evidence>>>,
 }
 
 impl Agent for Reanalysis<'_> {
@@ -50,7 +59,10 @@ impl Agent for Reanalysis<'_> {
             let menu = if searched {
                 let seed = (u64::from(copy.next_u32())<<32) | u64::from(copy.next_u32());
                 let worlds = self.actor.screen.bank.worlds(v,legal,&mut rng_for(seed,Stream::Teams))?;
-                Some(probe(worlds,legal,seed)?)
+                Some(match self.analysis {
+                    Analysis::Forecast => Evidence::Forecast(probe(worlds,legal,seed)?),
+                    Analysis::Bench => Evidence::Bench(super::bench::snapshot(&self.actor.screen.bank,v,&worlds)?),
+                })
             } else { None };
             record(&self.menus,v.public.turn,v.own.updated,menu)?;
         }
@@ -58,10 +70,10 @@ impl Agent for Reanalysis<'_> {
     }
 }
 
-fn game(screen: &Screen<Pool>, opponent: &dyn Agent, draw: u64, me: SideId, line: &str) -> Result<()> {
+fn game(screen: &Screen<Pool>, opponent: &dyn Agent, draw: u64, me: SideId, line: &str, analysis:Analysis) -> Result<()> {
     let teams = [generate(&screen.source,2*draw)?,generate(&screen.source,2*draw+1)?];
     let actor = Player { rule:super::Rule::Strict,screen,search:Some(&screen.fit),trace:Mutex::new(Trace::new(Some(line))?) };
-    let player = Reanalysis { actor,menus:Mutex::default() };
+    let player = Reanalysis { actor,analysis,menus:Mutex::default() };
     let rival = Rival { agent:opponent,moves:Mutex::default() };
     let mut agents = [&rival as &dyn Agent;2];
     agents[me.index()] = &player;
@@ -75,7 +87,14 @@ fn game(screen: &Screen<Pool>, opponent: &dyn Agent, draw: u64, me: SideId, line
     for (turn,menu) in player.menus.into_inner().map_err(|_|"lost menus")? {
         let Some(menu) = menu else { continue; };
         let played = labels.get(&turn).ok_or("unpaired move")?;
-        println!("{draw}\t{me:?}\t{turn}\t{}",menu.describe(played));
+        let row=match menu {
+            Evidence::Forecast(menu) => menu.describe(played),
+            Evidence::Bench(snapshot) => {
+                let Some(target)=played.switch() else { continue; };
+                snapshot.describe(&screen.bank,target)?
+            }
+        };
+        println!("{draw}\t{me:?}\t{turn}\t{row}");
     }
     Ok(())
 }
@@ -88,16 +107,17 @@ fn read(path: &Path, expected: &str) -> Result<String> {
     Ok(source)
 }
 
-pub(super) fn run(dir: &Path) -> Result<()> {
+pub(super) fn run(dir: &Path, analysis:Analysis) -> Result<()> {
     let screen = Screen::full("6",prior::COUNT)?;
-    println!("draw\tseat\tturn\t{FIELDS}");
+    let fields=match analysis { Analysis::Forecast => FIELDS, Analysis::Bench => super::bench::FIELDS };
+    println!("draw\tseat\tturn\t{fields}");
     for (i,b) in blocks("calibration").enumerate() {
         let source = read(&dir.join(format!("{i:03}.tsv")),INPUTS[i])?;
         let mut rows = source.lines().skip(2).filter(|r|r.split('\t').nth(2)==Some("2"));
         for draw in b.start..b.start+b.pairs as u64 {
             for me in SideId::BOTH {
                 crate::interrupt::checkpoint();
-                game(&screen,screen.opponent(b.window),draw,me,rows.next().ok_or("short calibration")?)
+                game(&screen,screen.opponent(b.window),draw,me,rows.next().ok_or("short calibration")?,analysis)
                     .map_err(|e|format!("draw {draw} {me:?}: {e}"))?;
             }
         }
