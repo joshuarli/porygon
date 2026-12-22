@@ -827,3 +827,22 @@ within draw with half for draws, and require the distilled arm to beat
 both alternatives against both opponents using 99-bet lower bounds at
 threshold 80. Reject missing or failed blocks. A pass warrants fresh
 replication only. Keep training and promotion holdouts separate.
+
+Rebuild the search binary at bafa8c5 with the [v9 setup](arena.md#internal-actions-and-v9).
+For each block use `out=$root/a00-base` through `$root/d31-distilled`
+with the zero-padded block index and one of `base`, `confidence` or
+`distilled`. Set `mode` to `paced-visits:10`, `confidence-visits:10`
+or `distilled-visits:10` respectively. Use `v9:$PRIOR` or `simple`
+as the opponent. The parent logs provide per-decision CPU nanoseconds
+and the rival's microseconds per game.
+
+```sh
+PORYGON_SEARCH="$mode" "$s" projection "$peer" 5 250 "$((start+size*i))" "$size" "$out" 2>"$out.log"
+porygon verify "$out"
+LC_ALL=C awk 'BEGIN{OFS="\t";print "seed","seat","winner","native_ns","rival_us"} /^projection_cpu_ns /{cpu+=$2} / turns native_wall_us=/{split($7,t,"=");print $1,$2,tolower($3),cpu,t[2];cpu=0}' "$out.log" >"$out/cpu.tsv"
+```
+
+After replay verification run `cargo run --release --offline --locked -p porygon --example transfer -- allocation "$root"`.
+The checker regenerates the roster keys and binds the two seat outcomes
+and clocks to every shard, policy, adapter, budget and seed. A nonzero
+exit after the four comparisons records a failed screen.
