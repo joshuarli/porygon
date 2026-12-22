@@ -709,8 +709,9 @@ against Exchange48. Neither replication established a gain over
 Visits against Simple or Student32. Gold remains open.
 
 All 73728 [games](../probes/search/evidence/random/match-trial.tar.gz)
-at 36d08d8 replayed after extraction. To reproduce, extract the
-archive into an empty directory and run `"$engine" random-match
+at 36d08d8 replayed after extraction. All agreed with the
+[pinned Showdown oracle](qualification.md#random-battle-search-differential).
+To reproduce, extract the archive into an empty directory and run `"$engine" random-match
 verify trial 6 "$dir"` using the executable above. Expect exit 1
 after all six windows. Each row gives results for 4096 games per
 player. The [gains and simultaneous lower bounds](../probes/search/evidence/random/match-trial.txt)

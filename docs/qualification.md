@@ -711,6 +711,22 @@ published. The batch process rejects mixed team sources and missing
 OU validation. The [guarded OU block](#guarded-trial-differential)
 a00-fit reproduced all 64 previous rows byte for byte.
 
+The [full trial](../probes/search/evidence/oracle/random-trial.tsv.gz)
+matched pinned Showdown on all 73728 games. For the same check use
+`match-trial.tar.gz` and the 79fcbe3 oracle with SHA-256
+`dcfd5e677b007864871b9de690da580f6d09d958bd12cd615196bfdcf5a8e930`.
+Concatenate the 192 results files in numerical order with a single
+header. All draw, seat and player keys were unique. Of 69632
+distinct tape digests, 4096 appeared twice. Every duplicate was the
+same draw with opposite seats in the two Exchange48 mirror panels.
+
+The comparison covered 6830000 chance words, 4253348 requests,
+3671596 accepted choices and 1463 Illusion replacements. Of 30249
+alternative switches, 2281 were accepted and 27968 refused. One
+worker took 3246.17 s elapsed and 2158.40 CPU s with 307281920
+bytes peak process RSS. The [eight successful transfer comparisons](random-battle.md#full-battle-result)
+and four misses stand.
+
 ## Common root differential
 
 Use the [interrupted procedure](#interrupted-reply-differential)
