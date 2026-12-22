@@ -12,6 +12,8 @@ mod branches;
 #[cfg(porygon_leaf)]
 mod choices;
 #[cfg(porygon_leaf)]
+use crate::arena::deadline;
+#[cfg(porygon_leaf)]
 mod generation;
 #[cfg(porygon_leaf)]
 pub(super) mod replies;
@@ -47,6 +49,15 @@ porygon-search distill series play smoke|calibration|confirmation|a|b BLOCK
 porygon-search distill series verify smoke|calibration|confirmation|trial DIRECTORY
   Replay all selected blocks, check both search schedules and compare actual process CPU.
   Example: porygon-search distill series verify smoke traces
+porygon-search distill series allocate play POLICY BATCHES STAGE BLOCK
+  Play one block vs guarded-fitted-replies:6. Stages are smoke, calibration, confirmation, selection, a, b.
+  Example: porygon-search distill series allocate play focus-replies 6 smoke 0 > smoke-00.tsv
+porygon-search distill series allocate verify POLICY BATCHES STAGE DIRECTORY
+  Check one allocation policy and stage, accounting for deadlines on both sides.
+  Example: porygon-search distill series allocate verify focus-replies 6 smoke panels/focus-replies
+porygon-search distill series allocate select|qualify ROOT
+  Select on training wins and check both holdouts for that player only. Use one subdirectory per policy.
+  Example: porygon-search distill series allocate select panels
 porygon-search distill series sampled|refit|masked|choices play smoke|calibration|confirmation|a|b BLOCK
   Play the chosen reply policy against the fitted filter with guarded work on both sides.
   Example: porygon-search distill series refit play smoke 0 > smoke-00.tsv

@@ -7,6 +7,8 @@ use std::{fmt::Write,fs,io::Write as _,ops::Range,path::Path};
 #[path = "../../../../crates/porygon/examples/arena/series.rs"]
 pub(super) mod schedule;
 use schedule::{SERIES,SAMPLED,REFIT,MASKED,CHOICES};
+
+mod contest;
 pub(super) const SIZE: usize = 32;
 pub(super) const FOLLOW: u32 = 6;
 
@@ -36,7 +38,7 @@ impl Meter {
 }
 
 #[derive(Clone,Copy)]
-enum Panel { Original, Sampled, Refit, Masked, Choices }
+enum Panel { Original, Sampled, Refit, Masked, Choices, Allocation(contest::Player) }
 
 impl Panel {
     fn duel(self) -> Option<(&'static str,u32)> {
@@ -46,6 +48,7 @@ impl Panel {
             Self::Refit => Some(("refit-replies",6)),
             Self::Masked => Some(("masked-replies",3)),
             Self::Choices => Some(("choice-replies",6)),
+            Self::Allocation(player) => Some((player.policy,player.batches)),
         }
     }
 
@@ -56,6 +59,7 @@ impl Panel {
             Self::Refit => &REFIT[..],
             Self::Masked => &MASKED[..],
             Self::Choices => &CHOICES[..],
+            Self::Allocation(_) => &schedule::ALLOCATION[..],
         };
         windows.iter().find(|item| item.0==name).map(|item| (item.1,item.2))
     }
@@ -90,6 +94,10 @@ impl Match {
         id.write(include_bytes!("series.rs"));
         id.write(include_bytes!("fit.rs"));
         id.write(include_bytes!("../../../../crates/porygon/examples/arena/series.rs"));
+        if matches!(panel,Panel::Allocation(_)) {
+            id.write(include_bytes!("series/contest.rs"));
+            id.write(include_bytes!("../../../../crates/porygon/examples/arena/deadline.rs"));
+        }
         let seats = SideId::BOTH.map(|me| Manifest::gen9ou("pikapro-teams:sets",
             format!("direct-{}-{}-{}-{me:?}",hex(&id.digest()),filter.name(),teacher.name())));
         Ok(Self { panel,source:Teams::gen9ou_sets()?,filter,teacher,seats })
@@ -99,7 +107,11 @@ impl Match {
         let teams = continuations::matchup(&self.source,seed)?;
         let purpose = match self.panel.duel() {
             None => fit::Purpose::Series(me),
-            Some((_,n)) => fit::Purpose::Duel(SideId::BOTH.map(|side| if me==side { n } else { FOLLOW })),
+            Some((_,n)) => {
+                let batches = SideId::BOTH.map(|side| if me==side { n } else { FOLLOW });
+                if matches!(self.panel,Panel::Allocation(_)) { fit::Purpose::Contest(batches) }
+                else { fit::Purpose::Duel(batches) }
+            }
         };
         let report = fit::replay(&self.seats[me.index()],teams,seed,line,purpose)?;
         if report.meters.iter().any(|m| m.ns==0) { return Err("missing player CPU".into()); }
@@ -122,41 +134,45 @@ impl Match {
         Ok(())
     }
 
-    fn verify(&self,name: &str,root: &Path,trial: bool) -> Result<bool> {
+    fn visit(&self,name: &str,root: &Path,mut observe: impl FnMut(u64,SideId,fit::Report) -> Result<()>) -> Result<String> {
         let (_,n) = self.panel.window(name).ok_or("unknown direct window")?;
-        let mut scores = Vec::with_capacity(n);
-        let mut fit = Meter::default();
-        let mut base = Meter::default();
         let mut id = Fnv1a::new();
         for block in 0..n.div_ceil(SIZE) {
             let text = fs::read_to_string(root.join(format!("{name}-{block:02}.tsv")))?;
             id.write(text.as_bytes());
             let mut lines = text.lines();
             for seed in self.panel.block_range(name,block).ok_or("invalid direct window")? {
-                let mut points = 0.;
                 for me in SideId::BOTH {
-                    let report = self.replay(seed,me,lines.next().ok_or("missing seat")?)?;
-                    fit.add(&report.meters[me.index()]);
-                    base.add(&report.meters[me.foe().index()]);
-                    points += match report.outcome {
-                        Some(Outcome::P1) => f64::from(me==SideId::P1),
-                        Some(Outcome::P2) => f64::from(me==SideId::P2),
-                        Some(Outcome::Draw) => 0.5,
-                        _ => return Err("incomplete game".into()),
-                    };
+                    observe(seed,me,self.replay(seed,me,lines.next().ok_or("missing seat")?)?)?;
                 }
-                scores.push(points-1.);
             }
             if lines.next().is_some() { return Err("extra direct game".into()); }
         }
+        Ok(hex(&id.digest()))
+    }
+
+    fn verify(&self,name: &str,root: &Path,trial: bool) -> Result<bool> {
+        let (_,n) = self.panel.window(name).ok_or("unknown direct window")?;
+        let mut scores = Vec::with_capacity(n);
+        let mut fit = Meter::default();
+        let mut base = Meter::default();
+        let mut points=0.;
+        let digest=self.visit(name,root,|_,me,report| {
+            fit.add(&report.meters[me.index()]);
+            base.add(&report.meters[me.foe().index()]);
+            points+=award(report.outcome.ok_or("missing outcome")?,me)?;
+            if me==SideId::P2 { scores.push(points-1.); points=0.; }
+            Ok(())
+        })?;
         if scores.len()!=n { return Err("invalid direct count".into()); }
         let matched = matched(fit.ns,base.ns);
-        println!("{name} pairs={n} digest={} matched={matched}\nfit {fit:?}\nbase {base:?}",hex(&id.digest()));
+        println!("{name} pairs={n} digest={digest} matched={matched}\nfit {fit:?}\nbase {base:?}");
         if !trial { return Ok(name=="smoke" || matched); }
         let threshold = match self.panel {
             Panel::Original => 200.,
             Panel::Sampled => 400.,
             Panel::Refit | Panel::Masked | Panel::Choices => 1600.,
+            Panel::Allocation(_) => return Err("expected adjudicated contest".into()),
         };
         let low = (1.+lower_at(&scores,threshold))/2.;
         let points = scores.iter().sum::<f64>()+n as f64;
@@ -167,6 +183,15 @@ impl Match {
     }
 }
 
+fn award(outcome: Outcome, me: SideId) -> Result<f64> {
+    Ok(match outcome {
+        Outcome::P1 => f64::from(me==SideId::P1),
+        Outcome::P2 => f64::from(me==SideId::P2),
+        Outcome::Draw => 0.5,
+        Outcome::Aborted => return Err("incomplete game".into()),
+    })
+}
+
 fn matched(fit: u64,base: u64) -> bool {
     let reference = u128::from(base);
     reference>0 && (95*reference..=105*reference).contains(&(100*u128::from(fit)))
@@ -174,6 +199,7 @@ fn matched(fit: u64,base: u64) -> bool {
 
 pub(super) fn run(args: &[String]) -> Result<()> {
     let (panel,args) = match args {
+        [kind,rest @ ..] if kind=="allocate" => return contest::run(rest),
         [kind,rest @ ..] if kind=="sampled" => (Panel::Sampled,rest),
         [kind,rest @ ..] if kind=="refit" => (Panel::Refit,rest),
         [kind,rest @ ..] if kind=="masked" => (Panel::Masked,rest),

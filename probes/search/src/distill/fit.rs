@@ -19,6 +19,8 @@ pub(super) enum Purpose<'a> {
     #[cfg(porygon_leaf)]
     Duel([u32;2]),
     #[cfg(porygon_leaf)]
+    Contest([u32;2]),
+    #[cfg(porygon_leaf)]
     Generation(Option<&'a Projection>),
     #[cfg(porygon_leaf)]
     Choices,
@@ -51,11 +53,27 @@ pub(super) struct Report {
     #[cfg(porygon_leaf)]
     pub(super) meters: [super::series::Meter;2],
     #[cfg(porygon_leaf)]
+    charges: Vec<(SideId,u64)>,
+    #[cfg(porygon_leaf)]
+    pub(super) timing: super::deadline::Game,
+    #[cfg(porygon_leaf)]
     pub(super) choices: super::choices::Game,
     #[cfg(porygon_leaf)]
     pub(super) roots: super::branches::Positions,
     #[cfg(porygon_leaf)]
     scripted: [usize;2],
+}
+
+#[cfg(porygon_leaf)]
+fn charge(charges: &mut Vec<(SideId,u64)>, side: SideId, retry: bool, ns: u64) -> Option<()> {
+    if retry {
+        let (previous,cpu)=charges.last_mut()?;
+        if *previous!=side { return None; }
+        *cpu=cpu.checked_add(ns)?;
+    } else {
+        charges.push((side,ns));
+    }
+    Some(())
 }
 
 struct Replay<'a> {
@@ -171,7 +189,7 @@ impl Replay<'_> {
         #[cfg(porygon_leaf)]
         let votes = match self.purpose {
             Purpose::Series(actor) if actor==side => Votes::Filter(legal.request()==Request::Move),
-            Purpose::Duel(follow) => Votes::Guarded(legal.request()==Request::Move,follow[side.index()]),
+            Purpose::Duel(follow) | Purpose::Contest(follow) => Votes::Guarded(legal.request()==Request::Move,follow[side.index()]),
             Purpose::Continuation(_) => Votes::Guarded(legal.request()==Request::Move,super::series::FOLLOW),
             #[cfg(porygon_leaf)]
             Purpose::Generation(_) | Purpose::Choices | Purpose::Roots => Votes::Filter(legal.request()==Request::Move),
@@ -215,7 +233,7 @@ impl Replay<'_> {
         match self.purpose {
             Purpose::Check | Purpose::Value(_) => {}
             #[cfg(porygon_leaf)]
-            Purpose::Recover | Purpose::Series(_) | Purpose::Duel(_) | Purpose::Generation(_) |
+            Purpose::Recover | Purpose::Series(_) | Purpose::Duel(_) | Purpose::Contest(_) | Purpose::Generation(_) |
             Purpose::Choices | Purpose::Roots | Purpose::Continuation(_) => {}
             Purpose::Learn { soft } => {
                 report.examples.push(if soft { example.with_distribution(target).ok()? } else { example });
@@ -250,15 +268,18 @@ impl Agent for Reader<'_> {
             }
         }
         #[cfg(porygon_leaf)]
-        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Duel(_) | Purpose::Generation(_) |
+        if matches!(replay.purpose,Purpose::Series(_) | Purpose::Duel(_) | Purpose::Contest(_) | Purpose::Generation(_) |
                     Purpose::Choices | Purpose::Roots | Purpose::Continuation(_)) {
             let r = &replay.report;
             let before = (r.ns,r.samples,r.iterations,r.forced,r.fallback,r.partial);
             let action = replay.next(v,legal,rng)?;
+            let adjudicate = matches!(replay.purpose,Purpose::Contest(_));
             let r = &mut replay.report;
-            let meter = &mut r.meters[v.me.index()];
             let ns = r.ns-before.0;
-            if ns>250_000_000 { return None; }
+            if adjudicate {
+                charge(&mut r.charges,v.me,v.own.updated,ns)?;
+            } else if ns>250_000_000 { return None; }
+            let meter = &mut r.meters[v.me.index()];
             meter.ns += ns;
             meter.peak = meter.peak.max(ns);
             meter.calls += 1;
@@ -295,7 +316,23 @@ pub(super) fn replay(manifest: &Manifest, teams: [Team; 2], seed: u64, line: &st
         return Err("incomplete intervention prefix".into());
     }
     if game.outcome.as_str() != winner || game.turns != turns || game.decisions.len() != decisions
-        || replay.rows.next().is_some() || checksum(manifest, seed, game, trace) != digest {
+        || replay.rows.next().is_some() {
+        return Err(format!("self-play trace drift at {seed}").into());
+    }
+    #[cfg(porygon_leaf)]
+    if matches!(purpose,Purpose::Contest(_)) {
+        let report=&mut replay.report;
+        if report.charges.len()!=game.decisions.len() { return Err("clock count drift".into()); }
+        for ((side,ns),decision) in report.charges.drain(..).zip(&game.decisions) {
+            if side!=decision.side { return Err("clock side drift".into()); }
+            report.timing.record(decision.request,side,ns)?;
+        }
+        for (timing,meter) in report.timing.costs.iter().zip(&report.meters) {
+            if timing.cpu_ns!=u128::from(meter.ns) { return Err("clock total drift".into()); }
+        }
+        report.timing.adjudicate(game.outcome)?;
+    }
+    if checksum(manifest,seed,game,trace)!=digest {
         return Err(format!("self-play trace drift at {seed}").into());
     }
     Ok(replay.report)
@@ -528,4 +565,18 @@ fn accept_guarded_prefixes_only_at_the_final_sample_boundary() {
     assert!(vote("0,100",Votes::Filter(true)).is_none());
     assert!(vote("0,100",Votes::Teacher).is_none());
     assert!(vote("0,100",Votes::Guarded(false,6)).is_some());
+}
+
+#[cfg(all(test,porygon_leaf))]
+#[test]
+fn a_refusal_is_part_of_the_same_deadline_and_cannot_change_seats() {
+    let mut trace=Vec::new();
+    assert!(charge(&mut trace,SideId::P1,true,1).is_none());
+    charge(&mut trace,SideId::P1,false,170_000_000).unwrap();
+    assert!(charge(&mut trace,SideId::P2,true,1).is_none());
+    charge(&mut trace,SideId::P1,true,90_000_000).unwrap();
+    charge(&mut trace,SideId::P1,false,0).unwrap();
+    assert_eq!(trace,[(SideId::P1,260_000_000),(SideId::P1,0)]);
+    charge(&mut trace,SideId::P1,true,u64::MAX).unwrap();
+    assert!(charge(&mut trace,SideId::P1,true,1).is_none());
 }

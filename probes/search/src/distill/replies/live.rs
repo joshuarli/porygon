@@ -2,6 +2,7 @@ use super::{Action, BattleRng, DRAWS, Duration, FULL, Forecast, LegalActions, Mc
             PlayerView, Projection, Row, Slate, State, WIDTH, WORK, distribution, masked, projected};
 use crate::{Fnv1a, Policy, hex, map, pace};
 use crate::{SEARCH_BUDGET,distill::choices};
+use super::allocation::{Judge,Plan,Profile};
 use std::time::Instant;
 
 pub(crate) const HELP: &str = "Use raw-replies:N or fitted-replies:N to restrict replies on normal moves.
@@ -11,19 +12,26 @@ pub(crate) const HELP: &str = "Use raw-replies:N or fitted-replies:N to restrict
   Use guarded-refit-replies:N or guarded-masked-replies:N for the two self-play refits.
   Masked adds five 1000-iteration opponent forecasts without player votes.
   Use guarded-choice-replies:N to narrow player options with the frozen self-play model.
+  Use guarded-focus-replies:N, guarded-narrow-replies:N, guarded-wide-replies:N,
+  guarded-uncertain-replies:N, guarded-budget-replies:N or guarded-regret-replies:N for allocation.
   The guard polls every 100 visits. Votes include completed iterations only.
   Example: PORYGON_SEARCH=fitted-replies:5 porygon-search projection simple 5 250 609484800 1 trial";
 const MODEL: &str = include_str!("../../../evidence/replies/model.txt");
 const HEADER: &str = "visits-replies-1 623d40ecf0c18a3e2ab9e9ac7db8a79db5b7ca2b789da3e7f9955c42bc6a53fe";
 const CHILDREN: &str = include_str!("../../../evidence/generation/replies/model.txt");
 const CHILD_HEADER: &str = "reply-forecast-1 8f38cfb0813f302a80b9bd5a4aef44318c4ff24507e4b165597980bd99f92bc0";
+const REGRET: &str = include_str!("../../../evidence/regret/model.txt");
+const REGRET_HEADER: &str = "paired-allocation-1 d47da266c319d889f62642fba06f468fb311ced47b6e4b44efdb7c59b71a7a3a";
 pub(super) const KEEP: f64 = 0.85;
+
+enum Allocation { Fixed(Plan), Learned(Box<Judge>) }
 
 enum ForecastRule {
     Raw,
     Fitted(Row),
     Sampled(Row),
     Choices(Row,choices::Model),
+    Allocate(Row,Allocation),
     Masked { full: Row, public: Row },
 }
 
@@ -57,6 +65,20 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
     let mut source = MODEL;
     let rule = match mode {
         "raw-replies" => ForecastRule::Raw,
+        "focus-replies" | "narrow-replies" | "wide-replies" | "uncertain-replies" |
+        "budget-replies" | "regret-replies" => {
+            let rule=match mode {
+                "focus-replies" => Allocation::Fixed(Plan::Focus),
+                "narrow-replies" => Allocation::Fixed(Plan::Narrow),
+                "wide-replies" => Allocation::Fixed(Plan::Wide),
+                "uncertain-replies" => Allocation::Fixed(Plan::Uncertain),
+                "budget-replies" => Allocation::Fixed(Plan::Budget),
+                "regret-replies" => Allocation::Learned(Box::new(
+                    Judge::decode(REGRET,REGRET_HEADER).ok_or("invalid paired allocation model")?)),
+                _ => return Err(HELP.into()),
+            };
+            ForecastRule::Allocate(frozen().ok_or("invalid reply coefficients")?,rule)
+        }
         "fitted-replies" => ForecastRule::Fitted(frozen().ok_or("invalid reply coefficients")?),
         "sampled-replies" => ForecastRule::Sampled(frozen().ok_or("invalid reply coefficients")?),
         "choice-replies" => ForecastRule::Choices(frozen().ok_or("invalid reply coefficients")?,
@@ -74,6 +96,10 @@ pub(crate) fn engine(text: &str) -> Result<Projection,String> {
     for input in [include_bytes!("../replies.rs").as_slice(), include_bytes!("live.rs"),
                   include_bytes!("../../posterior.rs"), source.as_bytes()] {
         id.write(input);
+    }
+    if let ForecastRule::Allocate(_,allocation)=&rule {
+        id.write(include_bytes!("allocation.rs"));
+        if matches!(allocation,Allocation::Learned(_)) { id.write(REGRET.as_bytes()); }
     }
     if matches!(rule,ForecastRule::Choices(..)) {
         id.write(include_bytes!("../choices.rs"));
@@ -238,7 +264,7 @@ impl Filter {
         if calls==DRAWS && !expired() {
             let mut shortlist = None;
             let weights = match &self.rule {
-                ForecastRule::Fitted(w) | ForecastRule::Sampled(w) => Some(w),
+                ForecastRule::Fitted(w) | ForecastRule::Sampled(w) | ForecastRule::Allocate(w,_) => Some(w),
                 ForecastRule::Choices(w,model) => {
                     if !v.own.updated { shortlist = Some(model.shortlist(legal,&worlds)?); }
                     Some(w)
@@ -259,10 +285,23 @@ impl Filter {
                 Some(w) => distribution(w,&forecast.rows),
                 None => forecast.rows.iter().map(|r| r[3]).collect(),
             };
+            let restriction=if let ForecastRule::Allocate(_,allocation)=&self.rule {
+                let profile=Profile::new(&worlds,&forecast,&probabilities)?;
+                let plan=match allocation {
+                    Allocation::Fixed(plan) => *plan,
+                    Allocation::Learned(judge) => judge.choose(&profile),
+                };
+                profile.arrange(&mut worlds,plan)?;
+                eprintln!("allocation {plan:?}");
+                Some(profile.settings(plan))
+            } else { None };
             let offset = matches!(self.rule,ForecastRule::Sampled(_)).then(|| rng.next_u32());
             for (i,(mut state,result)) in worlds.into_iter().enumerate() {
                 if expired() { break; }
-                let theirs = forecast.condition(&probabilities,&state,&result,offset.map(|n| stratum(n,i)))?;
+                let theirs=match restriction {
+                    Some((coverage,protect)) => forecast.restrict(&probabilities,&state,&result,coverage,protect)?,
+                    None => forecast.condition(&probabilities,&state,&result,offset.map(|n|stratum(n,i)))?,
+                };
                 eprintln!("reply_options {} {}",result.s2.len(),theirs.len());
                 let ours = if let Some(keep) = &shortlist {
                     let actions = narrow(&result,legal,keep)?;
@@ -411,4 +450,18 @@ fn the_global_player_menu_preserves_local_leaders_and_legality() {
     assert_eq!(narrow(&result,&menu,&keep),Some([3,1,2].map(|i|Action::Switch(PARTY[i])).to_vec()));
     result.s1[0] = node(5,400);
     assert!(narrow(&result,&menu,&keep).is_none());
+}
+
+#[test]
+fn the_live_allocations_bind_their_rule_and_the_recorded_training_sample() {
+    let mut ids=std::collections::HashSet::new();
+    for name in ["focus","narrow","wide","uncertain","budget","regret","fitted"] {
+        let mode=format!("guarded-{name}-replies:6");
+        let engine=guarded(&mode).unwrap();
+        assert!(engine.guarded);
+        assert!(ids.insert(engine.name));
+    }
+    assert!(Judge::decode(REGRET,REGRET_HEADER).is_some());
+    assert!(Judge::decode(REGRET,HEADER).is_none());
+    assert!(guarded("guarded-regret-replies:0").is_err());
 }

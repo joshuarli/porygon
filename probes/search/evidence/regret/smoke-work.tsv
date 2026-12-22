@@ -1,0 +1,7 @@
+policy	block	searched	fallback	samples	iterations	followups	available	retained	parent	focus	narrow	wide	uncertain	budget	cutoffs	empty	light_clay	leppa_berry	scope_lens	elapsed_s	user_s	sys_s	peak_rss_bytes
+focus-replies	smoke-00	343	69	3135	7734000	1420	12148	2417	0	146	0	0	0	0	0	0	0	0	0	9.68	9.10	0.11	23396352
+narrow-replies	smoke-00	357	49	3264	7997000	1479	12663	2682	0	0	151	0	0	0	1	0	0	0	0	10.14	9.48	0.11	23330816
+wide-replies	smoke-00	332	74	3010	7304000	1350	12867	4971	0	0	0	125	0	0	0	0	0	0	0	9.90	9.10	0.11	23101440
+uncertain-replies	smoke-00	334	54	3024	7608800	1354	12989	4275	0	0	0	0	138	0	1	0	0	0	0	9.77	8.88	0.11	23314432
+budget-replies	smoke-00	328	50	2980	7730000	1340	12345	3157	0	0	0	0	0	143	0	0	0	0	0	9.20	8.67	0.10	22888448
+regret-replies	smoke-00	334	52	3040	7706000	1370	11830	2690	20	46	56	4	7	9	0	0	0	0	0	9.17	8.73	0.10	23199744

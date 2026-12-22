@@ -2851,7 +2851,7 @@ gzip -dc "$e/test.tsv.gz" | cmp - regret/test.tsv
 
 The columns x0 to x11 are the sum of squared reply probabilities,
 maximum reply probability, probability of Tera and switching,
-expected support, expected local win frequency in pilot visits,
+expected support, expected frequency of leading the local visit count,
 expected pilot score margin, pooled player vote margin, pooled
 concentration, fraction of matching local leaders, mean local
 vote margin and range of local margins. Count a tied visit leader
@@ -2872,3 +2872,41 @@ No lower bound cleared zero. The recomputed parent chose outside
 the pair 110 times. Regret chose Focus, Narrow, Wide, Uncertain,
 Budget and the parent 229, 600, 94, 128, 321 and 601 times. Keep
 the planned full-game comparison independent of these outcomes.
+
+### Playing and replaying the allocations
+
+Use the staged release with SHA-256
+`7be7bdd7b27f027387412c3643cd5ffda10eb88cfceb76fa69384a25a5f4e30e`.
+This is also the collector for the [v11 deadline smoke](arena.md#auditing-adjudicated-v11-games).
+One directory per mode holds the smoke, spending, selection and, for
+the winner, qualification blocks. Use the lower-case rule name
+followed by `-replies`. The directory argument to select and qualify
+contains those directories. For each collection in a fresh directory
+use the stage name, a hyphen, two-digit block index and .tsv.
+
+```sh
+mkdir -p panels/focus-replies
+"$engine" distill series allocate play focus-replies 6 smoke 0 > panels/focus-replies/smoke-00.tsv
+"$engine" distill series allocate verify focus-replies 6 smoke panels/focus-replies
+"$engine" distill series allocate play focus-replies 6 calibration 0 > panels/focus-replies/calibration-00.tsv
+```
+
+After collection, `distill series allocate select panels` verifies
+each policy's smoke and calibration, any required confirmation and
+eligible training blocks. `distill series allocate qualify panels`
+repeats selection before checking A and B without access to other
+candidates' holdouts. The score verifier checks the recorded search
+votes, chosen attempts, natural battle results, code identity and
+all per-decision clocks. The separate work ledger counts the
+allocations from stderr. Replaying a receipt does not rerun MCTS
+or measure fresh CPU.
+
+The [smoke blocks](../probes/search/evidence/regret/smoke.tar.gz)
+passed all 48 native replays with no late decision. All six
+four-pair blocks fell outside matched spending. Use the declared
+256-pair calibration to choose budgets. Two workers took 29.57 s
+elapsed and 54.84 CPU s with 23396352 bytes peak RSS. There were
+46079800 iterations across both players and two partial searches,
+neither empty. In 142 complete allocation decisions the learned
+player chose Focus 46 times, Narrow 56, Wide 4, Uncertain 7, Budget
+9 and Parent 20.

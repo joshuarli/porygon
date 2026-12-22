@@ -64,6 +64,17 @@ impl Profile {
         features.iter().all(|x|x.is_finite()).then_some(Self {features,gaps})
     }
 
+    pub(super) fn arrange<T>(&self, worlds: &mut [T], plan: Plan) -> Option<()> {
+        if worlds.len()!=DRAWS { return None; }
+        let mut current=ORIGINAL;
+        for (slot,world) in self.order(plan).into_iter().enumerate() {
+            let at=current.iter().position(|&i|i==world)?;
+            current.swap(slot,at);
+            worlds.swap(slot,at);
+        }
+        Some(())
+    }
+
     pub(super) fn settings(&self, plan: Plan) -> (f64,bool) {
         match plan {
             Plan::Focus => (0.,false),
@@ -87,6 +98,24 @@ impl Profile {
 pub(super) struct Judge([Model<WIDTH>;ARMS]);
 
 impl Judge {
+    pub(super) fn decode(text: &str, header: &str) -> Option<Self> {
+        let mut lines=text.lines();
+        if lines.next()?!=header { return None; }
+        let mut models=Vec::new();
+        for plan in OPTIONS {
+            let mut fields=lines.next()?.split(' ');
+            if fields.next()?!=format!("{plan:?}") { return None; }
+            let mut next=||fields.next()?.parse::<f64>().ok().filter(|v|v.is_finite());
+            let intercept=next()?;
+            let mut slopes=[0.;WIDTH];
+            for v in &mut slopes { *v=next()?; }
+            if fields.next().is_some() { return None; }
+            models.push(Model {intercept,slopes});
+        }
+        if lines.next().is_some() { return None; }
+        Some(Self(models.try_into().ok()?))
+    }
+
     pub(super) fn choose(&self, profile: &Profile) -> Plan {
         let mut best = (0.,Plan::Parent);
         for (rule,model) in OPTIONS.into_iter().zip(&self.0) {
@@ -305,6 +334,10 @@ mod tests {
     fn promote_only_the_two_closest_worlds_and_keep_the_other_order() {
         let mut profile = context();
         assert_eq!(profile.order(Plan::Budget),[3,0,1,2,4]);
+        let mut worlds=ORIGINAL;
+        profile.arrange(&mut worlds,Plan::Budget).unwrap();
+        assert_eq!(worlds,profile.order(Plan::Budget));
+        assert!(profile.arrange(&mut worlds[1..],Plan::Budget).is_none());
         for p in [Plan::Parent,Plan::Narrow,Plan::Wide,Plan::Uncertain,Plan::Focus] {
             assert_eq!(profile.order(p),ORIGINAL);
         }
@@ -329,6 +362,18 @@ mod tests {
         p.features[0]=0.5;
         assert_eq!(filter(&p,Plan::Uncertain),filter(&p,Plan::Narrow));
         for bad in [f64::NAN,1.1,-0.01] { assert!(live::include(&masses,&visits,bad,true).is_none()); }
+    }
+
+    #[test]
+    fn refuse_reordered_nonfinite_truncated_and_unpinned_allocation_models() {
+        let mut text=String::from("frozen\n");
+        for plan in OPTIONS { text.push_str(&format!("{plan:?} 0{}\n"," 0".repeat(WIDTH))); }
+        assert_eq!(Judge::decode(&text,"frozen").unwrap().choose(&context()),Plan::Parent);
+        assert!(Judge::decode(&text,"other").is_none());
+        assert!(Judge::decode(&text.replace("Wide","Focus"),"frozen").is_none());
+        assert!(Judge::decode(&text.replacen(" 0"," NaN",1),"frozen").is_none());
+        assert!(Judge::decode(&text[..text.len()-2],"frozen").is_none());
+        assert!(Judge::decode(&format!("{text}extra"),"frozen").is_none());
     }
 
     #[test]
