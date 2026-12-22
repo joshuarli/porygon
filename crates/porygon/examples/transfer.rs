@@ -130,7 +130,7 @@ fn lower(hist: &[usize; 9]) -> f64 {
     lower_at(hist, 80.)
 }
 
-fn lower_at(hist: &[usize; 9], threshold: f64) -> f64 {
+fn lower_at<const N: usize>(hist: &[usize; N], threshold: f64) -> f64 {
     let mut low = -1.;
     let mut high = 1.;
     for _ in 0..48 {
@@ -139,7 +139,7 @@ fn lower_at(hist: &[usize; 9], threshold: f64) -> f64 {
         for k in 1..100 {
             let lambda = k as f64 / (100. * (1. + d));
             let log_product = hist.iter().enumerate().map(|(i, &n)| {
-                let x = i as f64 / 4. - 1.;
+                let x = i as f64 * 2. / (N - 1) as f64 - 1.;
                 n as f64 * (lambda * (x - d)).ln_1p()
             }).sum::<f64>();
             sum += log_product.exp();
@@ -205,6 +205,8 @@ fn replicas(dir: &Path) -> Result<(), String> {
 
 #[path = "arena/lead.rs"]
 mod lead;
+#[path = "arena/openings.rs"]
+mod openings;
 #[path = "arena/simple.rs"]
 mod simple;
 
@@ -238,6 +240,100 @@ fn compose(sets: &Teams, uniform: &Teams, seed: u64) -> Result<Option<Team>, Str
     let info: Vec<_> = team.sets.iter().map(|s| SetInfo::new(s, "", false)).collect();
     let check = check_preset(&Format::gen9_ou(), &team, &info);
     Ok((check.messages.is_empty() && check.team == team).then_some(team))
+}
+
+fn prior_rosters(sets: &Teams, uniform: &Teams, trial: Trial)
+    -> Result<HashSet<Vec<pikapro::data::SpeciesId>>, String> {
+    let order = trial == Trial::Order;
+    let leads = trial == Trial::Leads || order;
+    let mixed = trial == Trial::Mixed;
+    let hybrid = trial == Trial::Hybrid;
+    let frozen = trial == Trial::Frozen || hybrid || leads;
+    let mut seen = HashSet::new();
+    for seed in 72000..76096 { seen.insert(roster(&sets.generate(seed)?)); }
+    for (start, count) in [(32768000,4235), (68812800,128), (98304000,128),
+                           (134348800,2100), (134381568,2087), (134414336,2116)] {
+        for seed in start..start+count {
+            for team in pair(sets, seed)? { seen.insert(roster(&team)); }
+        }
+    }
+    if mixed || frozen {
+        for source in [sets, uniform] {
+            for seed in 173670400..173672309 {
+                for team in pair(source, seed)? { seen.insert(roster(&team)); }
+            }
+        }
+        for (i, source) in [sets, sets, uniform, uniform].into_iter().enumerate() {
+            let first = 170393600 + i as u64 * 32768;
+            for seed in first..first+4096 {
+                for team in pair(source, seed)? { seen.insert(roster(&team)); }
+            }
+        }
+    }
+    if frozen {
+        for source in [sets, uniform] {
+            for seed in (183500800..183501312).chain(190054400..190057249) {
+                for team in pair(source, seed)? { seen.insert(roster(&team)); }
+            }
+        }
+        for (start, size, domains) in [(176947200,4096,4), (186777600,768,4),
+                                       (193331200,4096,3), (196608000,128,1)] {
+            for i in 0..domains {
+                let source = if domains == 4 && i >= 2 { uniform } else { sets };
+                let first = start + i * 32768;
+                for seed in first..first+size {
+                    for team in pair(source, seed)? { seen.insert(roster(&team)); }
+                }
+            }
+        }
+    }
+    if hybrid || leads {
+        for i in 0..4 {
+            let first = 199884800 + i * 32768;
+            let source = if i < 2 { sets } else { uniform };
+            for seed in first..first+16384 {
+                for team in pair(source, seed)? { seen.insert(roster(&team)); }
+            }
+        }
+    }
+    if leads {
+        for i in 0..2 {
+            let first = 203161600 + i * 32768;
+            for seed in first..first+16384 {
+                for key in [seed, seed ^ OPPONENT_MASK] {
+                    if let Some(team) = compose(sets, uniform, key)? { seen.insert(roster(&team)); }
+                }
+            }
+        }
+        for seed in 206438400..206454784 {
+            let source = if seed % 2 == 0 { sets } else { uniform };
+            for team in pair(source, seed)? { seen.insert(roster(&team)); }
+        }
+        for (start, size, domains) in [(209715200,1536,3),(212992000,128,1),(216268800,4096,3)] {
+            for i in 0..domains {
+                let first = start + i * 32768;
+                for seed in first..first+size {
+                    for team in pair(sets, seed)? { seen.insert(roster(&team)); }
+                }
+            }
+        }
+    }
+    if order {
+        for i in 0..6 {
+            let first = 219545600 + i * 32768;
+            for seed in first..first+16384 {
+                if i < 4 {
+                    let source = if i < 2 { sets } else { uniform };
+                    for team in pair(source, seed)? { seen.insert(roster(&team)); }
+                } else {
+                    for key in [seed, seed ^ OPPONENT_MASK] {
+                        if let Some(team) = compose(sets, uniform, key)? { seen.insert(roster(&team)); }
+                    }
+                }
+            }
+        }
+    }
+    Ok(seen)
 }
 
 fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
@@ -275,90 +371,7 @@ fn student_transfer(path: &Path, trial: Trial) -> Result<(), String> {
     }
     let sets = Teams::gen9ou_sets()?;
     let uniform = Teams::gen9ou_uniform()?;
-    let mut seen = HashSet::new();
-    for seed in 72000..76096 { seen.insert(roster(&sets.generate(seed)?)); }
-    for (start, count) in [(32768000,4235), (68812800,128), (98304000,128),
-                           (134348800,2100), (134381568,2087), (134414336,2116)] {
-        for seed in start..start+count {
-            for team in pair(&sets, seed)? { seen.insert(roster(&team)); }
-        }
-    }
-    if mixed || frozen {
-        for source in [&sets, &uniform] {
-            for seed in 173670400..173672309 {
-                for team in pair(source, seed)? { seen.insert(roster(&team)); }
-            }
-        }
-        for (i, source) in [&sets, &sets, &uniform, &uniform].into_iter().enumerate() {
-            let first = 170393600 + i as u64 * 32768;
-            for seed in first..first+4096 {
-                for team in pair(source, seed)? { seen.insert(roster(&team)); }
-            }
-        }
-    }
-    if frozen {
-        for source in [&sets, &uniform] {
-            for seed in (183500800..183501312).chain(190054400..190057249) {
-                for team in pair(source, seed)? { seen.insert(roster(&team)); }
-            }
-        }
-        for (start, size, domains) in [(176947200,4096,4), (186777600,768,4),
-                                       (193331200,4096,3), (196608000,128,1)] {
-            for i in 0..domains {
-                let source = if domains == 4 && i >= 2 { &uniform } else { &sets };
-                let first = start + i * 32768;
-                for seed in first..first+size {
-                    for team in pair(source, seed)? { seen.insert(roster(&team)); }
-                }
-            }
-        }
-    }
-    if hybrid || leads {
-        for i in 0..4 {
-            let first = 199884800 + i * 32768;
-            let source = if i < 2 { &sets } else { &uniform };
-            for seed in first..first+16384 {
-                for team in pair(source, seed)? { seen.insert(roster(&team)); }
-            }
-        }
-    }
-    if leads {
-        for i in 0..2 {
-            let first = 203161600 + i * 32768;
-            for seed in first..first+16384 {
-                for key in [seed, seed ^ OPPONENT_MASK] {
-                    if let Some(team) = compose(&sets, &uniform, key)? { seen.insert(roster(&team)); }
-                }
-            }
-        }
-        for seed in 206438400..206454784 {
-            let source = if seed % 2 == 0 { &sets } else { &uniform };
-            for team in pair(source, seed)? { seen.insert(roster(&team)); }
-        }
-        for (start, size, domains) in [(209715200,1536,3),(212992000,128,1),(216268800,4096,3)] {
-            for i in 0..domains {
-                let first = start + i * 32768;
-                for seed in first..first+size {
-                    for team in pair(&sets, seed)? { seen.insert(roster(&team)); }
-                }
-            }
-        }
-    }
-    if order {
-        for i in 0..6 {
-            let first = 219545600 + i * 32768;
-            for seed in first..first+16384 {
-                if i < 4 {
-                    let source = if i < 2 { &sets } else { &uniform };
-                    for team in pair(source, seed)? { seen.insert(roster(&team)); }
-                } else {
-                    for key in [seed, seed ^ OPPONENT_MASK] {
-                        if let Some(team) = compose(&sets, &uniform, key)? { seen.insert(roster(&team)); }
-                    }
-                }
-            }
-        }
-    }
+    let mut seen = prior_rosters(&sets, &uniform, trial)?;
     let parent = Student::decode(include_str!("../tests/fixtures/student32.txt"))?;
     let initial = if leads {
         Exchange::decode(include_str!("../tests/fixtures/exchange48.txt"))?
@@ -582,6 +595,7 @@ transfer screen|exchange|tuned|order MODEL
 transfer controls DIRECTORY
 transfer posterior DIRECTORY
 transfer guided DIRECTORY
+transfer openings NEW_DIRECTORY
 
 Run a frozen paired test or an exploratory screen. Frozen tests require
 the matching checkpoint and exit nonzero on an unmet gate. Screen uses
@@ -590,6 +604,9 @@ trained exchange checkpoint. Order isolates reserve sorting on Lead48. See docs/
 Controls checks the eight extracted projection arms and prints paired differences.
 Posterior checks all 72 held-out blocks, the v7 spending limits and the positive primary bound.
 Guided checks four matched Reuse and Seeds windows and two paired score bounds.
+Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
+It writes three models, the response matrices and paired bounds. Use an absent directory.
+Example: transfer openings measured
 Example: transfer guided retained
 Example: transfer posterior priors
 Example: transfer controls controls
@@ -601,6 +618,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("controls") => return projection_controls(Path::new(model)),
             Some("posterior") => return posterior_screen(Path::new(model)),
             Some("guided") => return guided_screen(Path::new(model)),
+            Some("openings") => return openings::run(Path::new(model)),
             Some("student") => Some(Trial::Student),
             Some("mixed") => Some(Trial::Mixed),
             Some("screen") => Some(Trial::Screen),
