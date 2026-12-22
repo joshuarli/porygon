@@ -6,14 +6,102 @@ from pathlib import Path
 
 import poke_engine
 from fp import constants
-from fp.battle.state import Battle, Pokemon
+from fp.battle.state import Battle, DamageDealt, Pokemon
 from fp.config import FoulPlayConfig
-from foul_play_audit import Audit, avalanche_rolls, replay, revealed_opponent, selected, shields_down
+from fp.search.poke_engine_helpers import battle_to_poke_engine_state
+from foul_play_audit import (
+    Audit, avalanche_rolls, comatose_boots, controlled_input, replay,
+    revealed_opponent, selected, shields_down,
+)
 from foul_play_v7 import boosted_press
 from foul_play_v8 import library_path, maxima, native, preceding_hit, slow_start_speed
 
 
 class ChannelTests(unittest.TestCase):
+    def test_critical_unaware_isolates_the_attack_stage_in_both_seats(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.generation = "gen9"
+        battle.user.active = actor = Pokemon("porygonz", 100)
+        battle.opponent.active = target = Pokemon("dondozo", 100)
+        actor.ability = "download"
+        actor.stats[constants.SPECIAL_ATTACK] = 369
+        actor.boosts[constants.SPECIAL_ATTACK] = 1
+        target.ability = "unaware"
+        target.stats[constants.SPECIAL_DEFENSE] = 166
+        actor.add_move("shadowball")
+        target.add_move("splash")
+        audit = Audit()
+        hit = DamageDealt(actor.name, target.name, "shadowball", 0.4, True)
+        trial = controlled_input(battle, True, hit, "unaware")
+        for sample, critical in ((battle, 337), (trial, 226), (battle, 337)):
+            state = battle_to_poke_engine_state(sample)
+            before = state.to_string()
+            self.assertEqual(audit.rolls(state, "shadowball", "splash", True)[0], [151, critical])
+            self.assertEqual(state.to_string(), before)
+        original, adjusted = audit.inputs.values()
+        self.assertEqual(original["user"]["stats"][2], 369)
+        self.assertEqual(original["user"]["stages"], [0, 0, 1, 0, 0])
+        self.assertEqual(adjusted["user"]["stages"], [0] * 5)
+        self.assertEqual(original["opponent"], adjusted["opponent"])
+        self.assertEqual(adjusted["maxima"][0], [151, 226])
+        self.assertIs(controlled_input(battle, False, hit, "unaware"), battle)
+        self.assertIs(controlled_input(battle, True, hit._replace(crit=False), "unaware"), battle)
+        battle.user, battle.opponent = battle.opponent, battle.user
+        actor.boosts[constants.ATTACK] = 2
+        physical = hit._replace(move="bravebird")
+        changed = controlled_input(battle, False, physical, "unaware")
+        self.assertEqual(changed.opponent.active.boosts[constants.ATTACK], 0)
+        self.assertEqual(changed.opponent.active.boosts[constants.SPECIAL_ATTACK], 1)
+        self.assertEqual(actor.boosts[constants.ATTACK], 2)
+        actor.ability = "moldbreaker"
+        self.assertIs(controlled_input(battle, False, physical, "unaware"), battle)
+
+    def test_tablets_control_keeps_the_stage_and_only_changes_the_roll_copy(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.generation = "gen9"
+        battle.user.active = actor = Pokemon("excadrill", 100)
+        battle.opponent.active = target = Pokemon("wochien", 100)
+        actor.ability = "moldbreaker"
+        actor.stats[constants.ATTACK] = 405
+        actor.boosts[constants.ATTACK] = 2
+        target.ability = "tabletsofruin"
+        target.stats[constants.DEFENSE] = 294
+        actor.add_move("ironhead")
+        target.add_move("splash")
+        hit = DamageDealt(actor.name, target.name, "ironhead", 0.5, False)
+        trial = controlled_input(battle, True, hit, "tablets")
+        for sample, maximum in ((trial, 210), (battle, 280)):
+            state = battle_to_poke_engine_state(sample)
+            self.assertEqual(state.side_one.attack_boost, 2)
+            self.assertEqual(poke_engine.calculate_damage(state, "ironhead", "splash", True)[0][0], maximum)
+        target.ability = "unaware"
+        self.assertIs(controlled_input(battle, True, hit, "tablets"), battle)
+
+    def test_comatose_only_blocks_boots_from_toxic_spikes_on_immediate_reveal(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        reveal = "|-ability|p2a: Komala|Comatose"
+
+        def infer(lines, rock=False):
+            battle = Battle("audit")
+            battle.generation = "gen9"
+            foe = battle.opponent
+            foe.name = "p2"
+            foe.active = Pokemon("komala", 100)
+            foe.side_conditions[constants.TOXIC_SPIKES] = 2
+            if rock:
+                foe.side_conditions[constants.STEALTH_ROCK] = 1
+            comatose_boots(battle, lines)
+            self.assertEqual(foe.side_conditions[constants.TOXIC_SPIKES], 2)
+            return foe.active.item
+
+        self.assertEqual(infer([reveal]), constants.UNKNOWN_ITEM)
+        self.assertEqual(infer([reveal], rock=True), constants.HEAVY_DUTY_BOOTS)
+        for events in ([], [reveal.replace("p2", "p1")], [reveal.replace("Comatose", "Immunity")],
+                       ["|switch|p2a: Komala|Komala|100/100", reveal]):
+            self.assertEqual(infer(events), constants.HEAVY_DUTY_BOOTS)
+
     def test_illusion_requires_the_same_active_slot_and_an_explicit_end(self):
         hit = "|-damage|p1a: Farigiraf|0 fnt"
         end = "|-end|p1a: Zoroark|Illusion"

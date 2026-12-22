@@ -1,6 +1,7 @@
 """Replay verified channels and emit reverse damage contradictions as JSON lines."""
 
 import argparse
+from copy import deepcopy
 from importlib.metadata import version
 import json
 import logging
@@ -11,11 +12,14 @@ import sys
 from typing import TextIO, override
 from unittest.mock import patch
 
-from poke_engine import State
+import poke_engine
+from poke_engine import Side, State
 from fp import __file__ as fp_file
+from fp import constants
 from fp.battle import inference, protocol
 from fp.battle.state import Battle, DamageDealt, LastUsedMove
 from fp.config import FoulPlayConfig
+from fp.search import poke_engine_helpers
 from fp.search.poke_engine_helpers import battle_to_poke_engine_state
 from foul_play_match import REVISION, load_prior, preview, revival_target
 from foul_play_v2 import normalize_events
@@ -66,8 +70,56 @@ def avalanche_rolls(helper: Path, state: State, actor: str, hit: str) -> list[in
     return [ordinary, critical]
 
 
+def active_input(side: Side) -> dict:
+    mon = side.pokemon[int(side.active_index)]
+    return {
+        "species": mon.id, "ability": mon.ability, "item": mon.item,
+        "types": mon.types, "tera": mon.tera_type if mon.terastallized else None,
+        "stats": [mon.attack, mon.defense, mon.special_attack, mon.special_defense, mon.speed],
+        "stages": [side.attack_boost, side.defense_boost, side.special_attack_boost,
+                   side.special_defense_boost, side.speed_boost],
+    }
+
+
+def controlled_input(battle: Battle, user: bool, damage: DamageDealt, control: str) -> Battle:
+    actor, target = ((battle.user.active, battle.opponent.active) if user
+                     else (battle.opponent.active, battle.user.active))
+    if control == "unaware" and damage.crit and target.ability == "unaware":
+        if actor.ability in {"moldbreaker", "turboblaze", "teravolt"}:
+            return battle
+        match damage.move:
+            case "shadowball":
+                stat = constants.SPECIAL_ATTACK
+            case "scaleshot" | "earthquake" | "bravebird":
+                stat = constants.ATTACK
+            case _:
+                return battle
+        if actor.boosts.get(stat, 0) > 0:
+            trial = deepcopy(battle)
+            (trial.user if user else trial.opponent).active.boosts[stat] = 0
+            return trial
+    if (control == "tablets" and damage.move == "ironhead"
+            and actor.ability == "moldbreaker" and target.ability == "tabletsofruin"):
+        trial = deepcopy(battle)
+        (trial.user if user else trial.opponent).active.ability = "none"
+        return trial
+    return battle
+
+
+def comatose_boots(battle: Battle, following: list[str]) -> None:
+    foe = battle.opponent
+    if following and foe.side_conditions.get(constants.TOXIC_SPIKES, 0):
+        match following[0].split("|"):
+            case ["", "-ability", holder, "Comatose"] if holder.startswith(f"{foe.name}a: "):
+                with patch.dict(foe.side_conditions, {constants.TOXIC_SPIKES: 0}):
+                    inference.check_heavydutyboots(battle, following)
+                return
+    inference.check_heavydutyboots(battle, following)
+
+
 class Audit(logging.Handler):
-    def __init__(self, helper: Path | None = None, *, menus: bool = False, illusions: bool = False) -> None:
+    def __init__(self, helper: Path | None = None, *, menus: bool = False,
+                 illusions: bool = False, control: str | None = None) -> None:
         super().__init__()
         self.helper = helper
         self.menus = menus
@@ -75,11 +127,20 @@ class Audit(logging.Handler):
         self.reveal: str | None = None
         self.context = {}
         self.rejected = []
+        self.control = control
+        self.inputs: dict[str, dict] = {}
         self.original = inference._do_check
 
     def observe(self, battle: Battle, move: list[str], following: list[str]) -> DamageDealt | None:
         self.reveal = revealed_opponent(battle.opponent.name, following, self.context["events"])
         return upstream_damage(battle, move, following)
+
+    def rolls(self, state: State, ours: str, theirs: str, first: bool):
+        result = poke_engine.calculate_damage(state, ours, theirs, first)
+        row = {"user": active_input(state.side_one), "opponent": active_input(state.side_two),
+               "moves": [ours, theirs], "first": first, "maxima": result}
+        self.inputs[json.dumps(row)] = row
+        return result
 
     @override
     def emit(self, record: logging.LogRecord) -> None:
@@ -89,10 +150,14 @@ class Audit(logging.Handler):
         if " is invalid based on reverse damage calc." in message:
             self.rejected.append(message)
         elif not self.illusions and message == "Would remove all possibilities, not removing any":
-            print(json.dumps({**self.context, "rejected": list(dict.fromkeys(self.rejected))}), flush=True)
+            output = {**self.context, "rejected": list(dict.fromkeys(self.rejected))}
+            if self.inputs:
+                output["roll_inputs"] = list(self.inputs.values())
+            print(json.dumps(output), flush=True)
 
     def check(self, battle, copy, candidates, kind, damage, first, lower, **kwargs):
         self.rejected.clear()
+        self.inputs.clear()
         self.context.update(turn=battle.turn, kind=kind, count=len(candidates),
                             first=first, lower=lower, **damage._asdict())
         helper = self.helper
@@ -110,6 +175,17 @@ class Audit(logging.Handler):
                 with patch.object(inference, "poke_engine_get_damage_rolls", probe):
                     self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
                 return
+        control = self.control
+        if control in {"unaware", "tablets"}:
+            rolls = inference.poke_engine_get_damage_rolls
+
+            def controlled(state: Battle, *args):
+                trial = controlled_input(state, kind == "damage_received", damage, control)
+                return rolls(trial, *args)
+
+            with patch.object(inference, "poke_engine_get_damage_rolls", controlled):
+                self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
+            return
         self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
         if self.illusions and self.reveal and self.reveal != battle.opponent.active.name:
             print(json.dumps({**self.context, "revealed": self.reveal,
@@ -197,7 +273,13 @@ def main() -> None:
                          help="inspect raw and constrained roots instead of damage warnings (v4 through v9)")
     reports.add_argument("--illusions", action="store_true",
                          help="trace reverse checks against a disguise revealed in the same update")
+    reports.add_argument("--roll-inputs", action="store_true",
+                         help="include active stats, stages and native maxima for empty intersections")
+    parser.add_argument("--control", choices=("unaware", "tablets", "comatose"),
+                        help="isolate one reverse inference change on v8 or v9")
     args = parser.parse_args()
+    if args.control and (args.adapter not in {"v8", "v9"} or args.menus or args.illusions):
+        parser.error("--control requires v8 or v9 reverse checks")
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
     if revision != REVISION or version("poke-engine") != "0.0.48":
@@ -217,7 +299,7 @@ def main() -> None:
         FoulPlayConfig.search_time_ms = 5
     if args.illusions and args.avalanche:
         parser.error("--illusions requires the adapter's own damage checks")
-    audit = Audit(args.avalanche, menus=args.menus, illusions=args.illusions)
+    audit = Audit(args.avalanche, menus=args.menus, illusions=args.illusions, control=args.control)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
     live_rolls = args.adapter in {"v8", "v9"}
@@ -227,7 +309,11 @@ def main() -> None:
     speed = slow_start_speed if args.slow_start or live_rolls else upstream_speed
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
+    boots = comatose_boots if args.control == "comatose" else inference.check_heavydutyboots
     with patch.object(inference, "_do_check", audit.check), \
+         patch.object(protocol, "check_heavydutyboots", boots), \
+         patch.object(poke_engine_helpers, "calculate_damage",
+                      audit.rolls if args.roll_inputs else poke_engine.calculate_damage), \
          patch.object(protocol, "get_damage_dealt", audit.observe if args.illusions else upstream_damage), \
          patch.object(Battle, "get_effective_speed", speed), \
          patch.object(protocol, "form_change", shields_down if args.shields_down else protocol.form_change), \

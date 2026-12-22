@@ -168,9 +168,11 @@ target/release/examples/transfer leads "$f/lead48.txt"
    [V8](arena.md#v8-live-inference) removed five Avalanche contradictions
    and the Slow Start warning in 1024 replays. An [expanded prior](arena.md#missing-sets-in-the-reverse-checks)
    cleared ten of the 29 v8 and v9 empty intersections, including
-   396492811 P2 request 15. Test the Unaware critical hits and the
-   remaining Regieleki and Excadrill sequences with isolated roll
-   controls. Preserve the benchmark prior.
+   396492811 P2 request 15. [Isolated roll controls](arena.md#isolated-reverse-damage-controls)
+   cleared ten other v8 checks across Unaware, Tablets of Ruin and
+   Comatose. Six more hits now have reduced controls. Test the public
+   Tera and Illusion history across switches and qualify any combined
+   corrections on untouched channels. Preserve the benchmark prior.
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.
    Retire v7 smoke seed pairs 321126400–321126403.

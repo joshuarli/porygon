@@ -298,6 +298,101 @@ also changes earlier filtering and the frequencies available for
 sampling. A nonempty intersection does not establish correct rolls or
 stronger play. Keep the original prior for all frozen opponents.
 
+## Isolated reverse damage controls
+
+**Three independent changes cleared ten more empty intersections on
+v8.** Each used the original 4096-team prior on all 512 v8 and 512 v9
+channels. Every remaining warning matched a baseline warning including
+rejected rows and events. None of the three altered the ten v9 warnings.
+Their effects on v8 are disjoint from the [larger prior](#missing-sets-in-the-reverse-checks).
+This compares separate runs. Combining corrections may change what
+survives earlier in a game.
+
+| Control | V8 empty of 19 | V9 empty of 10 | CPU s v8 / v9 | Peak RSS bytes v8 / v9 |
+| --- | ---: | ---: | ---: | ---: |
+| Unaware | 15 | 10 | 217.70 / 216.42 | 76103680 / 75792384 |
+| Tablets of Ruin | 16 | 10 | 181.38 / 179.58 | 76218368 / 77545472 |
+| Comatose | 16 | 10 | 133.18 / 132.61 | 77299712 / 77955072 |
+
+These are offline process costs on a busy M5 Max. The frozen adapters
+and the search implementation remain unchanged. The [per-request
+record](../probes/search/evidence/oracle/rolls.tsv) gives the original
+maximum rolls for the observed damage class. Each boolean says whether
+the same empty-intersection warning remains under that control.
+
+* On critical hits against Unaware the pinned donor computes the
+  boosted critical attacking stat before suppressing the ordinary
+  boost in `src/genx/damage_calc.rs`. The control zeros only the
+  positive attacking stage in a copy of the projected candidate,
+  excluding Mold Breaker, Turboblaze and Teravolt. The critical maxima
+  fell from 337 to 226 for Shadow Ball, 128 to 65 for Scale Shot,
+  445 to 180 for Earthquake and 612 to 308 for Brave Bird. The
+  ordinary maxima were unchanged.
+* At 399769659 P2, Wo-Chien faced a +2 Mold Breaker Excadrill.
+  The donor includes Tablets of Ruin among ignorable abilities in
+  `src/genx/abilities.rs`. Pinned Showdown's `data/abilities.ts`
+  applies the 0.75 Attack modifier without the breakable flag.
+  Removing Mold Breaker only for that Iron Head calculation reduced
+  the maximum from 280 to 210, admitting the three observed hits.
+* At 399769620 P1 the opponent switched Komala into Toxic Spikes
+  and immediately announced Comatose. The upstream hazard check
+  inferred Heavy-Duty Boots before processing the announcement.
+  All Assault Vest candidates were consequently tested as Boots.
+  Ignore only Toxic Spikes in this immediate public sequence and
+  retain checks for other hazards. Thunderbolt's maximum fell from
+  163 to 109 with Magnet and from 136 to 91 after losing it.
+
+In the pinned bridge environment use the same channels as for the
+expanded prior and run these commands separately for `a=v8` and
+`a=v9`. Roll inputs are diagnostic projections of the current
+candidate, including the two active stat lines, stages, moves,
+abilities, items and maxima. Repeated identical inputs collapse.
+
+```sh
+python3 tools/foul_play_audit.py --adapter "$a" --roll-inputs "$PRIOR" < "$TMPDIR/$a.channel" > "$TMPDIR/$a.inputs.jsonl"
+for control in unaware tablets comatose; do
+  python3 tools/foul_play_audit.py --adapter "$a" --control "$control" "$PRIOR" < "$TMPDIR/$a.channel" > "$TMPDIR/$a.$control.jsonl" || exit 1
+done
+```
+
+### Reduced damage cases
+
+Of the nine intersections unaffected by the four separate probes,
+six have a reduced native test that reproduces an original maximum
+and brings a hit within the upstream tolerance. This is a sufficiency
+test on one candidate. It cannot establish the right live projection
+or exact game mechanics. Pinned Showdown and Pikapro already agree
+on the [recorded battles](qualification.md#archived-arena-decisions).
+Registered sets served only to diagnose the replay offline.
+
+| Seed and seat | Request | Move | Estimated HP lost | Donor → controlled maximum | Isolated change |
+| --- | ---: | --- | ---: | ---: | --- |
+| 399769672 P2 | 14 | Acrobatics | 234.02 | 292 → 268 | Double 55 for no item before the Tera floor |
+| 399769707 P1 | 3 | Close Combat | 224.02 | 0 → 226 | Scrappy against mono Ghost in place of the early Tera return |
+| 416153656 P2 | 6 | Outrage | 279.72 | 192 → 288 | Apply Sniper to the critical maximum |
+| 419430486 P1 | 15 | Knock Off | 113.40 | 268 → 134 | Restore the publicly announced Tera Normal on Zoroark-Hisui |
+| 419430498 P2 | 24 | Grassy Glide | 225.98 | 288 → 265 | Suppress the early Tera floor on a terrain-boosted priority move |
+| 419430520 P1 | 5 | Ice Beam | 48.99 | 84 → 56 | Battle Bond in place of Protean at the same Special Attack |
+
+Showdown runs the BasePower event before its Tera check in
+`sim/battle-actions.ts`. The donor applies the floor at the start
+of `before_move`. For Ice Beam all five projected inputs had Protean,
+while the registered form was Greninja-Bond. At 419430486 the earlier
+Azelf disguise had already shown Tera Normal and the switch back in
+also displayed it. The projected Zoroark-Hisui had no Tera type active.
+
+The other three cases are [Beat Up](#first-hit-attribution-and-event-order),
+the Farigiraf disguise below and a later reveal. At 396492811 P1
+request 3 the apparent Exeggutor knocked out full-health Wigglytuff
+with Sludge Bomb. The next turn exposed Zoroark's Illusion.
+Offline inspection of its registration showed Choice Specs. At
+request 3 the identity was still hidden. No decision can use that later reveal.
+
+```sh
+python3 -m unittest discover -s tools -p 'test_foul_play*.py'
+cargo test --release --locked --offline --manifest-path probes/search/Cargo.toml --target-dir target/search --test roll_controls -- --include-ignored --nocapture
+```
+
 ## Reverse inference through Illusion
 
 On verified v3, v4, v5, v8 and v9 channels, ten damage events were
