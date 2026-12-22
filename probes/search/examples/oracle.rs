@@ -18,7 +18,10 @@ const HELP: &str = "oracle emit ARCHIVE NEW_DIR | oracle check ARCHIVE DIR
   Requires arena pairs.tsv and complete games. The oracle runs separately with oracle_draws.mjs.
   Ctrl-C discards uncommitted work after the current game (130), twice stops immediately.
   Example: oracle emit probes/search/evidence/v8-21k cases
-  See docs/qualification.md for the pinned capture command.";
+  See docs/qualification.md for the pinned capture command.
+oracle ice-face emit > case.json
+oracle ice-face check TRACE > p1.channel
+  Reproduce two Ice Face changes between player requests on the registered Sets teams.";
 
 #[derive(Default)]
 struct Triggers {
@@ -240,6 +243,54 @@ fn export(input: &Path, output: &Path) -> Result<u64> {
     result
 }
 
+const ICE_SEED: u64 = 465305825;
+
+struct IceFace;
+
+impl porygon::agent::Agent for IceFace {
+    fn name(&self) -> &str { "ice-face-reproduction" }
+    fn decide(&self, view: &pikapro_view::PlayerView<'_>, legal: &pikapro::LegalActions,
+              rng: &mut BattleRng) -> Option<Choice> {
+        let choice = match (legal.request(), view.me, view.public.turn) {
+            (Request::TeamPreview { .. }, SideId::P1, _) => Choice::team(&[5,0,1,2,3,4]),
+            (Request::TeamPreview { .. }, SideId::P2, _) => Choice::team(&[2,0,1,3,4,5]),
+            (Request::Move, SideId::P1, 2 | 3) => Choice::single(SlotAction::Switch(5)),
+            (Request::Move, _, 1..=3) => Choice::single(SlotAction::Move { index: 3, target: None, gimmick: None }),
+            _ => return porygon::agents::Heuristic.decide(view, legal, rng),
+        };
+        legal.is_legal(&choice).then_some(choice)
+    }
+}
+
+fn ice_face() -> Result<Game> {
+    use porygon::agent::Agent;
+    let source = Teams::gen9ou_sets()?;
+    let teams = [source.generate(stream_seed(ICE_SEED, Stream::Teams))?,
+        source.generate(stream_seed(ICE_SEED ^ OPPONENT_MASK, Stream::Teams))?];
+    let game = porygon::play_verified(&porygon::Runner::new([&IceFace;2]), teams, ICE_SEED)?;
+    let manifest = Manifest::gen9ou("pikapro-teams:sets", IceFace.name());
+    Game::replay(&source, &Shard::new(&manifest, ICE_SEED, false, game.outcome, game.turns, game.decisions))
+}
+
+fn ice_channel(game: &Game) -> Result<String> {
+    let side = SideId::P1;
+    let player = renderer(&game.scenario, Perspective::Player(side));
+    let mut text = format!("game\t{ICE_SEED}\tP1\n");
+    let mut choices = game.scenario.choices.iter().filter(|(s,_)| *s == side);
+    for (i,(events,requests)) in game.replay.chunks().zip(&game.replay.requests).take(5).enumerate() {
+        for line in player.log(events) {
+            if line.starts_with("|rng|") { continue; }
+            text.push_str(&line);
+            text.push('\n');
+        }
+        let json = requests.first().and_then(|r| r.strip_prefix("|request|p1|"))
+            .and_then(|r| r.strip_suffix('}')).ok_or("missing Ice Face request")?;
+        let (_,action) = choices.next().ok_or("missing Ice Face choice")?;
+        writeln!(text, "|request|{json},\"rqid\":{}}}\nchoice\t{action}", i+1).map_err(|e| e.to_string())?;
+    }
+    Ok(text)
+}
+
 fn usage() -> ! {
     eprintln!("{HELP}");
     std::process::exit(2)
@@ -248,6 +299,16 @@ fn usage() -> ! {
 fn main() -> Result<()> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
     if args.iter().any(|x| x == "--help" || x == "-h") { println!("{HELP}"); return Ok(()); }
+    if matches!(args.as_slice(), [name,action] if name=="ice-face" && action=="emit") {
+        println!("{}", ice_face()?.json()?);
+        return Ok(());
+    }
+    if let [name,action,trace] = args.as_slice() && name=="ice-face" && action=="check" {
+        let game = ice_face()?;
+        eprintln!("{}", game.check(trace.as_ref(), SideId::P1)?);
+        print!("{}", ice_channel(&game)?);
+        return Ok(());
+    }
     let [command, input, output] = args.as_slice() else { usage() };
     interrupt::watch_signals().map_err(|e| e.to_string())?;
     let result = match command.to_str() {
@@ -258,6 +319,20 @@ fn main() -> Result<()> {
     interrupt::checkpoint();
     eprintln!("{} games", result?);
     Ok(())
+}
+
+#[test]
+fn ice_face_player_channel_excludes_chance_and_has_both_transitions() {
+    let game = ice_face().unwrap();
+    let channel = ice_channel(&game).unwrap();
+    assert!(!channel.contains("|rng|"));
+    let own = channel.lines().filter(|s| s.starts_with("|request|")).collect::<Vec<_>>();
+    assert_eq!(own.len(), 5);
+    assert!(own.iter().all(|s| s.contains("\"id\":\"p1\"")));
+    let events = channel.split(own[3]).nth(1).unwrap().split(own[4]).next().unwrap();
+    let changes = events.lines().filter(|s| s.starts_with("|detailschange|")).collect::<Vec<_>>();
+    assert_eq!(changes, ["|detailschange|p1a: Eiscue|Eiscue, M", "|detailschange|p1a: Eiscue|Eiscue-Noice, M"]);
+    assert!(own[4].contains("\"details\":\"Eiscue-Noice, M\""));
 }
 
 #[test]

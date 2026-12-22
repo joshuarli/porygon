@@ -225,3 +225,43 @@ Node runs. Peak child RSS was 232652800 bytes. The first three
 archives reused the initial captures outside the 28 games with
 possible trapping. Those 28 games ran again with the probe. The
 listed times exclude that rerun, export and comparison.
+
+## Ice Face restored and broken in one update
+
+The v9 [allocation screen](paired-search.md#allocation-calibration-and-live-screen)
+lost Foul Play at request 31 of seed 465305825 against the P2
+confidence policy. The exception required an Eiscue entry but the
+P1 request listed Eiscue-Noice. The partial game has no complete
+decision tape. The following controlled game on the same registered
+teams reproduces that failure class. Its actions differ from the
+failed game and its result is ineligible for scoring.
+
+Lead Eiscue against Pawmot. Both use their fourth move. Switch out to
+Abomasnow for Snow Warning, then back to Eiscue while Pawmot keeps
+using Nuzzle. On turn three Eiscue enters in Noice form, restores
+Ice Face and loses it again to the physical hit. The next request
+shows only the final form. The heuristic finishes the game. Keep
+the normal Foul Play preview order for the five-request P1 prefix.
+A first probe put Abomasnow second, which the restricted preview
+policy cannot select. The final reproduction leaves the five other
+registrations in their original relative order.
+
+Pikapro replayed the full game. Pinned Showdown agreed on all 119
+chance draws, 64 requests, 56 decisions and the four projections.
+The checker only emits the P1 prefix after those comparisons and
+removes the chance trace from it. V9 raises its lookup assertion on
+that prefix. V10 processes all five choices within the visible menus.
+Use the same environment and oracle variables as above.
+
+```sh
+"$o" ice-face emit > "$TMPDIR/ice.json" || exit 1
+node --import "$PRELOAD" "$ORACLE" "$TMPDIR/ice.json" > "$TMPDIR/ice.trace" || exit 1
+"$o" ice-face check "$TMPDIR/ice.trace" > "$TMPDIR/ice.channel" || exit 1
+python3 tools/foul_play_audit.py --adapter v9 "$PRIOR" < "$TMPDIR/ice.channel"
+python3 tools/foul_play_audit.py --adapter v10 --menus "$PRIOR" < "$TMPDIR/ice.channel"
+```
+
+The SHA-256 of the generated scenario is
+`5f50d639fcc13539ac29ff520d9c2b3cf720720688899add108ed45c34d5805c`.
+The P1 prefix hashes to
+`7c7dce04fa5831fa25081d993773812954285d51a9c75a0a3c5dbe386bf530b2`.

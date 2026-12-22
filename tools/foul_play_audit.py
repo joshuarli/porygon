@@ -29,6 +29,7 @@ import foul_play_v6
 import foul_play_v7
 import foul_play_v8
 import foul_play_v9
+import foul_play_v10
 import foul_play_menus
 from foul_play_v8 import preceding_hit, slow_start_speed, upstream_speed
 
@@ -266,11 +267,11 @@ def main() -> None:
                         help="v7 audit only, preserve event-time HP during own Minior form changes")
     parser.add_argument("--slow-start", action="store_true",
                         help="v7 audit only, halve own speed during the observed Slow Start volatile")
-    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7", "v8", "v9"), default="v3",
+    parser.add_argument("--adapter", choices=("v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10"), default="v3",
                         help="replay protocol handling (default v3)")
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--menus", action="store_true",
-                         help="inspect raw and constrained roots instead of damage warnings (v4 through v9)")
+                         help="inspect raw and constrained roots instead of damage warnings (v4 through v10)")
     reports.add_argument("--illusions", action="store_true",
                          help="trace reverse checks against a disguise revealed in the same update")
     reports.add_argument("--roll-inputs", action="store_true",
@@ -302,13 +303,14 @@ def main() -> None:
     audit = Audit(args.avalanche, menus=args.menus, illusions=args.illusions, control=args.control)
     if args.adapter == "v7":
         audit.original = foul_play_v7.check
-    live_rolls = args.adapter in {"v8", "v9"}
+    live_rolls = args.adapter in {"v8", "v9", "v10"}
     if live_rolls:
         foul_play_v8.native()
         audit.original = foul_play_v8.check
     speed = slow_start_speed if args.slow_start or live_rolls else upstream_speed
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
+    form = foul_play_v10.form_change if args.adapter == "v10" else upstream_form_change
     boots = comatose_boots if args.control == "comatose" else inference.check_heavydutyboots
     with patch.object(inference, "_do_check", audit.check), \
          patch.object(protocol, "check_heavydutyboots", boots), \
@@ -316,12 +318,12 @@ def main() -> None:
                       audit.rolls if args.roll_inputs else poke_engine.calculate_damage), \
          patch.object(protocol, "get_damage_dealt", audit.observe if args.illusions else upstream_damage), \
          patch.object(Battle, "get_effective_speed", speed), \
-         patch.object(protocol, "form_change", shields_down if args.shields_down else protocol.form_change), \
+         patch.object(protocol, "form_change", shields_down if args.shields_down else form), \
          patch.object(protocol, "move", foul_play_v6.move if args.adapter in {"v6", "v7"} or live_rolls else protocol.move), \
          patch.object(protocol, "curestatus", cure_by_identity), \
          patch.object(protocol, "end_volatile_status", end_effect):
         replay(sys.stdin, load_prior(args.prior), audit, dancer=args.adapter not in {"v3", "v4"},
-               reconcile=args.adapter == "v9")
+               reconcile=args.adapter in {"v9", "v10"})
 
 
 if __name__ == "__main__":

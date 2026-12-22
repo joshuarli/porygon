@@ -1,5 +1,47 @@
 # Offline Gen 9 OU arena
 
+## V10 and successive Ice Face changes
+
+Use `v10:$PRIOR` with the v9 dependencies. The v9 player can receive
+two details changes for Eiscue in the same update. Its form handler
+refreshes stats from the latest request at each one. That request has
+only the final form. The [Ice Face reproduction](qualification.md#ice-face-restored-and-broken-in-one-update)
+demonstrates the resulting assertion on both pinned simulators'
+common sequence.
+
+V10 records the player's original Ice Face stats when the face first
+breaks. For a restoration followed by a second Ice Face activation
+and Noice change on that player before the next request, apply the
+intermediate form with those recorded stats, the event-time HP and
+the same ability. Require the final request to show one active Noice
+form. Leave the final change, opponents and ordinary single changes
+to the pinned handler. Missing earlier stats fail closed.
+
+Across the 4096 archived games used for the Illusion audit, 35
+channels carried 37 Eiscue details changes. Run `--menus` with v9
+and v10 on the complete games containing these events. All 1020
+request reports matched byte for byte. Both omitted switches 5 and 6
+at three possible-trapping requests, seed 68812851 P1 requests 30–32.
+All selections appeared in the offered menus. These games omit
+the failed v9 block.
+
+The [live smoke archive](../probes/search/evidence/oracle/ice-smoke.tar.gz)
+uses `PORYGON_SEARCH=confidence-visits:10`, 5 ms samples and a 250 ms
+cap with v10. Play both seats on one pair at 465305825 for diagnosis
+and four fresh pairs at 484966400. The ten games replayed. All 348
+audited decisions matched the constrained menus. The new games cannot
+replace a failed v9 result. Require a fresh baseline for v10. New
+arena errors include the request and acting side on peer failure,
+and the elapsed clock value when a native or Foul Play cap expires.
+
+```sh
+mkdir "$TMPDIR/ice-smoke" || exit 1
+tar -xzf probes/search/evidence/oracle/ice-smoke.tar.gz -C "$TMPDIR/ice-smoke" || exit 1
+for d in "$TMPDIR"/ice-smoke/*; do porygon verify "$d" || exit 1; done
+target/release/examples/channel "$TMPDIR"/ice-smoke/* > "$TMPDIR/ice-smoke.channel" || exit 1
+python3 tools/foul_play_audit.py --adapter v10 --menus "$PRIOR" < "$TMPDIR/ice-smoke.channel"
+```
+
 ## Internal actions and v9
 
 The [Showdown replay](qualification.md#archived-arena-decisions)

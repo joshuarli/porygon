@@ -27,7 +27,7 @@ use porygon::{Manifest, Outcome, Runner, Search, Shard, Teams, agent::Agent, age
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-const LAYERS: [&str; 7] = ["v3", "v4", "v5", "v6", "v7", "v8", "v9"];
+const LAYERS: [&str; 8] = ["v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10"];
 
 struct Peer {
     child: Child,
@@ -211,10 +211,11 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
             let choice = if side == me && strategy.is_some() {
                 planned.ok_or("strategy returned no choice")?
             } else if let Rival::FoulPlay(peer) = peer && side != me {
-                let (raw, nanos) = peer.ask(&lines, &renderer.request_json(&data), request)?;
+                let (raw, nanos) = peer.ask(&lines, &renderer.request_json(&data), request)
+                    .map_err(|e| format!("request {request} {side:?}: {e}"))?;
                 lines.clear();
                 if cap != 0 && nanos > cap {
-                    return Err("Foul Play decision exceeded CPU ceiling".into());
+                    return Err(format!("request {request} {side:?}: Foul Play decision exceeded CPU ceiling ({nanos}ns)").into());
                 }
                 cpu = cpu.checked_add(nanos).ok_or("CPU overflow")?;
                 parse_choice_for(&battle, side, &raw, &[]).map_err(|e| format!("rejected {raw}: {e:?}"))?
@@ -235,7 +236,9 @@ fn game(teams: [Team; 2], seed: u64, me: SideId, agent: &Challenger<'_>, peer: &
                     eprintln!("retry {seed} {side:?} request {request} {choice:?}");
                 };
                 let cost = start.elapsed();
-                if cap != 0 && cost.as_nanos() > cap as u128 { return Err("native exceeded cap".into()); }
+                if cap != 0 && cost.as_nanos() > cap as u128 {
+                    return Err(format!("request {request} {side:?}: native exceeded cap ({}ns wall)", cost.as_nanos()).into());
+                }
                 if side == me { elapsed += cost; } else { cpu += cost.as_nanos() as u64; }
                 c
             };
@@ -254,8 +257,8 @@ arena POLICY OPPONENT SAMPLE_MS CAP_MS FIRST PAIRS OUT
 POLICY is random, heuristic, lead:FILE, exchange:FILE, student:FILE, arbiter:FILE, preference:FILE, hybrid:FILE, opponent:FILE, linear:FILE, search, knowledge:FILE, guided, mixed, uct, value:FILE
 guided-rescue, guided-refresh, guided-reuse, guided-seeds, guided-strata, or guided-{order,prior,rollout,opponent,fallback,combined}
 using frozen epoch 64 for the six learned roles.
-OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR, v6:DIR, v7:DIR, v8:DIR or v9:DIR.
-V8 and V9 require the release hit_rolls example from probes/search. Example: arena heuristic v9:prior 5 250 409600000 2 trial
+OPPONENT is simple, heuristic, search, a Foul Play prior directory (v1), v2:DIR, v3:DIR, v4:DIR, v5:DIR, v6:DIR, v7:DIR, v8:DIR, v9:DIR or v10:DIR.
+V8 through V10 require the release hit_rolls example from probes/search. Example: arena heuristic v10:prior 5 250 484966400 2 trial
 Use 1..1000 ms per Foul Play sample (ignored for native opponents).
 A zero decision cap disables the comparison ceiling. PAIRS must be 1..10000.
 Use a fresh OUT. Only a complete run publishes pairs.tsv.
