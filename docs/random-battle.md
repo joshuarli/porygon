@@ -580,8 +580,10 @@ i=0
 while test "$i" -lt 96; do
     f=$(printf '%03d.tsv' "$i")
     n=$((i / 32 * 4))
-    head -n "$n" "$raw/$f" > "$raw/prefix"
-    head -n "$n" "$e/visits-empty.txt" | cmp - "$raw/prefix"
+    if test "$n" -gt 0; then
+        head -n "$n" "$raw/$f" > "$raw/prefix"
+        head -n "$n" "$e/visits-empty.txt" | cmp - "$raw/prefix"
+    fi
     tail -n +"$((n+1))" "$raw/$f" > "$replay/$f"
     test "$(wc -l < "$replay/$f")" -eq 2050
     i=$((i+1))
