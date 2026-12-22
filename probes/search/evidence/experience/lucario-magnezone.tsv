@@ -1,0 +1,31 @@
+schema	format	generator	policy	donor	oracle	manifest	first	games	digest
+experimental-openings-1	gen9ou	pikapro-teams:sets	heuristic-v2	bd86e0728a719207e564e6a3e05baf08c35d5f27	7aa073fb2e466ad984fa24619312f87e42543a46	bcbfaf1842f1a53101002fbeb0d46c357d684290a1ce083099a732e07011c77c	589824000	1000000	7745244b867d80512ffe5fba02eefdefc1539453796eaf30281d811b404936b4
+lead	rival	observations	groups	interventions	digest
+lucario	magnezone	4	2	52	06c1bc38d7828ff91c949b3dc38846061d3b76d8db14baeea50a493e45e821be
+action	observed	frequency	observed_score	observed_se	shown	refused	attempt_score	matched_base	gain	groups	gain_se
+move:closecombat	2	0.5	1.0	-	2	0	1.0	1.0	0.0	1	-
+move:extremespeed	0	0.0	-	-	2	0	0.0	1.0	-1.0	1	-
+move:flashcannon	0	0.0	-	-	2	0	0.5	0.0	0.5	1	-
+move:focusblast	2	0.5	0.0	-	2	0	0.0	0.0	0.0	1	-
+move:meteormash	0	0.0	-	-	2	0	0.0	1.0	-1.0	1	-
+move:nastyplot	0	0.0	-	-	2	0	0.5	0.0	0.5	1	-
+move:stoneedge	0	0.0	-	-	2	0	0.0	1.0	-1.0	1	-
+move:vacuumwave	0	0.0	-	-	2	0	1.0	0.0	1.0	1	-
+switch:alomomola	0	0.0	-	-	2	0	1.0	0.0	1.0	1	-
+switch:appletun	0	0.0	-	-	2	2	1.0	1.0	0.0	1	-
+switch:duraludon	0	0.0	-	-	2	0	0.0	0.0	0.0	1	-
+switch:gastrodoneast	0	0.0	-	-	2	2	1.0	1.0	0.0	1	-
+switch:hatterene	0	0.0	-	-	2	0	0.0	0.0	0.0	1	-
+switch:meganium	0	0.0	-	-	2	2	1.0	1.0	0.0	1	-
+switch:misdreavus	0	0.0	-	-	2	2	1.0	1.0	0.0	1	-
+switch:swampert	0	0.0	-	-	2	0	1.0	0.0	1.0	1	-
+switch:tyranitar	0	0.0	-	-	2	0	0.5	0.0	0.5	1	-
+switch:veluza	0	0.0	-	-	2	2	1.0	1.0	0.0	1	-
+tera:closecombat	0	0.0	-	-	2	0	1.0	1.0	0.0	1	-
+tera:extremespeed	0	0.0	-	-	2	0	0.0	1.0	-1.0	1	-
+tera:flashcannon	0	0.0	-	-	2	0	0.5	0.0	0.5	1	-
+tera:focusblast	0	0.0	-	-	2	0	0.0	0.0	0.0	1	-
+tera:meteormash	0	0.0	-	-	2	0	0.0	1.0	-1.0	1	-
+tera:nastyplot	0	0.0	-	-	2	0	0.5	0.0	0.5	1	-
+tera:stoneedge	0	0.0	-	-	2	0	0.0	1.0	-1.0	1	-
+tera:vacuumwave	0	0.0	-	-	2	0	1.0	0.0	1.0	1	-

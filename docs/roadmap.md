@@ -378,7 +378,7 @@ must stay out of training.
 
 - [ ] Audit and import [Metamon](https://github.com/UT-Austin-RPL/metamon), [parsed replay dataset](https://huggingface.co/datasets/jakegrigsby/metamon-parsed-replays), [PokeChamp](https://github.com/Marvelrex/PokeChamp), [Showdown replays](https://replay.pokemonshowdown.com/) and [Smogon usage](https://www.smogon.com/stats/) subject to licenses and terms; distinguish observed, inferred, unknown and synthetic data. Deduplicate by source/identity; split by time/team/agent to avoid leakage. Don't download huge corpora before sizing/licensing.
 - [ ] Layered knowledge: immutable game facts; raw trajectories; contextual action/outcome statistics; counterfactual estimates; learned policy/value/belief; strategy and matchup matrices. Every statistic keyed by rule revision, observation schema, agent/opponent population, sample size, uncertainty and provenance.
-- [ ] CLI query for matchup, decision, team and evidence. Compare empirical action rates against matched counterfactual rollouts; do not confuse correlations with causal action values. SQLite for serving aggregates, shard streams for training. Keep rebuildable materialized indexes, not a giant mutable raw-turn table.
+- [x] Query matchup, decision, team and evidence for the experimental Gen 9 OU opening catalog. [Matched counterfactual rollouts](intelligence-loop.md#matched-opening-actions) separate observed rates from the effect of attempting each shown action. SQLite serves rebuildable aggregates and the original shards retain trajectories for training. No counterfactual score is a label for a different continuation policy.
 
 ## M4 — classical decision engine
 

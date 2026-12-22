@@ -611,3 +611,77 @@ and compare the decompressed table, digest and scores. The M5 Max
 binary SHA-256 was `c33782b527e7ffad1f970d30283a85f7e00f24fd28b49639da3cac20fdea116e`.
 The four-worker run on a busy host took 183.21 s wall and 499.78 CPU s
 with 105742336 bytes peak RSS. CPU measurements vary with the run.
+
+## Matched opening actions
+
+`kb.py compare` accepts a lead and optional rival on a read-only
+[opening catalog](#rebuildable-opening-catalog). Build that catalog
+from the heuristic shards. Use the [pinned revision](#million-game-catalog)
+for the published source fingerprint. Rebuild the current experience
+executable for comparison. Its export digest changes with source
+edits, while the table layout and the recorded game manifest stay
+the same. The comparisons below used the existing million-game
+catalog and a second one rebuilt from a resumed archive.
+
+```sh
+cargo build --offline --locked --release -p porygon --example experience
+python3 tools/kb.py compare "$db" oricorio
+python3 tools/kb.py compare "$db" oricorio glimmora
+python3 tools/kb.py compare "$db" lucario magnezone
+```
+
+The Rust `experience compare MANIFEST` reader accepts one seat and
+one complete exported row per TSV line. It regenerates the heuristic
+game, verifies replay and requires agreement with the entire catalog
+row. For each shown opening choice run a new verified game with that
+action proposed once. Both sides call heuristic-v2 on the same
+streams throughout. Only the actor's first submission can change.
+Check the previews, shown menu, initial proposal and simultaneous
+opponent choice. Repeating the original proposal must recover the
+identical decision tape and outcome.
+
+Each reply names the seed, seat, original proposal, option count and
+comma-separated `proposal/accepted/half-points` triples. A refusal
+uses the updated private request and the normal heuristic retry.
+Its score belongs to **attempting** the proposed action. A blocked
+switch cannot identify the effect of switching successfully. The
+final receipt binds code, manifest, rows, proposals and tapes. The
+query checks row order, incumbent outcome, retries, totals and exit
+status before printing results. No rollouts are written to SQLite.
+
+* Observed count, frequency and score use accepted selections under
+  the recorded policy. The frequency denominator is all queried seats.
+* Attempt and matched baseline scores use only seats where the action
+  was shown. Gain averages the within-seat difference. Report the
+  number refused and the same group standard error as the catalog,
+  clustering both seats and XOR-related seeds. A dash marks missing
+  estimates. No group error is available for a single group.
+* These are retrospective interventions under one simulated policy.
+  Their uncertainty is descriptive. A search policy would need its
+  own continuation evidence.
+
+### Catalog comparisons
+
+The [Oricorio comparison](../probes/search/evidence/experience/oricorio.tsv)
+covered 1538 openings in 779 groups and 19994 replayed proposals,
+including 331 distinct labels. Both rebuilt catalogs returned identical
+reports. All 28 observed labels reproduced their original counts,
+frequencies, scores and standard errors. The shared M5 Max took
+5.11 s elapsed, 4.67 CPU s and 25444352 bytes peak process RSS.
+The following moves were available on all queried seats. The matched
+baseline scored 37.97%.
+
+| Proposal | Observed count | Observed score | Attempt score | Gain in points | Group SE in points |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hurricane | 592 | 36.99% | 37.19% | −0.78 | 0.73 |
+| Revelation Dance | 891 | 39.06% | 35.44% | −2.54 | 0.64 |
+| Quiver Dance | 4 | 50.00% | 40.77% | +2.80 | 1.05 |
+| Tera + Quiver Dance | 0 | — | 51.89% | +13.91 | 1.58 |
+
+The [Glimmora subset](../probes/search/evidence/experience/oricorio-glimmora.tsv)
+had eight observations and 104 attempts. The [Lucario versus Magnezone
+query](../probes/search/evidence/experience/lucario-magnezone.tsv)
+had four observations in two groups, 52 attempts and ten refused
+switches. At seed 590719346 all five switches were displayed and
+refused. Each retry selected Close Combat. The catalog search
+examined many proposals. Use fresh data for a confirmatory test.

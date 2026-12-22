@@ -1,0 +1,32 @@
+schema	format	generator	policy	donor	oracle	manifest	first	games	digest
+experimental-openings-1	gen9ou	pikapro-teams:sets	heuristic-v2	bd86e0728a719207e564e6a3e05baf08c35d5f27	7aa073fb2e466ad984fa24619312f87e42543a46	bcbfaf1842f1a53101002fbeb0d46c357d684290a1ce083099a732e07011c77c	589824000	1000000	7745244b867d80512ffe5fba02eefdefc1539453796eaf30281d811b404936b4
+lead	rival	observations	groups	interventions	digest
+oricorio	glimmora	8	4	104	7281d8bfcd816c3340f6222081ac6af6a98e6b52b8c39a1c6461c3c69b2e6827
+action	observed	frequency	observed_score	observed_se	shown	refused	attempt_score	matched_base	gain	groups	gain_se
+move:hurricane	0	0.0	-	-	8	0	0.375	0.25	0.125	4	0.3145764348029479
+move:quiverdance	0	0.0	-	-	8	0	0.125	0.25	-0.125	4	0.125
+move:revelationdance	0	0.0	-	-	8	0	0.0	0.25	-0.25	4	0.14433756729740643
+move:roost	0	0.0	-	-	8	0	0.25	0.25	0.0	4	0.2041241452319315
+switch:blaziken	0	0.0	-	-	2	0	0.0	0.5	-0.5	1	-
+switch:clawitzer	0	0.0	-	-	4	0	0.5	0.5	0.0	2	0.0
+switch:cloyster	0	0.0	-	-	2	0	0.5	0.0	0.5	1	-
+switch:flapple	0	0.0	-	-	2	0	0.0	0.0	0.0	1	-
+switch:golem	2	0.25	0.5	-	2	0	0.5	0.5	0.0	1	-
+switch:haxorus	2	0.25	0.0	-	2	0	0.0	0.0	0.0	1	-
+switch:ironhands	0	0.0	-	-	2	0	0.5	0.0	0.5	1	-
+switch:lanturn	0	0.0	-	-	2	0	0.0	0.0	0.0	1	-
+switch:luxray	0	0.0	-	-	2	0	0.0	0.0	0.0	1	-
+switch:medicham	2	0.25	0.0	-	2	0	0.0	0.0	0.0	1	-
+switch:overqwil	0	0.0	-	-	2	0	0.5	0.5	0.0	1	-
+switch:reuniclus	0	0.0	-	-	2	0	0.0	0.0	0.0	1	-
+switch:squawkabillyyellow	0	0.0	-	-	2	0	0.5	0.0	0.5	1	-
+switch:stonjourner	2	0.25	0.5	-	2	0	0.5	0.5	0.0	1	-
+switch:swalot	0	0.0	-	-	2	0	0.5	0.5	0.0	1	-
+switch:tentacruel	0	0.0	-	-	2	0	0.0	0.5	-0.5	1	-
+switch:toedscruel	0	0.0	-	-	2	0	0.5	0.5	0.0	1	-
+switch:torterra	0	0.0	-	-	2	0	0.0	0.5	-0.5	1	-
+switch:vikavolt	0	0.0	-	-	2	0	0.0	0.0	0.0	1	-
+tera:hurricane	0	0.0	-	-	8	0	0.75	0.25	0.5	4	0.2041241452319315
+tera:quiverdance	0	0.0	-	-	8	0	0.375	0.25	0.125	4	0.125
+tera:revelationdance	0	0.0	-	-	8	0	0.625	0.25	0.375	4	0.23935677693908453
+tera:roost	0	0.0	-	-	8	0	0.375	0.25	0.125	4	0.125

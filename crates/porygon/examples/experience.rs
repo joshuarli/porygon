@@ -6,10 +6,17 @@ use porygon::{Manifest, Runner, Shard, Teams, agent::Agent, agents::Heuristic, a
               contract::{DONOR_REV, Fnv1a, ORACLE_REV, Stream, stream_seed}, shard::hex, teams::OPPONENT_MASK};
 use std::{io::{self, Write}, path::Path, sync::{Mutex, OnceLock}};
 
+#[path = "experience/actions.rs"]
+mod actions;
+
 const HELP: &str = "experience export ARCHIVE FIRST COUNT
   Check a contiguous experimental Sets heuristic archive and stream the opening catalog to stdout.
   Keep the final digest and counts. The catalog records accepted selections, including switches.
-  Example: cargo run --release --offline --locked -p porygon --example experience -- export games 1000 128";
+  Example: cargo run --release --offline --locked -p porygon --example experience -- export games 1000 128
+
+experience compare MANIFEST
+  Read seat-prefixed opening rows from stdin. Replay every offered turn-one choice using the recorded policy.
+  Use python3 tools/kb.py compare DATABASE LEAD [RIVAL] to supply matching rows and aggregate effects.";
 const SCHEMA: &str = "experimental-openings-1";
 const SOURCE: &str = "pikapro-teams:sets";
 
@@ -83,10 +90,15 @@ fn row(source: &Teams, manifest: &Manifest, tape: &Shard, seed: u64) -> Result<S
     let a = Observer::default();
     let b = Observer::default();
     let game = Runner::new([&a,&b]).run(teams,seed,None)?;
-    let decisions = game.decisions.len();
     if &Shard::new(manifest,seed,false,game.outcome,game.turns,game.decisions)!=tape {
         return Err("heuristic tape drift".into());
     }
+    description(tape,a,b)
+}
+
+fn description(tape: &Shard, a: Observer, b: Observer) -> Result<String> {
+    let seed = tape.match_seed;
+    let decisions = tape.decisions.len();
     let (p1,x) = a.opening(tape.decisions.get(2).ok_or("no first decision")?)?;
     let (p2,y) = b.opening(tape.decisions.get(3).ok_or("no second decision")?)?;
     Ok(format!("{seed}\t{}\t{}\t{}\t{}\t{decisions}\t{p1}\t{p2}\t{x}\t{y}\n",
@@ -123,6 +135,7 @@ fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
         [cmd] if cmd=="--help" || cmd=="-h" => { println!("{HELP}"); Ok(()) }
+        [cmd,id] if cmd=="compare" => actions::compare(id,io::stdin().lock(),io::stdout().lock()),
         [cmd,path,first,count] if cmd=="export" => export(Path::new(path),
             first.parse().map_err(|_| HELP)?,count.parse().map_err(|_| HELP)?,io::BufWriter::new(io::stdout().lock())),
         _ => Err(HELP.into()),

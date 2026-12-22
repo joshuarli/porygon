@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SCHEMA = "experimental-openings-1"
+SOURCE_COLUMNS = ("schema", "format", "generator", "policy", "donor", "oracle", "manifest", "first", "games", "digest")
 MASK = 0x5EED
 TABLES = f"""
 PRAGMA foreign_keys=ON;
@@ -188,12 +189,101 @@ def decisions(db, lead, rival=None):
         yield choice, x.samples, x.samples / total, x.points / (2 * x.samples), x.groups, x.error()
 
 
+def query_rows(db, lead, rival):
+    sql = """
+        SELECT s.seat,g.seed,g.pair,lower(hex(g.match_id)),g.outcome,g.turns,g.decisions,
+               a.lead||','||a.second||','||a.third||','||a.fourth||','||a.fifth||','||a.sixth,
+               b.lead||','||b.second||','||b.third||','||b.fourth||','||b.fifth||','||b.sixth,
+               a.choice,b.choice
+        FROM seats s JOIN games g ON g.seed=s.seed
+        JOIN seats a ON a.seed=s.seed AND a.seat=1
+        JOIN seats b ON b.seed=s.seed AND b.seat=2
+        WHERE s.lead=?
+    """
+    params = [lead]
+    if rival is not None:
+        sql += " AND CASE s.seat WHEN 1 THEN b.lead ELSE a.lead END=?"
+        params.append(rival)
+    return db.execute(sql + " ORDER BY g.pair,g.seed,s.seat", params)
+
+
+def outcomes(stream, seed, seat, accepted, points):
+    recorded_seed, side, initial, count, attempts = fields(stream, 5)
+    if (recorded_seed, side) != (str(seed), str(seat)):
+        raise ValueError("wrong game or acting seat")
+    results = {}
+    for attempt in attempts.split(","):
+        proposed, actual, score = attempt.split("/")
+        if (proposed in results or not re.fullmatch(r"(move|tera|switch):[a-z0-9]+|recharge", proposed)
+                or score not in {"0", "1", "2"}):
+            raise ValueError("invalid counterfactual action")
+        results[proposed] = (actual, int(score))
+    if (str(len(results)) != count or any(label not in results for label, _ in results.values())
+            or results.get(initial) != (accepted, points)):
+        raise ValueError("missing option, invalid retry or changed incumbent")
+    return results
+
+
+def compare(db, args, source):
+    action = defaultdict(Estimate)
+    forced = defaultdict(Estimate)
+    gains = defaultdict(Estimate)
+    refused = defaultdict(int)
+    samples = trials = groups = 0
+    rows = query_rows(db, args.lead, args.rival)
+    cmd = [args.exporter, "compare", source[6]]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="ascii") as child:
+        for _, games in itertools.groupby(rows, key=lambda row: row[2]):
+            groups += 1
+            cluster = defaultdict(list)
+            for row in games:
+                seat, seed, _, _, outcome = row[:5]
+                points = 1 if outcome == "draw" else 2 * (outcome == f"p{seat}")
+                choice = row[8 + seat]
+                child.stdin.write("\t".join(map(str, row)) + "\n")
+                child.stdin.flush()
+                result = outcomes(child.stdout, seed, seat, choice, points)
+                samples += 1
+                trials += len(result)
+                for proposed, (actual, score) in result.items():
+                    cluster[proposed].append((score, points, choice == proposed))
+                    refused[proposed] += proposed != actual
+            for key, values in cluster.items():
+                played = [base for _, base, chosen in values if chosen]
+                if played:
+                    action[key].add(len(played), sum(played))
+                forced[key].add(len(values), sum(score for score, _, _ in values))
+                gains[key].add(len(values), sum(score - base for score, base, _ in values))
+        child.stdin.close()
+        if not samples:
+            raise ValueError("no observed opening for that lead or matchup")
+        end, n, games, digest = fields(child.stdout, 4)
+        if ((end, n, games) != ("end", str(samples), str(trials))
+                or not re.fullmatch("[0-9a-f]{64}", digest) or child.stdout.read(1) or child.wait()):
+            raise ValueError("invalid counterfactual receipt")
+    yield SOURCE_COLUMNS
+    yield source
+    yield "lead", "rival", "observations", "groups", "interventions", "digest"
+    yield args.lead, args.rival, samples, groups, trials, digest
+    yield ("action", "observed", "frequency", "observed_score", "observed_se", "shown", "refused",
+           "attempt_score", "matched_base", "gain", "groups", "gain_se")
+    for key in sorted(forced):
+        seen, attempt, delta = action[key], forced[key], gains[key]
+        scale = 2 * attempt.samples
+        yield (key, seen.samples, seen.samples / samples,
+               seen.points / (2 * seen.samples) if seen.samples else None, seen.error(),
+               attempt.samples, refused[key], attempt.points / scale, (attempt.points - delta.points) / scale,
+               delta.points / scale, delta.groups, delta.error())
+
+
 def report(db, args):
     row = db.execute("SELECT * FROM source").fetchone()
     if not row or row[0] != SCHEMA:
         raise ValueError("expected an experimental opening catalog")
-    if args.cmd == "evidence":
-        yield "schema", "format", "generator", "policy", "donor", "oracle", "manifest", "first", "games", "digest"
+    if args.cmd == "compare":
+        yield from compare(db, args, row)
+    elif args.cmd == "evidence":
+        yield SOURCE_COLUMNS
         yield row
         yield "outcome", "games", "turns", "decisions"
         yield from db.execute("SELECT outcome,count(*),sum(turns),sum(decisions) FROM games GROUP BY outcome ORDER BY outcome")
@@ -235,16 +325,20 @@ def commands(sub):
     for cmd, help_text in (
         ("decision", "List observed opening choices for a lead"),
         ("matchup", "Condition opening choices on the rival lead"),
+        ("compare", "Replay all shown choices for a lead, with the same opponent, seed and continuation"),
         ("team", "Show ordered rosters and first accepted choices by seed"),
         ("evidence", "Show the synthetic source, revisions, coverage and outcomes"),
         ("weights", "Export the member and lead estimates as TSV"),
     ):
         parser = sub.add_parser(cmd, help=help_text)
         parser.add_argument("db")
-        if cmd in ("decision", "matchup"):
+        if cmd in ("decision", "matchup", "compare"):
             parser.add_argument("lead", help="Showdown species ID")
         if cmd == "matchup":
             parser.add_argument("rival", help="rival Showdown species ID")
+        if cmd == "compare":
+            parser.add_argument("rival", nargs="?", help="optional rival Showdown species ID")
+            parser.add_argument("--exporter", default="target/release/examples/experience")
         if cmd == "team":
             parser.add_argument("seed", type=int)
         parser.set_defaults(handler=run)
