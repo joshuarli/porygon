@@ -180,8 +180,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
    cleared ten of the 29 v8 and v9 empty intersections, including
    396492811 P2 request 15. [Isolated roll controls](arena.md#isolated-reverse-damage-controls)
    cleared ten other v8 checks across Unaware, Tablets of Ruin and
-   Comatose. Six more hits now have reduced controls. Test the public
-   Tera and Illusion history across switches and qualify any combined
+   Comatose. [Stage and Tera controls](arena.md#stage-and-tera-ghost-controls)
+   cleared four v10 checks on the original prior. The expanded prior
+   cleared three more on its own. Test public Illusion history
+   across switches and qualify any combined
    corrections on untouched channels. Preserve the benchmark prior.
    Use the [first-hit controls](arena.md#first-hit-attribution-and-event-order)
    to test donor roll corrections. Keep unexplained reverse checks open.

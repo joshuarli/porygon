@@ -516,12 +516,12 @@ cargo test --release --locked --offline --manifest-path probes/search/Cargo.toml
 
 ## Reverse inference through Illusion
 
-On verified v3, v4, v5, v8 and v9 channels, ten damage events were
+On verified v3, v4, v5, v8, v9 and v10 channels, twelve damage events were
 checked against another species before a same-turn Illusion reveal.
 The [two-pool trace](../probes/search/evidence/oracle/disguises.tsv)
-records each event twice. On four v4 events and one v9 event the
-filter removed all 245 affected full-set entries. It rejected the
-same 245 trait rows but the backup pool retained them under its
+records each event twice. On four v4 events, one v9 event and two v10
+events the filter removed all 312 affected full-set entries. It rejected
+the same 312 trait rows but the backup pool retained them under its
 empty-intersection guard. On five events neither pool lost a row.
 These are per-check counts and can include repeated spreads.
 
@@ -530,14 +530,17 @@ with Dark Pulse. The player channel then revealed Zoroark. The v9
 adapter calls the damage filter before processing the replacement.
 All 80 Farigiraf entries were removed from the team pool. Distinguish
 419430486 P1 request 15, where the check already targeted Zoroark-Hisui.
-This trace measures premature pruning. It does not measure whether a
-later choice or outcome changed.
+On v10, Slither Wing hit the apparent Basculin at 494796903 P1
+request 5. Sinistcha hit the apparent Articuno at 494796964 P1
+request 10. Each was Zoroark-Hisui. Those checks emptied 36 and 31
+entries respectively. This trace measures premature pruning. Whether
+a later choice or outcome changed remains open.
 
 For each [archived channel](qualification.md#archived-arena-decisions),
 including both [v3 arms](qualification.md#v3-reference-games), run
 `python3 tools/foul_play_audit.py --adapter "$a" --illusions "$PRIOR"`
 with that channel on standard input. Use its original adapter and
-the 4096-team prior. Only 98 games contained a replacement in delivered
+the 4096-team prior. Only 118 games contained a replacement in delivered
 events, so the audit replayed those games from preview. Without a
 replacement there can be no trace row. The observer checks the normalized
 events remaining when the move is processed, stopping at a change of
@@ -1106,3 +1109,43 @@ done
 
 Use the full channels from `v8-21k`, `v9-paced` and `v10-paced`
 respectively. Omit `--control combined` for the original warnings.
+
+## Stage and Tera Ghost controls
+
+Repeat the [combined replay](#combined-reverse-checks) with
+`--control stages` or `--control scrappy` separately. The
+[per-hit ledger](../probes/search/evidence/oracle/corrections.tsv)
+records whether each original backup pool would still empty. Every
+retained warning matched its original rejected sets and roll inputs.
+The controls alter only the temporary calculation. Neither changes
+the live adapter or the scoring benchmark.
+
+| Channel | Original | Stages | Scrappy | CPU s in order | Peak RSS bytes in order |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v8 | 19 | 15 | 18 | 141.45 / 142.21 | 77561856 / 77676544 |
+| v9 | 10 | 10 | 10 | 140.66 / 140.12 | 77496320 / 78299136 |
+| v10 | 16 | 13 | 15 | 267.05 / 264.95 | 77758464 / 77512704 |
+
+* On a critical hit against Unaware, zero the positive attacking
+  stage for the move's physical or special category. Exclude the
+  alternative stat, variable category, stage-dependent and ability
+  bypass cases listed in `stage_input`. This recovers the same four
+  v8 hits and both v10 cases above. Separately ignore Defense stages
+  for Sacred Sword, Darkest Lariat and Chip Away. At 491520224 P1
+  request 17 Gallade's Sacred Sword removed 44% from a Garganacl with
+  +2 Defense. The original maximum was only 102 HP.
+* Against Tera Ghost, pass mono Ghost to the damage calculation for
+  Normal and Fighting moves with Scrappy or Mind's Eye. This avoids
+  the donor's early return for Tera. It recovers the reduced v8 case
+  and 491520162 P1 request 12. Flamigo's Close Combat removed 71%
+  from Stantler against an original maximum of zero. This temporary
+  change also hides Tera from other damage modifiers. Qualify those
+  interactions before using it live.
+
+With the [16384-team prior](#missing-sets-in-the-reverse-checks),
+run the original and combined v10 audits with `--roll-inputs` on the
+same full channel. Both retained 13/16 warnings. Only 491520019 P1
+requests 10 and 12 changed, removing two Dark Pulse and one Outrage
+warning. The remaining logs were identical. Process CPU was 986.56
+and 989.62 s with 164478976 and 164823040 bytes peak RSS respectively.
+The additional v10 Illusion trace used 226.50 s and 77971456 bytes.

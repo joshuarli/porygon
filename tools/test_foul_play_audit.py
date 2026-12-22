@@ -18,6 +18,63 @@ from foul_play_v8 import library_path, maxima, native, preceding_hit, slow_start
 
 
 class ChannelTests(unittest.TestCase):
+    def test_category_control_distinguishes_attacking_and_defending_stages(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.generation = "gen9"
+        battle.user.active = actor = Pokemon("gastrodon", 100)
+        battle.opponent.active = target = Pokemon("dondozo", 100)
+        target.ability = "unaware"
+        actor.boosts[constants.ATTACK] = 1
+        actor.boosts[constants.SPECIAL_ATTACK] = 2
+        target.boosts[constants.DEFENSE] = 2
+        hit = DamageDealt(actor.name, target.name, "clearsmog", 0.2, True)
+
+        def change(move):
+            return controlled_input(battle, True, hit._replace(move=move), "stages")
+
+        special = change("clearsmog").user.active
+        self.assertEqual(special.boosts[constants.SPECIAL_ATTACK], 0)
+        self.assertEqual(special.boosts[constants.ATTACK], 1)
+        physical = change("rockblast").user.active
+        self.assertEqual(physical.boosts[constants.SPECIAL_ATTACK], 2)
+        self.assertEqual(physical.boosts[constants.ATTACK], 0)
+        for move in ("bodypress", "powertrip", "storedpower", "foulplay", "terablast", "splash"):
+            self.assertIs(change(move), battle)
+        self.assertIs(controlled_input(battle, True, hit, "combined"), battle)
+        self.assertIs(controlled_input(battle, True, hit._replace(crit=False), "stages"), battle)
+        both = change("sacredsword")
+        self.assertEqual(both.user.active.boosts[constants.ATTACK], 0)
+        self.assertEqual(both.opponent.active.boosts[constants.DEFENSE], 0)
+        actor.ability = "moldbreaker"
+        self.assertIs(change("clearsmog"), battle)
+        self.assertEqual(change("sacredsword").opponent.active.boosts[constants.DEFENSE], 0)
+        self.assertEqual(actor.boosts[constants.SPECIAL_ATTACK], 2)
+        self.assertEqual(target.boosts[constants.DEFENSE], 2)
+
+    def test_scrappy_uses_ghost_immunity_bypass_only_on_the_roll_copy(self):
+        FoulPlayConfig.pokemon_format = "gen9ou"
+        battle = Battle("audit")
+        battle.generation = "gen9"
+        battle.user.active = actor = Pokemon("flamigo", 100)
+        battle.opponent.active = target = Pokemon("stantler", 100)
+        actor.ability = "scrappy"
+        target.ability = "intimidate"
+        target.terastallized = True
+        target.tera_type = "ghost"
+        actor.add_move("closecombat")
+        target.add_move("splash")
+        hit = DamageDealt(actor.name, target.name, "closecombat", 0.71, False)
+        trial = controlled_input(battle, True, hit, "scrappy")
+        for sample, immune in ((trial, False), (battle, True)):
+            state = battle_to_poke_engine_state(sample)
+            damage = poke_engine.calculate_damage(state, "closecombat", "splash", True)[0]
+            self.assertEqual(damage[0] == 0, immune)
+        self.assertTrue(target.terastallized)
+        self.assertIs(controlled_input(battle, True, hit._replace(move="bravebird"), "scrappy"), battle)
+        actor.ability = "tangledfeet"
+        self.assertIs(controlled_input(battle, True, hit, "scrappy"), battle)
+
     def test_critical_unaware_isolates_the_attack_stage_in_both_seats(self):
         FoulPlayConfig.pokemon_format = "gen9ou"
         battle = Battle("audit")

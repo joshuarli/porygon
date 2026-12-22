@@ -19,6 +19,7 @@ from fp import constants
 from fp.battle import inference, protocol
 from fp.battle.state import Battle, DamageDealt, LastUsedMove
 from fp.config import FoulPlayConfig
+from fp.data import all_move_json
 from fp.search import poke_engine_helpers
 from fp.search.poke_engine_helpers import battle_to_poke_engine_state
 from foul_play_match import REVISION, load_prior, preview, revival_target
@@ -82,9 +83,43 @@ def active_input(side: Side) -> dict:
     }
 
 
+def stage_input(battle: Battle, user: bool, damage: DamageDealt) -> Battle:
+    actor, target = ((battle.user.active, battle.opponent.active) if user
+                     else (battle.opponent.active, battle.user.active))
+    if damage.move in {"sacredsword", "darkestlariat", "chipaway"} and target.boosts.get(constants.DEFENSE, 0):
+        battle = deepcopy(battle)
+        (battle.opponent if user else battle.user).active.boosts[constants.DEFENSE] = 0
+    if not damage.crit or target.ability != "unaware" or actor.ability in {
+        "moldbreaker", "turboblaze", "teravolt", "neutralizinggas"
+    }:
+        return battle
+    if damage.move in {"bodypress", "foulplay", "shellsidearm", "terablast", "terastarstorm",
+                       "storedpower", "powertrip", "photongeyser", "sunsteelstrike", "moongeistbeam"}:
+        return battle
+    category = all_move_json.get(damage.move, {}).get(constants.CATEGORY)
+    if category not in constants.DAMAGING_CATEGORIES:
+        return battle
+    stat = constants.ATTACK if category == constants.MoveCategory.PHYSICAL else constants.SPECIAL_ATTACK
+    if actor.boosts.get(stat, 0) <= 0:
+        return battle
+    trial = deepcopy(battle)
+    (trial.user if user else trial.opponent).active.boosts[stat] = 0
+    return trial
+
+
 def controlled_input(battle: Battle, user: bool, damage: DamageDealt, control: str) -> Battle:
     actor, target = ((battle.user.active, battle.opponent.active) if user
                      else (battle.opponent.active, battle.user.active))
+    if control == "stages":
+        return stage_input(battle, user, damage)
+    if (control == "scrappy" and actor.ability in {"scrappy", "mindseye"}
+            and target.terastallized and target.tera_type == "ghost"
+            and all_move_json.get(damage.move, {}).get(constants.TYPE) in {"normal", "fighting"}):
+        trial = deepcopy(battle)
+        copy = (trial.opponent if user else trial.user).active
+        copy.terastallized = False
+        copy.types = ["ghost"]
+        return trial
     if control in {"unaware", "combined"} and damage.crit and target.ability == "unaware":
         if actor.ability in {"moldbreaker", "turboblaze", "teravolt"}:
             return battle
@@ -177,7 +212,7 @@ class Audit(logging.Handler):
                     self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
                 return
         control = self.control
-        if control in {"unaware", "tablets", "combined"}:
+        if control in {"unaware", "tablets", "combined", "stages", "scrappy"}:
             rolls = inference.poke_engine_get_damage_rolls
 
             def controlled(state: Battle, *args):
@@ -276,8 +311,8 @@ def main() -> None:
                          help="trace reverse checks against a disguise revealed in the same update")
     reports.add_argument("--roll-inputs", action="store_true",
                          help="include active stats, stages and native maxima for empty intersections")
-    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined"),
-                        help="apply one or all three reverse inference changes on v8 through v10")
+    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined", "stages", "scrappy"),
+                        help="compare isolated or combined reverse inference controls on v8 through v10")
     args = parser.parse_args()
     if args.control and (args.adapter not in {"v8", "v9", "v10"} or args.menus or args.illusions):
         parser.error("--control requires v8 through v10 reverse checks")
