@@ -4,7 +4,7 @@ use poke_engine::mcts::shared::search;
 use porygon::student::{Example, Student};
 
 pub(super) const HELP: &str = "Use joint-visits:N or prior-visits:N to share our action statistics over five states.
-  Two timed batches of at least 5 ms plus N fixed batches of 1000 iterations (3 to 30).
+  Two 5 ms stages and N batches of 1000 iterations (3 to 30) share a 60 ms limit.
   Example: PORYGON_SEARCH=prior-visits:9 porygon-search projection simple 5 250 694681600 1 trial";
 
 pub(super) struct Joint {
@@ -47,6 +47,7 @@ impl Joint {
         if legal.request()==Request::Move && !matches!(view.own.active[0]?.moves,OwnMoves::Moves(_)) {
             return None;
         }
+        let start = std::time::Instant::now();
         let mut worlds = Vec::with_capacity(5);
         let mut actions = Vec::new();
         for index in 0..5 {
@@ -62,10 +63,17 @@ impl Joint {
             worlds.push((state,theirs));
         }
         let prior = self.prior(view,legal,rng,&actions);
-        let result = search(&mut worlds,&actions,prior,self.fixed,Duration::from_millis(5),None)?;
+        let stop = || start.elapsed()>=crate::SEARCH_BUDGET;
+        let result = search(&mut worlds,&actions,prior,self.fixed,Duration::from_millis(5),None,Some(&stop))?;
         let count: u32 = result.visits.iter().sum();
         assert_eq!(count,result.actions.iter().map(|node| node.visits).sum::<u32>());
-        assert!(count.is_multiple_of(1000) && count>=(self.fixed+2)*1000);
+        if result.interrupted {
+            assert!(stop() && count.is_multiple_of(100));
+            eprintln!("projection_cutoff {count} {}",(self.fixed+2)*1000);
+            if count==0 { return None; }
+        } else {
+            assert!(count.is_multiple_of(1000) && count>=(self.fixed+2)*1000);
+        }
         for visits in &result.visits { eprintln!("projection_iterations {visits}"); }
         eprintln!("samples {}",result.visits.len());
         let best = result.actions.iter().max_by_key(|node| node.visits)?;
@@ -124,10 +132,41 @@ mod tests {
             let expected = perform_mcts_with_eval(&mut state,ours.clone(),theirs.clone(),
                 Duration::ZERO,3000,&evaluate,Some(19),None);
             let mut worlds = [(state,theirs)];
-            let result = search(&mut worlds,&ours,None,3,Duration::ZERO,Some(19)).unwrap();
+            let result = search(&mut worlds,&ours,None,3,Duration::ZERO,Some(19),None).unwrap();
+            assert!(!result.interrupted);
             assert_eq!(signature(&expected.s1),signature(&result.actions));
             assert_eq!(result.visits,[3000]);
             assert_eq!(worlds[0].0.serialize(),original);
+        }
+    }
+
+    #[test]
+    fn joint_deadline_restores_worlds_and_preserves_the_completed_prefix() {
+        let mut state = State::default();
+        state.team_preview = false;
+        let root = state.serialize();
+        let (ours,theirs) = state.root_get_all_options();
+        for n in [0,1,9,10,11,28,30] {
+            let polls = std::cell::Cell::new(0);
+            let stop_at = |count: &std::cell::Cell<u32>| count.replace(count.get()+1)>=n;
+            let expected = perform_mcts_with_eval(&mut state,ours.clone(),theirs.clone(),
+                Duration::ZERO,3000,&evaluate,Some(19),Some(&|| stop_at(&polls)));
+            let mut worlds = [(state.clone(),theirs.clone())];
+            polls.set(0);
+            let result = search(&mut worlds,&ours,None,3,Duration::ZERO,Some(19),Some(&|| stop_at(&polls))).unwrap();
+            assert_eq!(signature(&expected.s1),signature(&result.actions));
+            assert_eq!(result.visits,[n*100]);
+            assert_eq!(result.interrupted,n<30);
+            assert_eq!(worlds[0].0.serialize(),root);
+
+            let mut many = vec![worlds[0].clone();5];
+            polls.set(0);
+            let timed = search(&mut many,&ours,Some(0),3,Duration::from_millis(5),Some(19),
+                Some(&|| stop_at(&polls))).unwrap();
+            assert!(timed.interrupted);
+            assert_eq!(timed.visits.iter().sum::<u32>(),100*n);
+            assert_eq!(timed.actions.iter().map(|a| a.visits).sum::<u32>(),100*n);
+            assert!(many.iter().all(|(world,_)| world.serialize()==root));
         }
     }
 
@@ -145,7 +184,8 @@ mod tests {
         let serialize = |worlds: &[(State,Vec<Action>)]| worlds.iter().map(|(s,_)| s.serialize()).collect::<Vec<_>>();
         let original = serialize(&worlds);
         let mut run = |prior| {
-            let r = search(&mut worlds,&ours,prior,4,Duration::ZERO,Some(7)).unwrap();
+            let r = search(&mut worlds,&ours,prior,4,Duration::ZERO,Some(7),Some(&|| false)).unwrap();
+            assert!(!r.interrupted);
             assert!(r.visits.iter().all(|n| (600..1000).contains(n)));
             assert_eq!(r.visits.iter().sum::<u32>(),4000);
             assert!(r.actions.iter().all(|a| a.visits>0 && a.total_score.is_finite()));
@@ -210,9 +250,9 @@ mod tests {
         let s = State::default();
         let (ours,theirs) = s.root_get_all_options();
         let mut worlds = [(s,theirs)];
-        assert!(search(&mut worlds,&ours,Some(ours.len()),3,Duration::ZERO,None).is_none());
+        assert!(search(&mut worlds,&ours,Some(ours.len()),3,Duration::ZERO,None,None).is_none());
         worlds[0].1.clear();
-        assert!(search(&mut worlds,&ours,None,3,Duration::ZERO,None).is_none());
-        assert!(search(&mut [],&ours,None,3,Duration::ZERO,None).is_none());
+        assert!(search(&mut worlds,&ours,None,3,Duration::ZERO,None,None).is_none());
+        assert!(search(&mut [],&ours,None,3,Duration::ZERO,None,None).is_none());
     }
 }

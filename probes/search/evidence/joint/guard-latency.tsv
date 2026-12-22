@@ -1,0 +1,3 @@
+block	calls	cutoffs	empty	max_cpu_ns	min_complete	max_complete
+a00-prior	53	5	0	63007000	4400	8900
+b00-joint	50	0	0	37597000	0	0

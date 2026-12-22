@@ -143,3 +143,39 @@ each with its per-game `cpu.tsv`.
 ```sh
 cargo run --offline --locked --release -p porygon --example transfer -- joint trials
 ```
+
+## Stopping between shared updates
+
+The frozen comparison failed on a10-prior after 52 complete games.
+At 711065946 P1 request 11 the prior used 255782000 ns CPU and
+257984584 ns wall. The original experiment remains ineligible.
+The long stage could be in a single batch or the sequence of
+stages. Interrupt a shared search after complete iterations using
+the [same 60 ms signal](paired-search.md#interrupting-a-long-batch).
+Start the clock before sampling. Poll before each group of 100
+iterations, including in the timed stages. Return the completed
+visits and record `projection_cutoff`. With no visits take the
+existing fallback. Destruction of the trees and returning the
+choice still cost time after a stop. Keep the 250 ms ceiling.
+
+In the staged release, repeat only the two retired seeds to exercise
+the earlier failures. The SHA-256 was
+`eadf023999af8b79e9bed18cc6c9212c232df806f99483cdf3bc725ecbe24f06`.
+
+```sh
+PORYGON_SEARCH=prior-visits:9 "$engine" projection "v10:$PRIOR" 5 250 711065946 1 a00-prior
+PORYGON_SEARCH=joint-visits:9 "$engine" projection "v10:$PRIOR" 5 250 701235352 1 b00-joint
+```
+
+All [four games](../probes/search/evidence/joint/guard.tar.gz)
+replayed after extraction and passed [Showdown](../probes/search/evidence/oracle/joint-guard.tsv.gz)
+on 466 draws, 230 requests and 201 choices. The
+[ledger](../probes/search/evidence/joint/guard.tsv) shows 13
+fallback calls for the prior. The [timing record](../probes/search/evidence/joint/guard-latency.tsv)
+shows five stops in 103 decisions. Each returned 4400–8900 visits.
+Peak decision CPU was 63.007 ms. The repeat used 7.41 CPU s in
+8.41 s on a single worker on the shared M5 Max. Random searches
+can take other paths, so the repeat alone cannot establish that
+the stop prevented either failure. Seeded tests verify equality
+with the donor for an interrupted single world, conservation of
+visits and restoration of all five states with a prior.
