@@ -2210,3 +2210,40 @@ corresponds to 1.56 ms per timed follow-up at two per attempt.
 Shorten each of those two limits to 3.4 ms for the masked model
 only. Keep the three fixed batches. Use two workers for confirmation
 and no further correction.
+
+## Predicting the parent's final choice
+
+Use the [parent archive](#self-play-with-the-first-fitted-filter)
+to ask how much the five initial searches tell us about the move
+the parent will choose after its five more expensive searches.
+Fit only on the original 4096 training games. Reuse the 1024 games
+held out from fitting as a development check for this different
+target. Keep all subsequent play tests separate.
+
+Take both sides on move requests with at least two displayed
+actions, five complete unrestricted samples and all five follow-ups.
+Exclude retries, fallback decisions, preview and forced replacements.
+Use only the five 1000-visit histograms and the menu to predict the
+parent's final action. The target shares those initial votes so this
+is imitation. It cannot estimate the value of an unplayed move.
+
+Compare mean visit shares, a learned temperature using the logarithm
+of total visits plus one, and a model that also uses mean, minimum,
+maximum and standard deviation of the five shares, fraction of local
+leads (including ties), and indicators for switching and using Tera.
+Train the two softmax models on the chosen move by 24 passes in
+recorded order with step 0.04 divided by the square root of the pass
+number, ridge coefficient 0.0005. Give each eligible choice equal
+weight in the fit. Score multiclass Brier loss by game. Count an
+unsupported game as zero improvement. Require at least 95% of games
+represented on both splits and report all exclusions.
+
+For a proposed second pass, retain the smallest set covering 95% of
+predicted probability including cutoff ties. Also protect each
+sample's own local visit leaders within that sample. Require 95%
+retention of the actual choice by the global set alone and a positive
+one-sided lower bound on loss reduction against raw shares. Use the
+99-bet bound at threshold 300 on each of the three contrasts for a
+1% family allowance. Prefer the temperature unless the larger model
+also clears the temperature. Live play must then beat the original
+six-batch filter on two fresh windows at matched CPU.
