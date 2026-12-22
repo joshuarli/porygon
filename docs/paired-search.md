@@ -3053,9 +3053,9 @@ sample and no extra rows.
 ### Direct tests of marginal replies and search depth
 
 Keep the two learned policies independent of the [six-way
-selection](#training-on-entire-matches). Both learned from the same
-guarded fitted six-batch teacher's decisions and continuations.
-Hold that teacher fixed as their opponent. A pass demonstrates
+selection](#training-on-entire-matches). Both use the same
+fitted six-batch self-play decisions and guarded six-batch
+continuations. Hold that guarded teacher fixed as their opponent. A pass demonstrates
 improvement relative to this teacher only. Any competing successors
 still need a fresh comparison.
 
@@ -3105,3 +3105,57 @@ on a unique vote winner, spending more fixed batches elsewhere.
    No pooling, replacement draws, restarts of failed games or
    promotion on a point estimate. A direct win still requires
    independent transfer before a competitive claim.
+
+### Checking the two continuation archives
+
+Use 8b806dc for the marginal study and 349102c for Depth.
+The staged release executable SHA-256 values in the same order
+are `40c54f374861f5ca46bd1e918f46ff147cf20b20d9d68dcf4368e9fe7dc9093a`
+and `591684af6cb6428a575384a49ee9e62b2314ab13f6027cac9a6edcdd765ad333`.
+The first build repeated the earlier six-policy diagnostic after
+sharing the follow-up searches. The 7910 training rows, 1973
+diagnostic rows and every fitted coefficient matched the earlier
+artifacts byte for byte. The model header changed with the source
+digest. This took 940.09 s elapsed and 770.51 CPU s with 37765120
+bytes peak RSS.
+
+In the first 32 training games the marginal study completed all
+157 attempted probes. Restore changed 14 decisions and Drop
+changed 19. Either changed the move at 29 roots and two roots
+needed three distinct continuations. All 60 continuations replayed.
+Depth recorded 1718 eligible decisions with 532 disagreements.
+All 64 seats contributed a sampled pair. These are training
+counts, with no score gate. Both studies replayed the first
+block and then rejected a truncated archive. Both also rejected
+a changed seat and a damaged continuation digest. Changing a
+recomputed vote or swapping a Depth arm failed as well. No failed
+fit published a model.
+
+### Allocation spending result
+
+At c236a10 the [48 calibration blocks](../probes/search/evidence/regret/calibration.tar.gz)
+replayed all 3072 games after extraction. The [clock check](../probes/search/evidence/regret/calibration.txt)
+found no late decisions in 187554 requests. Three required a
+second attempt. The largest candidate request used 63.686 ms
+of CPU across attempts. The largest parent request used 60.470 ms.
+Use six batches for all six players. Retire both the calibration
+and unused confirmation draws.
+
+| Policy | Candidate CPU s | Parent CPU s | Difference |
+|---|---:|---:|---:|
+| Focus | 399.678 | 405.114 | −1.34% |
+| Narrow | 390.019 | 395.409 | −1.36% |
+| Wide | 393.413 | 384.284 | +2.38% |
+| Uncertain | 408.399 | 406.147 | +0.55% |
+| Budget | 392.475 | 393.041 | −0.14% |
+| Regret | 389.753 | 391.469 | −0.44% |
+
+Two workers took 2677.65 s elapsed and 4769.28 CPU s, with
+33226752 bytes peak process RSS. Both the [work ledger](../probes/search/evidence/regret/calibration-work.tsv)
+and the replays counted 4045596700 iterations. The traces contain
+1654036 samples including those preceding a fallback. The stderr
+sample summaries omit 535 such samples. The learned policy made
+12576 allocation decisions, choosing the parent 2097 times, Focus
+4005, Narrow 3567, Wide 803, Uncertain 1048 and Budget 1056.
+Calibration used spending alone. No score from these games selects
+a policy.

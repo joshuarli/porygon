@@ -179,6 +179,10 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 1. Find the second learning generation. Train [search allocations](paired-search.md#learning-how-much-search-an-action-deserves)
    on paired terminal regret and [choose among them on wins](paired-search.md#training-on-entire-matches).
+   All six [calibrations](paired-search.md#allocation-spending-result)
+   matched CPU with no late decisions. Retire the smoke and both
+   spending windows from 1045299200 through 1051852800. Keep six
+   fixed batches and use selection draws starting at 1055129600.
    [Estimate what each reply is worth](paired-search.md#what-one-opponent-reply-is-worth)
    by playing every distinct move the three searches choose. Compare
    [early and full decisions](paired-search.md#the-value-of-a-second-pass)

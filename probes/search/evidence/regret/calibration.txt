@@ -1,0 +1,24 @@
+policy=focus-replies batches=6 window=calibration pairs=256 digest=d2ecec03234d55190700acdca9f3a3484c41d46d7c457260bea74f025f576892 matched=true reliable=true
+candidate Costs { decisions: 15780, cpu_ns: 399678227000, peak_ns: 63686000, late: 0, affected: 0 } Meter { ns: 399678227000, peak: 56002000, calls: 15781, samples: 139733, iterations: 341104300, partial: 197, forced: 368, fallback: 330 } reliable=true
+parent Costs { decisions: 15872, cpu_ns: 405113917000, peak_ns: 60430000, late: 0, affected: 0 } Meter { ns: 405113917000, peak: 60430000, calls: 15873, samples: 140621, iterations: 340011300, partial: 189, forced: 398, fallback: 259 } reliable=true
+next=Some(Player { policy: "focus-replies", batches: 6 })
+policy=narrow-replies batches=6 window=calibration pairs=256 digest=6f4c08a7e0f2c4902c868f5b82ca3a64779d3ba5b5776164a508ed019d20b9fd matched=true reliable=true
+candidate Costs { decisions: 15510, cpu_ns: 390019240000, peak_ns: 60777000, late: 0, affected: 0 } Meter { ns: 390019240000, peak: 60777000, calls: 15510, samples: 136672, iterations: 334549800, partial: 429, forced: 368, fallback: 289 } reliable=true
+parent Costs { decisions: 15605, cpu_ns: 395409251000, peak_ns: 60333000, late: 0, affected: 0 } Meter { ns: 395409251000, peak: 60333000, calls: 15605, samples: 137843, iterations: 336131100, partial: 428, forced: 383, fallback: 226 } reliable=true
+next=Some(Player { policy: "narrow-replies", batches: 6 })
+policy=wide-replies batches=6 window=calibration pairs=256 digest=0f2ce789e96916e2b7d58e72c6f59c60e300b10417adea6167b16772c3adce04 matched=true reliable=true
+candidate Costs { decisions: 15456, cpu_ns: 393412755000, peak_ns: 60235000, late: 0, affected: 0 } Meter { ns: 393412755000, peak: 60235000, calls: 15456, samples: 134419, iterations: 324670400, partial: 606, forced: 438, fallback: 298 } reliable=true
+parent Costs { decisions: 15191, cpu_ns: 384283922000, peak_ns: 60470000, late: 0, affected: 0 } Meter { ns: 384283922000, peak: 60470000, calls: 15191, samples: 133385, iterations: 321696500, partial: 582, forced: 364, fallback: 301 } reliable=true
+next=Some(Player { policy: "wide-replies", batches: 6 })
+policy=uncertain-replies batches=6 window=calibration pairs=256 digest=cc1ba3b8daebdd2ccd441cec9a44a9707c4208856edc73f0368700a7b3e929b1 matched=true reliable=true
+candidate Costs { decisions: 16027, cpu_ns: 408398740000, peak_ns: 59915000, late: 0, affected: 0 } Meter { ns: 408398740000, peak: 59915000, calls: 16027, samples: 141851, iterations: 347383700, partial: 401, forced: 423, fallback: 211 } reliable=true
+parent Costs { decisions: 16029, cpu_ns: 406147148000, peak_ns: 60024000, late: 0, affected: 0 } Meter { ns: 406147148000, peak: 60024000, calls: 16029, samples: 141521, iterations: 342809600, partial: 403, forced: 404, fallback: 275 } reliable=true
+next=Some(Player { policy: "uncertain-replies", batches: 6 })
+policy=budget-replies batches=6 window=calibration pairs=256 digest=ae846db34dc744a144b6f436785767584dc0fca0f788fd62dd02893774dba503 matched=true reliable=true
+candidate Costs { decisions: 15522, cpu_ns: 392474808000, peak_ns: 55979000, late: 0, affected: 0 } Meter { ns: 392474808000, peak: 55979000, calls: 15522, samples: 137159, iterations: 338843800, partial: 228, forced: 400, fallback: 247 } reliable=true
+parent Costs { decisions: 15590, cpu_ns: 393041182000, peak_ns: 58300000, late: 0, affected: 0 } Meter { ns: 393041182000, peak: 58300000, calls: 15590, samples: 137355, iterations: 342887900, partial: 209, forced: 408, fallback: 273 } reliable=true
+next=Some(Player { policy: "budget-replies", batches: 6 })
+policy=regret-replies batches=6 window=calibration pairs=256 digest=c0a212adb432bda0c713964085f520353bf45ba584af3ea90b109de826e33b09 matched=true reliable=true
+candidate Costs { decisions: 15439, cpu_ns: 389753233000, peak_ns: 63377000, late: 0, affected: 0 } Meter { ns: 389753233000, peak: 57859000, calls: 15440, samples: 136769, iterations: 339331100, partial: 140, forced: 380, fallback: 246 } reliable=true
+parent Costs { decisions: 15533, cpu_ns: 391468968000, peak_ns: 59742000, late: 0, affected: 0 } Meter { ns: 391468968000, peak: 59742000, calls: 15533, samples: 136708, iterations: 336177200, partial: 152, forced: 412, fallback: 294 } reliable=true
+next=Some(Player { policy: "regret-replies", batches: 6 })
