@@ -85,7 +85,7 @@ def active_input(side: Side) -> dict:
 def controlled_input(battle: Battle, user: bool, damage: DamageDealt, control: str) -> Battle:
     actor, target = ((battle.user.active, battle.opponent.active) if user
                      else (battle.opponent.active, battle.user.active))
-    if control == "unaware" and damage.crit and target.ability == "unaware":
+    if control in {"unaware", "combined"} and damage.crit and target.ability == "unaware":
         if actor.ability in {"moldbreaker", "turboblaze", "teravolt"}:
             return battle
         match damage.move:
@@ -99,7 +99,7 @@ def controlled_input(battle: Battle, user: bool, damage: DamageDealt, control: s
             trial = deepcopy(battle)
             (trial.user if user else trial.opponent).active.boosts[stat] = 0
             return trial
-    if (control == "tablets" and damage.move == "ironhead"
+    if (control in {"tablets", "combined"} and damage.move == "ironhead"
             and actor.ability == "moldbreaker" and target.ability == "tabletsofruin"):
         trial = deepcopy(battle)
         (trial.user if user else trial.opponent).active.ability = "none"
@@ -177,7 +177,7 @@ class Audit(logging.Handler):
                     self.original(battle, copy, candidates, kind, damage, first, lower, **kwargs)
                 return
         control = self.control
-        if control in {"unaware", "tablets"}:
+        if control in {"unaware", "tablets", "combined"}:
             rolls = inference.poke_engine_get_damage_rolls
 
             def controlled(state: Battle, *args):
@@ -276,11 +276,11 @@ def main() -> None:
                          help="trace reverse checks against a disguise revealed in the same update")
     reports.add_argument("--roll-inputs", action="store_true",
                          help="include active stats, stages and native maxima for empty intersections")
-    parser.add_argument("--control", choices=("unaware", "tablets", "comatose"),
-                        help="isolate one reverse inference change on v8 or v9")
+    parser.add_argument("--control", choices=("unaware", "tablets", "comatose", "combined"),
+                        help="apply one or all three reverse inference changes on v8 through v10")
     args = parser.parse_args()
-    if args.control and (args.adapter not in {"v8", "v9"} or args.menus or args.illusions):
-        parser.error("--control requires v8 or v9 reverse checks")
+    if args.control and (args.adapter not in {"v8", "v9", "v10"} or args.menus or args.illusions):
+        parser.error("--control requires v8 through v10 reverse checks")
     root = Path(fp_file).resolve().parent.parent
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
     if revision != REVISION or version("poke-engine") != "0.0.48":
@@ -311,7 +311,7 @@ def main() -> None:
     inference.logger.setLevel(logging.DEBUG)
     inference.logger.addHandler(audit)
     form = foul_play_v10.form_change if args.adapter == "v10" else upstream_form_change
-    boots = comatose_boots if args.control == "comatose" else inference.check_heavydutyboots
+    boots = comatose_boots if args.control in {"comatose", "combined"} else inference.check_heavydutyboots
     with patch.object(inference, "_do_check", audit.check), \
          patch.object(protocol, "check_heavydutyboots", boots), \
          patch.object(poke_engine_helpers, "calculate_damage",

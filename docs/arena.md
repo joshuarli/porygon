@@ -104,6 +104,23 @@ does not regenerate searches or remeasure CPU.
 target/release/examples/v4 v10-paced verify probes/search/evidence/v10-paced
 ```
 
+#### V10 selector replay
+
+All 28560 recorded Foul Play decisions fit their constrained menus.
+The adapter removed 81 raw extra options. The four menus with missing
+choices omitted 12 switches. All four were possible-trapping requests.
+The [independent switch check](qualification.md#alternative-switches)
+accepted four alternatives at each of 491520048 P1 requests 14 and 15.
+It refused all three at 491520032 P2 request 14 and the single one at
+491520090 P1 request 39. The 16 empty reverse checks in 13 games and
+the Comfey Choice-item warning at 494796944 P1 reproduced on the
+recorded channels.
+
+```sh
+target/release/examples/channel blocks probes/search/evidence/v10-paced > "$TMPDIR/v10.channel"
+python3 tools/foul_play_audit.py --adapter v10 --menus "$PRIOR" < "$TMPDIR/v10.channel" > "$TMPDIR/v10.menus"
+```
+
 ## Internal actions and v9
 
 The [Showdown replay](qualification.md#archived-arena-decisions)
@@ -1058,3 +1075,34 @@ for mode in '' --slow-start; do
   python3 -c 'import logging, foul_play_audit as f; logging.basicConfig(level=logging.INFO); f.main()' --adapter v7 ${mode:+"$mode"} "$PRIOR" < "$TMPDIR/choice"
 done
 ```
+
+## Combined reverse checks
+
+Apply the three [isolated controls](#isolated-reverse-damage-controls)
+together, with the exact original move and ability guards, to each
+full channel. Keep both the prior and the live adapter unchanged.
+All retained warnings matched the baseline including rejected rows
+and roll inputs. The ten resolved v8 warnings were the union of the
+three separate reductions. The controls resolved none on the later
+channels. They cover only the four named attacks against Unaware.
+
+| Channel | Games | Original | Combined | Combined CPU s | Peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v8 | 512 | 19 | 9 | 131.77 | 77250560 |
+| v9 | 512 | 10 | 10 | 131.90 | 78020608 |
+| v10 | 1024 | 16 | 16 | 254.43 | 78151680 |
+
+The v10 combined and original logs were byte-identical. V10 includes
+critical Clear Smog at 491520098 P1 request 41 and critical Rock Blast
+at 494796970 P2 request 12, both against Unaware with a positive
+attacking stage. Neither move is one of the original four. These
+examples motivate checking the stat actually used for the hit.
+
+```sh
+for a in v8 v9 v10; do
+  python3 tools/foul_play_audit.py --adapter "$a" --roll-inputs --control combined "$PRIOR" < "$TMPDIR/$a.channel" > "$TMPDIR/$a.combined.jsonl" || exit 1
+done
+```
+
+Use the full channels from `v8-21k`, `v9-paced` and `v10-paced`
+respectively. Omit `--control combined` for the original warnings.

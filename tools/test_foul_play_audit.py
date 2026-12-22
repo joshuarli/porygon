@@ -34,6 +34,8 @@ class ChannelTests(unittest.TestCase):
         audit = Audit()
         hit = DamageDealt(actor.name, target.name, "shadowball", 0.4, True)
         trial = controlled_input(battle, True, hit, "unaware")
+        self.assertEqual(controlled_input(battle, True, hit, "combined").user.active.boosts,
+                         trial.user.active.boosts)
         for sample, critical in ((battle, 337), (trial, 226), (battle, 337)):
             state = battle_to_poke_engine_state(sample)
             before = state.to_string()
@@ -72,6 +74,8 @@ class ChannelTests(unittest.TestCase):
         target.add_move("splash")
         hit = DamageDealt(actor.name, target.name, "ironhead", 0.5, False)
         trial = controlled_input(battle, True, hit, "tablets")
+        self.assertEqual(controlled_input(battle, True, hit, "combined").user.active.ability,
+                         trial.user.active.ability)
         for sample, maximum in ((trial, 210), (battle, 280)):
             state = battle_to_poke_engine_state(sample)
             self.assertEqual(state.side_one.attack_boost, 2)
