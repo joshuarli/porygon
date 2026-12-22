@@ -1390,3 +1390,32 @@ window index from zero and run six workers. Require native CPU
 within 5% of base on each rival and within 5% of external process
 CPU against v10. Count all search passes. Keep calibration separate
 from strength screening.
+
+### Reply calibration and live screen
+
+At 3f5e33b all 3072 [calibration games](../probes/search/evidence/replies/calibration.tar.gz)
+replayed. The [ledger](../probes/search/evidence/replies/calibration.tsv)
+includes the extra passes and retained option counts. All spending
+checks passed. Fit was 4.82% above base against v10 and 4.76% above
+base against Simple. Total process CPU was 2957.16 s with peak RSS
+88080384 bytes for the largest process on the shared M5 Max.
+
+| Arm | Native / v10 CPU s, 512 games | Native CPU s vs Simple, 512 games |
+| --- | ---: | ---: |
+| Base | 343.894 / 355.795 | 254.575 |
+| Raw | 350.631 / 356.561 | 257.988 |
+| Fit | 360.462 / 370.230 | 266.692 |
+
+Freeze all three modes and budgets, the staged binary and the prior.
+Run the same rotation and six workers with four windows a through d
+in order, each 32 blocks of 32 pairs. Start at 642252800 and
+645529600 for v10 and 648806400 and 652083200 for Simple. Use
+the [leaf screen](#blended-leaf-screen) block and CPU receipt layout.
+Keep every loss and refusal. Reject any incomplete sample, failed
+replay or missed CPU gate per arm and window. Use one paired score
+difference per team draw, averaged over both seats, combining both
+windows per opponent. Require positive simultaneous one-sided 95%
+lower bounds for fit over both controls against each opponent. Use
+threshold 80 for these four development comparisons. Check the
+extracted archive with `transfer replies DIRECTORY`. This is a
+screen. Promotion requires independent replication.

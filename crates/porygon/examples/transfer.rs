@@ -536,7 +536,7 @@ fn matched_challengers(reuse: u128, seeds: u128) -> bool {
 const V9: &str = "fp-v9-6ed2ae50217ee9e4a20bc42ba8803cb170776badc0de8ee6eac53da96b85440a-8f541f80-revive-first-5ms-324fa0a8c6677b08f2c821d1b2564f11bbc77b9dd0892180a2e3d81d166b1256";
 
 #[derive(Clone,Copy,Eq,PartialEq)]
-enum SearchSchedule { Allocation, Forecast, Leaf }
+enum SearchSchedule { Allocation, Forecast, Leaf, Replies }
 
 struct SearchTrial {
     schedule: SearchSchedule,
@@ -580,9 +580,25 @@ const LEAF: SearchTrial = SearchTrial {
     starts: [[553779200,557056000], [560332800,563609600]],
 };
 
+const REPLIES: SearchTrial = SearchTrial {
+    schedule: SearchSchedule::Replies,
+    driver: FORECAST.driver,
+    base: "projection-PacedVisits(10)-f445d96f2474cde43e3aca7233a69ead1670356c1b7feec4ed2a3e937457dc93",
+    arms: [("base", ""),
+        ("raw", "-raw-replies-5-8e9433b07967e284c129d50a4ba7613aeb49f07d75b42227f13e97ba7bd6ece0"),
+        ("fit", "-fitted-replies-5-8e9433b07967e284c129d50a4ba7613aeb49f07d75b42227f13e97ba7bd6ece0")],
+    opponent: FORECAST.opponent,
+    starts: [[642252800,645529600], [648806400,652083200]],
+};
+
+type SearchWindow = (&'static str, &'static str, [&'static str;2], [u64;2], usize);
+
 impl SearchTrial {
-    fn windows(&self) -> [(&'static str, &'static str, [&'static str;2], [u64;2], usize);2] {
-        let pairs = if self.schedule == SearchSchedule::Leaf { 32 } else { 16 };
+    fn windows(&self) -> [SearchWindow;2] {
+        let pairs = match self.schedule {
+            SearchSchedule::Leaf | SearchSchedule::Replies => 32,
+            SearchSchedule::Allocation | SearchSchedule::Forecast => 16,
+        };
         [(self.opponent.0, self.opponent.1, ["a","b"], self.starts[0], pairs),
             ("simple", SIMPLE, ["c","d"], self.starts[1], 32)]
     }
@@ -614,13 +630,21 @@ fn search_draws(schedule: SearchSchedule) -> Result<usize, String> {
             for start in starts { add(start, 32*size as u64)?; }
         }
     }
-    if schedule == SearchSchedule::Leaf {
+    if matches!(schedule, SearchSchedule::Leaf | SearchSchedule::Replies) {
         for (first,n) in [(543948800,8),(547225600,96),(550502400,96),(576716800,128),(579993600,128),
                           (583270400,128),(586547200,128)] {
             add(first,n)?;
         }
         for (_,_,_,starts,size) in LEAF.windows() {
             for start in starts { add(start, 32*size as u64)?; }
+        }
+    }
+    if schedule == SearchSchedule::Replies {
+        for (first,n) in [(609484800,4),(612761600,256),(616038400,256)] {
+            add(first,n)?;
+        }
+        for (_,_,_,starts,size) in REPLIES.windows() {
+            for start in starts { add(start,32*size as u64)?; }
         }
     }
     Ok(seen.len())
@@ -631,6 +655,7 @@ fn search_screen(root: &Path, trial: &SearchTrial) -> Result<(), String> {
         SearchSchedule::Allocation => "allocation",
         SearchSchedule::Forecast => "forecast",
         SearchSchedule::Leaf => "leaf",
+        SearchSchedule::Replies => "replies",
     };
     let arms = trial.arms;
     println!("distinct rosters including prior, calibration and distillation={}", search_draws(trial.schedule)?);
@@ -681,6 +706,12 @@ fn forecast_draws_also_exclude_allocation_and_v10() {
 fn leaf_screen_excludes_the_forecast_and_all_calibrations() {
     assert_eq!(search_draws(SearchSchedule::Leaf).unwrap(), 22992 + 2 * (8+192+256+256+4096));
     assert_eq!(LEAF.windows().map(|w| w.4),[32,32]);
+}
+
+#[test]
+fn replies_exclude_all_prior_search_windows_and_calibrations() {
+    assert_eq!(search_draws(SearchSchedule::Replies).unwrap(), 32608 + 2 * (4+512+4096));
+    assert_eq!(REPLIES.windows().map(|w| w.4),[32,32]);
 }
 
 fn guided_screen(root: &Path) -> Result<(), String> {
@@ -745,6 +776,7 @@ transfer guided DIRECTORY
 transfer allocation DIRECTORY
 transfer forecast DIRECTORY
 transfer leaf DIRECTORY
+transfer replies DIRECTORY
 transfer openings NEW_DIRECTORY
 transfer switches NEW_DIRECTORY
 transfer replication NEW_DIRECTORY
@@ -761,6 +793,8 @@ Forecast compares the trained value with the recalibrated donor and unchanged Vi
 Example: transfer forecast trials
 Leaf compares blended tree evaluation to paced and slope-only controls.
 Example: transfer leaf trials
+Replies tests the fitted distribution against raw visits and unrestricted search.
+Example: transfer replies trials
 Replication tests frozen Lead48 on two fresh panels (see docs/exchange.md).
 Example: transfer replication panels
 Openings plays and verifies all 36 lead pairings on the schedule in docs/exchange.md.
@@ -783,6 +817,7 @@ Example: transfer leads crates/porygon/tests/fixtures/lead48.txt");
             Some("allocation") => return search_screen(Path::new(model), &ALLOCATION),
             Some("forecast") => return search_screen(Path::new(model), &FORECAST),
             Some("leaf") => return search_screen(Path::new(model), &LEAF),
+            Some("replies") => return search_screen(Path::new(model), &REPLIES),
             Some("openings") => return openings::run(Path::new(model)),
             Some("switches") => return switches::run(Path::new(model)),
             Some("replication") => return replication::run(Path::new(model)),
