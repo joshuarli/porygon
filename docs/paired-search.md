@@ -2363,3 +2363,14 @@ records 2068 of 5365 player options retained in 580 follow-ups
 including 159 with just one option. The challenger used 3.760 CPU s,
 the parent 3.826. One worker used 7.82 CPU s over 8.09 s, with peak
 RSS 21643264 bytes. Keep six batches for two calibration workers.
+
+### Player shortlist calibration
+
+The c6fb4b7 [calibration archive](../probes/search/evidence/choices/calibration.tar.gz)
+[replayed](../probes/search/evidence/choices/calibration.txt) all
+512 games. The shortlist spent 378.248 CPU s to the parent's 379.719
+(−0.39%). The [ledger](../probes/search/evidence/choices/calibration-work.tsv)
+records 234969 of 539570 player options retained including 9677
+single-option searches out of 61495. The two workers used 761.03
+CPU s in 421.66 s elapsed with peak RSS 28753920 bytes. Freeze
+both players and run two workers across the trial blocks.
