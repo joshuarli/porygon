@@ -270,6 +270,9 @@ target/release/examples/transfer leads "$f/lead48.txt"
    replayed all eight games. [Calibration](paired-search.md#player-shortlist-calibration)
    matched the parent's cost. Retire 999424000 through 1005977600
    and score both windows at 1009254400 and 1012531200.
+   Test [paired interventions](paired-search.md#paired-decisions-in-fitted-self-play)
+   at close parent decisions with both sides continuing under the
+   same guarded fitted policy. Keep both original splits in development.
    Keep the independent opponent requirement
    for general promotion.
    Both [full-policy fits](paired-search.md#full-policy-results)

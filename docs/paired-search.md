@@ -2393,3 +2393,42 @@ records 234969 of 539570 player options retained including 9677
 single-option searches out of 61495. The two workers used 761.03
 CPU s in 421.66 s elapsed with peak RSS 28753920 bytes. Freeze
 both players and run two workers across the trial blocks.
+
+## Paired decisions in fitted self-play
+
+Use the 4096 [training games](#self-play-archive) and the separate
+1024 diagnostic games from eca24b7. Reserve every original draw for
+development. In each seat skip 0, 2, 4 or 6 initial move requests
+according to the bottom two bits of the corresponding agent stream
+seed XORed before mixing with bit 59. Take the first subsequent
+non-retry move with ten complete votes and a runner-up at least 80%
+as popular as the winner. Use the highest menu index on a runner-up
+tie. Include the original selected action even if it was later refused.
+Leave missing opportunities in the denominator.
+
+Replay all earlier attempts, including private refusals. Preserve
+the other side's simultaneous input. Force either the leading attempt
+or the runner-up. From any refusal or later request, run
+`guarded-fitted-replies:6` in both seats until the game ends.
+Use the original battle seed. For both branches start fresh player
+streams with bit 61 (P1 intervention) or bit 62 (P2) flipped in the
+match seed. Alternate which arm runs first by seed parity and seat.
+Time-limited search and donor randomness can diverge. Measure the
+change in the acting player's terminal score, counting a draw as
+one half. Neither the original outcome nor a weaker rollout policy
+provides the target. No hidden legality filter, opponent action,
+future decision or sampled team enters the model.
+
+Fit one ridge regression on training contrasts only. Use standardized
+features, an unpenalized intercept and penalty 100. Inputs describe
+the two vote shares, their spread across worlds, the change from
+initial to filtered searches, and differences in switching, Tera,
+positive priority and status. Switch to the runner-up on a strictly
+positive prediction. Compare separately with saving Tera whenever
+the leader would spend it and the runner-up would keep it. Freeze
+both rules before reading any branch outcomes. Require at least 64
+diagnostic overrides and a positive one-sided lower bound at threshold
+400 for a rule to proceed. Average the two seat gains for each team
+draw, including zeros. This spends at most 0.005 across the two tests.
+This reused diagnostic split can screen ideas only. Require fresh
+matched-cost trials and external transfer for promotion.
