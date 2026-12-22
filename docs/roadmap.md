@@ -43,6 +43,13 @@ the cost of matching incumbent strength at one tenth of its CPU.
 
 ## Grandmaster campaign status
 
+**[Matched-CPU parity and learned search gains passed](paired-search.md#v11-competitive-result).**
+The frozen 569273a `guarded-fitted-replies:5` scored 57.54% and
+57.25% against v11 on separate Sets panels. The adjusted paired
+lower bounds of 54.51% and 54.18% cleared 50% in both. All four
+gains over Paced Visits and the raw filter passed. Gold still
+requires Random Battle transfer. Neither lower bound cleared 55%.
+
 **[Silver passed](challenger.md#silver-qualification) for
 `reserve-visits:10` at 691762f.** Against frozen v10 the same
 challenger scored 47.56% and 47.85% with matched CPU and adjusted
@@ -50,8 +57,7 @@ one-sided lower bounds of 43.50% and 43.76%. It cleared all 24
 native gains over epoch 64 and Student32 on two panels and three
 team sources. All 2162688 native games replayed. Search improved on
 standalone Lead48 in seven of twelve cells. It ran in 100% of Sets
-games, 15.42% of hybrid games and 2.42% of Uniform games. Keep Gold
-open pending parity, learned search gains and Random Battle transfer.
+games, 15.42% of hybrid games and 2.42% of Uniform games.
 
 The [earlier Lead48 test](exchange.md#replicated-transfer-results)
 missed two of twelve comparisons against Exchange48. The
@@ -171,13 +177,14 @@ target/release/examples/transfer leads "$f/lead48.txt"
 
 ## Next acceptance gates in priority order
 
-1. Target parity at matched process CPU. Preserve v4 through v11.
+1. Replicate superiority at matched process CPU. Preserve v4 through v11.
    [V11](arena.md#v11-and-taunt-on-the-last-affected-turn) fixes
    the last-turn Taunt projection on a pivot replacement. Retire
    all retries of 806093700 and the four [v11 smoke pairs](paired-search.md#matched-v11-comparison)
    at 891289600. [V11 calibration](paired-search.md#v11-spending-result)
    passed all six spending checks. Retire 894566400 and 897843200.
-   Require both disjoint v11 windows at 901120000 and 904396800.
+   The [matched trial](paired-search.md#v11-competitive-result)
+   passed all six endpoints. Retire 901120000 and 904396800.
    [V10](arena.md#v10-and-successive-ice-face-changes) addresses the
    intermediate Eiscue form assertion on the failed v9 allocation
    screen. Retire seed 465305825 and four smoke pairs at 484966400.

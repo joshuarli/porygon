@@ -9,7 +9,10 @@ held-out synthetic teams. The [offline arena](docs/arena.md) compares
 full-battle search with frozen policies and Foul Play. The
 [Silver challenger](docs/challenger.md#silver-qualification) cleared
 both matched-CPU v10 score windows and all 24 required native
-transfer comparisons. Parity and higher milestones remain open.
+transfer comparisons. The [learned reply filter](docs/paired-search.md#v11-competitive-result)
+subsequently scored 57.54% and 57.25% against v11 at matched CPU,
+with both adjusted lower bounds above 50%. Gold still requires
+Random Battle transfer.
 
 See [format support](docs/qualification.md#format-and-backend-support)
 and [play or replay a local battle](docs/qualification.md#registered-teams-and-submitted-commands)

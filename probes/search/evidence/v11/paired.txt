@@ -1,0 +1,18 @@
+first=901120000 pairs=2048 matched=true
+base native_ns=2890697890000 rival_us=2809949839 vs_v11=true
+points=1908 score=0.46582031 lower=0.43526304 upper=0.49624912
+raw native_ns=2813099114000 rival_us=2818664334 vs_v11=true
+points=1876 score=0.45800781 lower=0.42692821 upper=0.48895385
+fit native_ns=2838111948000 rival_us=2893928329 vs_v11=true
+points=2357 score=0.57543945 lower=0.54511618 upper=0.60602559
+a/fit-base n=2048 points=2357 vs 1908 delta=0.10962 lower=0.06983 Hoeffding=[0.04960,0.16964] [27, 0, 314, 0, 1001, 0, 595, 0, 111]
+a/fit-raw n=2048 points=2357 vs 1876 delta=0.11743 lower=0.07664 Hoeffding=[0.05741,0.17745] [30, 0, 315, 0, 972, 0, 606, 0, 125]
+first=904396800 pairs=2048 matched=true
+base native_ns=2939437406000 rival_us=2858403292 vs_v11=true
+points=1938 score=0.47314453 lower=0.44269012 upper=0.50349457
+raw native_ns=2816250368000 rival_us=2827864442 vs_v11=true
+points=1898 score=0.46337891 lower=0.43215797 upper=0.49448788
+fit native_ns=2862931818000 rival_us=2933369758 vs_v11=true
+points=2345 score=0.57250977 lower=0.54176202 upper=0.60348218
+b/fit-base n=2048 points=2345 vs 1938 delta=0.09937 lower=0.05889 Hoeffding=[0.03935,0.15939] [33, 0, 331, 0, 989, 0, 586, 0, 109]
+b/fit-raw n=2048 points=2345 vs 1898 delta=0.10913 lower=0.06812 Hoeffding=[0.04911,0.16915] [39, 0, 302, 0, 1006, 0, 575, 0, 126]

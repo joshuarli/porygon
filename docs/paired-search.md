@@ -2032,6 +2032,45 @@ across 43975 decisions. All yielded positive work. Keep the 569273a
 release and budgets, retire 897843200 unused and run the two fresh
 score windows with up to five workers.
 
+### V11 competitive result
+
+**The fitted filter cleared all six primary tests.** At matched
+process CPU it beat v11 in both panels. Its advantage over Paced
+Visits and the raw reply filter replicated on the same draws.
+These numbers concern the 569273a release, the 5 ms opponent and
+the synthetic Sets source. The three policies share the donor
+search kernel. The contrast with raw measures the effect of the
+learned scores *and* their effect on how many replies are searched.
+
+| Window | Policy | Points / 4096 | Score | Paired lower | Policy CPU s | v11 CPU s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 901120000 | Paced Visits | 1908 | 46.58% | 43.53% | 2890.698 | 2809.950 |
+| | Raw | 1876 | 45.80% | 42.69% | 2813.099 | 2818.664 |
+| | Fitted | 2357 | **57.54%** | **54.51%** | 2838.112 | 2893.928 |
+| 904396800 | Paced Visits | 1938 | 47.31% | 44.27% | 2939.437 | 2858.403 |
+| | Raw | 1898 | 46.34% | 43.22% | 2816.250 | 2827.864 |
+| | Fitted | 2345 | **57.25%** | **54.18%** | 2862.932 | 2933.370 |
+
+The [paired gains](../probes/search/evidence/v11/paired.txt) over
+Paced Visits were 10.96 and 9.94 percentage points (lower bounds
+6.98 and 5.89). Against raw they were 11.74 and 10.91 points
+(lower bounds 7.66 and 6.81). All twelve spending checks passed.
+The raw filter retained 6463488 of 8341277 replies. The fitted
+filter retained 2309607 of 8773832. Only the fitted lower bounds
+and its paired gains were primary.
+
+Extract the [archive](../probes/search/evidence/v11/paired.tar.gz)
+into an empty directory. Run `porygon verify` on each of its 384
+blocks and `transfer v11` on the directory. All 24576 games passed
+native verification before and after extraction. The
+[ledger](../probes/search/evidence/v11/paired.tsv) and
+[latencies](../probes/search/evidence/v11/paired-latency.tsv)
+cover 691611 native decisions. Of 166 guard stops, one in the
+unrestricted control produced zero iterations for that sample.
+Peak call CPU was 61.233 ms. On the shared M5 Max five workers
+used 34794.80 CPU s over 7098.94 s with peak process RSS
+90439680 bytes. Preserve the frozen pilot through both trials.
+
 ## Sampling predicted replies
 
 Test a change to the follow-up searches with the same frozen
