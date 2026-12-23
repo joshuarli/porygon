@@ -58,8 +58,8 @@ Each format was measured over 1000 battles on 2026-12-22, on macOS arm64.
 
 | Format | Engine against Showdown | Requests | Joint choices compared | Page state | Opponent | Offered |
 | --- | --- | ---: | ---: | --- | --- | --- |
-| `gen9randomdoublesbattle` | Agrees | 38705 | 3685221 | Agrees | Search, Foresight | Yes, default |
-| `gen9randombattle` | Agrees | 78741 | 505792 | Agrees | Search, Foresight | Yes |
+| `gen9randomdoublesbattle` | Agrees | 38705 | 3685221 | Agrees | Search, Foresight, Tactician | Yes, default |
+| `gen9randombattle` | Agrees | 78741 | 505792 | Agrees | Search, Foresight, Tactician | Yes |
 | `gen9doubles` | Agrees | 53322 | 2962252 | 13 fields differ | Untested | No |
 | `gen9singles` | Agrees | 105334 | 560554 | 8 fields differ | Untested | No |
 | `gen9vgc` | Agrees | 37148 | 2189949 | 7 fields differ | Untested | No |

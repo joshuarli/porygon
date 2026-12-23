@@ -309,15 +309,20 @@ fn strength(world: &World, squad: &Squad) -> f32 {
         - 0.05 * f32::from(squad.spikes)
 }
 
+/// The result for the planner of a battle that is over: 1 for a win.
+pub fn decided(world: &World) -> Option<f32> {
+    match (world.squads[MINE].beaten(), world.squads[FOE].beaten()) {
+        (true, true) => Some(0.5),
+        (true, false) => Some(0.0),
+        (false, true) => Some(1.0),
+        (false, false) => None,
+    }
+}
+
 /// The planner's estimated chance of winning, from 0 to 1.
 pub fn value(world: &World) -> f32 {
-    match (world.squads[MINE].beaten(), world.squads[FOE].beaten()) {
-        (true, true) => 0.5,
-        (true, false) => 0.0,
-        (false, true) => 1.0,
-        (false, false) => {
-            let lead = strength(world, &world.squads[MINE]) - strength(world, &world.squads[FOE]);
-            1.0 / (1.0 + (-lead).exp())
-        }
-    }
+    decided(world).unwrap_or_else(|| {
+        let lead = strength(world, &world.squads[MINE]) - strength(world, &world.squads[FOE]);
+        1.0 / (1.0 + (-lead).exp())
+    })
 }

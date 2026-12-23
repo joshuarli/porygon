@@ -187,6 +187,7 @@ with status 143 on SIGTERM. No browser was run on Linux.
 
 At `8eb130b`, which adds `foresight`, all tests passed again on macOS. On arm64 Linux only the
 `process`, `planner` and `service` tests were repeated, and they passed. x86_64 was not repeated.
+`tactician` came later and has only been tested on macOS.
 
 To repeat this, set the linkers as above, build the page with `make play-build`, then run:
 
@@ -195,7 +196,8 @@ cargo build --release --locked --manifest-path play/Cargo.toml --target-dir play
 cargo test --release --locked --manifest-path play/Cargo.toml --target-dir play/target --target "$target" --no-run
 ```
 
-These macOS figures come from a busy host, so they are upper estimates.
+These macOS figures come from a busy host, so they are upper estimates. The host was about twice as
+busy for `tactician`. In that run it took about half as long as `foresight`.
 
 | Measurement | Value |
 | --- | ---: |
@@ -207,4 +209,7 @@ These macOS figures come from a busy host, so they are upper estimates.
 | `foresight` decision in Random Doubles, median | 107 ms |
 | `foresight` decision in Random Doubles, p95 | 211 ms |
 | `foresight` decision in Random Doubles, longest | 415 ms |
+| `tactician` decision in Random Doubles, median | 123 ms |
+| `tactician` decision in Random Doubles, p95 | 271 ms |
+| `tactician` decision in Random Doubles, longest | 620 ms |
 | Page script, plain and gzip | 1409674 and 315080 bytes |

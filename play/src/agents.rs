@@ -15,25 +15,29 @@ use pikapro_teams::random_battle::RandomBattle;
 
 use crate::contract::OpponentInfo;
 use crate::planner::Planner;
+use crate::planner::Style;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentKind {
     #[default]
     Search,
     Foresight,
+    Tactician,
     Heuristic,
     MaxPower,
     Random,
 }
 
 impl AgentKind {
-    pub const ALL: [Self; 5] = [Self::Search, Self::Foresight, Self::Heuristic, Self::MaxPower, Self::Random];
+    pub const ALL: [Self; 6] =
+        [Self::Search, Self::Foresight, Self::Tactician, Self::Heuristic, Self::MaxPower, Self::Random];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Heuristic => "heuristic",
             Self::Search => "search",
             Self::Foresight => "foresight",
+            Self::Tactician => "tactician",
             Self::MaxPower => "max-power",
             Self::Random => "random",
         }
@@ -45,7 +49,7 @@ impl AgentKind {
 
     /// Whether a time budget changes how this opponent plays.
     pub fn takes_budget(self) -> bool {
-        matches!(self, Self::Search | Self::Foresight)
+        matches!(self, Self::Search | Self::Foresight | Self::Tactician)
     }
 
     pub fn info(self, budget: Duration) -> OpponentInfo {
@@ -64,6 +68,11 @@ impl AgentKind {
                 "Porygon Foresight",
                 "Searches like Porygon Search. In half of the battles it imagines, you search for \
                  your own best reply too.",
+            ),
+            Self::Tactician => (
+                "Porygon Tactician",
+                "Searches like Porygon Foresight, but expects you to see its plans coming. It rates each \
+                 position by what decided games between Porygon's own agents, instead of playing on.",
             ),
             Self::MaxPower => (
                 "Porygon Max Power",
@@ -88,12 +97,16 @@ impl AgentKind {
         let heuristic = || SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
         Ok(match self {
             Self::Heuristic => Arc::new(heuristic()),
-            Self::Search | Self::Foresight => {
+            Self::Search | Self::Foresight | Self::Tactician => {
+                let style = match self {
+                    Self::Foresight => Style::Foresight,
+                    Self::Tactician => Style::Tactician,
+                    _ => Style::Search,
+                };
                 let teams = RandomBattle::for_format(format)
                     .ok_or_else(|| format!("the {} opponent does not play {format}", self.id()))?;
                 let dex = Format::by_id(format).ok_or_else(|| format!("unknown format {format}"))?.dex;
-                let planner = Planner::new(dex, teams, Arc::new(heuristic()), budget);
-                Arc::new(if self == Self::Foresight { planner.with_foresight() } else { planner })
+                Arc::new(Planner::new(dex, teams, Arc::new(heuristic()), budget, style))
             }
             Self::MaxPower => Arc::new(MaxBasePowerPolicy),
             Self::Random => Arc::new(RandomPolicy),

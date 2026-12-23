@@ -26,10 +26,11 @@ An independent Tier 3 lane. It does not change the paused campaign above, its se
 evidence. `make play` runs a local Random Doubles battle against an opponent that searches. The
 [Play guide](play.md) describes it.
 
-Next milestone: an opponent that beats `foresight` without losing ground to weaker play. The likely
-place to gain is `playout::value`, whose weights are set by hand and not fitted to results.
+Next milestone: an opponent that beats `tactician` without losing ground to weaker play. Its
+`judge::traits` do not count what the benched Pokémon can do to the foe, or how many turns of Trick
+Room are left. More battles per decision and more turns ahead gained nothing in short trials.
 
-- [ ] Beat `foresight` in at least 1000 mirrored Random Doubles games, with the lower bound of the
+- [ ] Beat `tactician` in at least 1000 mirrored Random Doubles games, with the lower bound of the
   95% interval above 50%, at a p95 decision time under 500 ms. Score at least 0.89 against
   `heuristic`. Measure with `play/tests/strength.rs` on seeds the [guide](play.md#opponents) does not
   list.

@@ -10,6 +10,7 @@ use pikapro_rl::policy::RandomPolicy;
 use pikapro_teams::random_battle::RandomBattle;
 use porygon_play::agents::SeatedAgent;
 use porygon_play::planner::Planner;
+use porygon_play::planner::Style;
 use porygon_play::seeds::MatchSeed;
 use porygon_play::session::Session;
 use porygon_play::session::Setup;
@@ -17,11 +18,11 @@ use porygon_play::session::Setup;
 const DOUBLES: &str = "gen9doublescustomgame@@@!Team Preview";
 const RANDOM_DOUBLES: &str = "gen9randomdoublesbattle";
 
-fn planners(budget: Duration) -> [Planner; 2] {
+fn planners(budget: Duration) -> [Planner; 3] {
     let dex = Format::by_id(RANDOM_DOUBLES).expect("a known format").dex;
     let teams = RandomBattle::for_format(RANDOM_DOUBLES).expect("a team generator");
-    let planner = || Planner::new(dex, teams, Arc::new(RandomPolicy), budget);
-    [planner(), planner().with_foresight()]
+    [Style::Search, Style::Foresight, Style::Tactician]
+        .map(|style| Planner::new(dex, teams, Arc::new(RandomPolicy), budget, style))
 }
 
 /// The first choice for `mine` against `foe`, by several differently seeded searches.
@@ -45,7 +46,7 @@ fn first_choices(policy: &Arc<dyn Policy>, mine: &str, foe: &str) -> Vec<String>
 
 #[test]
 fn searches_spare_their_partner_and_ignore_immune_foes() {
-    let [search, foresight] = planners(Duration::MAX).map(|planner| Arc::new(planner) as Arc<dyn Policy>);
+    let [search, foresight, tactician] = planners(Duration::MAX).map(|planner| Arc::new(planner) as Arc<dyn Policy>);
     let garchomp = "Garchomp||lifeorb|roughskin|earthquake,dragonclaw|Jolly|,252,4,,,252||||80|";
     let heatran = "Heatran||leftovers|flashfire|flamethrower|Modest|252,,,252,4,||||80|";
     let blissey = "Blissey||leftovers|naturalcure|seismictoss|Bold|252,,252,,4,||||80|";
@@ -53,12 +54,12 @@ fn searches_spare_their_partner_and_ignore_immune_foes() {
     let dragonite = "Dragonite||leftovers|innerfocus|dragonclaw|Adamant|252,252,,,4,||||80|";
     let salamence = "Salamence||leftovers|intimidate|dragonclaw|Adamant|252,252,,,4,||||80|";
     let weavile = "Weavile||lifeorb|pressure|lowkick,iceshard|Jolly|,252,4,,,252||||80|";
-    for policy in [&search, &foresight] {
+    for policy in [&search, &foresight, &tactician] {
         for choice in first_choices(policy, &format!("{garchomp}]{heatran}"), &format!("{blissey}]{snorlax}")) {
             assert!(choice.starts_with("move 2"), "Earthquake would knock out Heatran: {choice}");
         }
     }
-    // A foe that Terastallizes changes both answers below, and foresight expects one that does.
+    // A foe that Terastallizes changes both answers below, and the others expect one that does.
     for choice in first_choices(&search, &format!("{weavile}]{garchomp}"), &format!("{dragonite}]{salamence}")) {
         assert!(choice.starts_with("move 2"), "Ice Shard does four times the damage: {choice}");
         assert!(choice.contains(", move 2"), "Earthquake cannot reach either foe: {choice}");

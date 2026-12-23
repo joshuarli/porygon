@@ -25,11 +25,15 @@ use pikapro_view::OwnMoves;
 use pikapro_view::PlayerView;
 
 mod damage;
+#[cfg(test)]
+mod fit;
+mod judge;
 mod playout;
 mod turn;
 mod world;
 
 use damage::Place;
+use judge::Weights;
 use turn::Action;
 use turn::Joint;
 use world::FOE;
@@ -46,11 +50,24 @@ const REPLY_ROUNDS: [(usize, u32); 3] = [(usize::MAX, 5), (12, 8), (4, 16)];
 /// How many different battles the foe is imagined to search in.
 const FORESEEN: usize = 40;
 
+/// How the planner imagines the foe and rates where a battle leads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// The foe plays simply.
+    Search,
+    /// In half of the imagined battles, the foe searches for its own best reply to simple play.
+    Foresight,
+    /// As `Foresight`, but that foe expects a searched action in half of the battles it tries. No
+    /// further turns are played: weights fitted to the results of self-play rate the position.
+    Tactician,
+}
+
 pub struct Planner {
     prior: Prior,
     fallback: Arc<dyn Policy>,
     budget: Duration,
-    foresight: bool,
+    style: Style,
+    weights: Weights,
 }
 
 impl fmt::Debug for Planner {
@@ -68,17 +85,12 @@ struct Candidate {
 impl Planner {
     /// `fallback` answers what is not a move or a switch. Past `budget` a decision settles for
     /// the battles imagined so far.
-    pub fn new(dex: &Dex, format: RandomBattle, fallback: Arc<dyn Policy>, budget: Duration) -> Self {
-        Self { prior: Prior::new(dex, format), fallback, budget, foresight: false }
-    }
-
-    /// In half of the imagined battles, the foe searches for its own best reply.
-    pub fn with_foresight(self) -> Self {
-        Self { foresight: true, ..self }
+    pub fn new(dex: &Dex, format: RandomBattle, fallback: Arc<dyn Policy>, budget: Duration, style: Style) -> Self {
+        Self { prior: Prior::new(dex, format), fallback, budget, style, weights: judge::WEIGHTS }
     }
 
     /// The value of `joint` in one imagined battle.
-    fn imagine(mut world: World, dex: &Dex, joint: Joint, reply: Option<Joint>, rng: &mut BattleRng) -> f32 {
+    fn imagine(&self, mut world: World, dex: &Dex, joint: Joint, reply: Option<Joint>, rng: &mut BattleRng) -> f32 {
         if let Some(reply) = reply {
             turn::play(&mut world, dex, [joint, reply], rng);
         } else {
@@ -89,6 +101,9 @@ impl Planner {
             }
             turn::replace_fainted(&mut world, dex, rng);
         }
+        if self.style == Style::Tactician {
+            return judge::chance(&world, dex, &self.weights);
+        }
         for _ in 0..TURNS_AHEAD {
             if world.squads.iter().any(world::Squad::beaten) {
                 break;
@@ -98,24 +113,31 @@ impl Planner {
         }
         playout::value(&world)
     }
-}
 
-/// What the foe does in `world` if it tries its likely joint actions against simple play.
-fn searched_reply(world: &World, dex: &Dex, rng: &mut BattleRng) -> Joint {
-    let mut replies: Vec<(Joint, f32)> =
-        playout::likely(world, dex, FOE).into_iter().map(|joint| (joint, 0.0)).collect();
-    for (keep, battles) in REPLY_ROUNDS {
-        replies.sort_by(|a, b| a.1.total_cmp(&b.1));
-        replies.truncate(keep);
-        for _ in 0..battles {
-            let mut dice = BattleRng::new(Seed::fast(rng.random(u32::MAX).into()));
-            let mine = playout::choose(world, dex, MINE, &mut dice);
-            for (reply, total) in &mut replies {
-                *total += Planner::imagine(*world, dex, mine, Some(*reply), &mut dice.clone());
+    /// What `side` does in `world` if it tries its likely joint actions against simple play, with
+    /// the other side doing `expected` in half of the battles.
+    fn searched(&self, world: &World, dex: &Dex, side: usize, expected: Option<Joint>, rng: &mut BattleRng) -> Joint {
+        let mut tried: Vec<(Joint, f32)> =
+            playout::likely(world, dex, side).into_iter().map(|joint| (joint, 0.0)).collect();
+        for (keep, battles) in REPLY_ROUNDS {
+            tried.sort_by(|a, b| b.1.total_cmp(&a.1));
+            tried.truncate(keep);
+            for battle in 0..battles {
+                let mut dice = BattleRng::new(Seed::fast(rng.random(u32::MAX).into()));
+                let other = expected
+                    .filter(|_| battle % 2 == 0)
+                    .unwrap_or_else(|| playout::choose(world, dex, 1 - side, &mut dice));
+                for (joint, total) in &mut tried {
+                    if side == MINE {
+                        *total += self.imagine(*world, dex, *joint, Some(other), &mut dice.clone());
+                    } else {
+                        *total -= self.imagine(*world, dex, other, Some(*joint), &mut dice.clone());
+                    }
+                }
             }
         }
+        tried.into_iter().min_by(|a, b| b.1.total_cmp(&a.1)).map_or_else(Joint::default, |best| best.0)
     }
-    replies.into_iter().min_by(|a, b| a.1.total_cmp(&b.1)).map_or_else(Joint::default, |best| best.0)
 }
 
 /// `action` in the planner's terms, for the Pokémon in `slot` of the choosing side.
@@ -176,11 +198,13 @@ impl Policy for Planner {
             for _ in 0..battles {
                 let mut dice = BattleRng::new(Seed::fast(base + scenario));
                 scenario += 1;
-                let (world, reply) = if self.foresight && moving && scenario % 2 == 1 {
+                let (world, reply) = if self.style != Style::Search && moving && scenario % 2 == 1 {
                     let at = scenario as usize / 2 % FORESEEN;
                     if at == foreseen.len() {
                         let world = World::imagine(view, &self.prior, &mut dice);
-                        foreseen.push((world, searched_reply(&world, dex, &mut dice)));
+                        let expected = (self.style == Style::Tactician)
+                            .then(|| self.searched(&world, dex, MINE, None, &mut dice));
+                        foreseen.push((world, self.searched(&world, dex, FOE, expected, &mut dice)));
                     }
                     let (world, reply) = foreseen[at];
                     (world, Some(reply))
@@ -190,7 +214,7 @@ impl Policy for Planner {
                     (world, reply)
                 };
                 for candidate in &mut candidates {
-                    candidate.total += Self::imagine(world, dex, candidate.joint, reply, &mut dice.clone());
+                    candidate.total += self.imagine(world, dex, candidate.joint, reply, &mut dice.clone());
                 }
                 if start.elapsed() >= self.budget {
                     break 'search;
