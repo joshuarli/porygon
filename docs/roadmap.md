@@ -4,7 +4,7 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-**paused 2026-12-22** at the owner's request. Competitive Pokémon intelligence remains open. Last accepted on `main` is `592e116`. The affected suites and completed replays are green. No jobs or other checkouts remain. Silver passed. The fitted policy scored 57.40% against v11. Gold transfer and the 55% test remain open. [Narrow missed validation](paired-search.md#narrow-validation-result). Keep its conditional transfers closed.
+**winding down** at the owner's request. Competitive Pokémon intelligence remains open. Last accepted on `main` is `592e116`. The affected suites and completed replays are green. No jobs or other checkouts remain. Silver passed. The fitted policy scored 57.40% against v11. Gold transfer and the 55% test remain open. [Narrow missed validation](paired-search.md#narrow-validation-result). Keep its conditional transfers closed.
 
 - **First command** on “resume the roadmap” is `git fetch origin 'refs/heads/park/20261222-*:refs/remotes/origin/park/20261222-*'`.
 - **Next slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
