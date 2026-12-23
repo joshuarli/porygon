@@ -179,10 +179,24 @@ This supersedes the ordering and target of item 4 above for the current campaign
 | --- | --- | ---: | ---: | --- |
 | A | Setup, `Effort::parse`, `trial_` harness, identity check (4 pairs, seed 9300) | 0.05 | 0.01 | pass (`[0,0,4,0,0]`, 157.16 vs 157.92 ms CPU) |
 | A | Singles baseline `strategist:tactician` (32 pairs, seed 9400) | 0.10 | 0.05 | `strategist` 70.56 ms CPU (32 dec/player/game), `tactician` 8.72 ms, 0.531 [0.351, 0.708] |
+| B1 | Doubles screens, 128 pairs each, seed 9401, R10 = `18_allx6.24x10.8x16.3x24_allx2.8x4.3x8`, R5 = `9_allx4.16x6.6x10.3x16_allx2.6x2.3x4` | 0.8 | 0.76 | four rows below |
+| B1 | `st` R10 | | | 8.6% CPU (12.30 ms), 0.496 [0.412, 0.580] |
+| B1 | `mm` R10 | | | 13.5% CPU (18.52 ms), 0.648 [0.561, 0.735] |
+| B1 | `mm0` R10 (no look at the next turn) | | | 9.2% CPU (12.94 ms), 0.645 [0.552, 0.735] |
+| B1 | `mm` R5 | | | 6.4% CPU (8.97 ms), 0.648 [0.551, 0.742] |
+| B2 | Singles screens, 128 pairs each, seed 9401: `st` R10, `mm` R10, `mm` R5 | 0.7 | | running |
 
 Qualification cost estimate from measured CPU: ~2.0-2.8 CPU-h per 1000-pair doubles seed vs `strategist`, ~1.25 CPU-h per 1000-pair singles seed vs `strategist` (~7.5 CPU-h for Must 2 on both formats × 2 seeds). Must 3 candidate runs on existing `strategist` seeds (9113, 9114, 8001) add ~1.5-2 CPU-h (more if re-running `strategist`). Keeping the 12 CPU-h reserve.
 
-Next command: Step B 128-pair screens in both formats on seed 9401 comparing `trial_st`, `trial_mm`, and `trial_mm0` at ~9-10% and ~5% CPU against unrestricted `strategist`.
+In doubles the new network and position reading carry the gain, and most of the search can go: 6% of the CPU scored the
+same as 13%. These screens cannot rank the three `mm` settings.
+
+Next command, from `play/` (step B2):
+
+    PLAY_STRENGTH_THREADS=4 PLAY_STRENGTH_FORMAT=gen9randombattle PLAY_STRENGTH_PAIRS=128 PLAY_STRENGTH_SEED=9401 \
+    PLAY_STRENGTH_MATCHES="trial_st_18_allx6.24x10.8x16.3x24_allx2.8x4.3x8:strategist trial_mm_18_allx6.24x10.8x16.3x24_allx2.8x4.3x8:strategist trial_mm_9_allx4.16x6.6x10.3x16_allx2.6x2.3x4:strategist" \
+    PLAY_STRENGTH_RECEIPTS=../play/evidence/unified \
+    cargo test --offline --release --test strength opponents_by_strength -- --ignored --nocapture
 
 ## Porygon Play
 
