@@ -4,11 +4,12 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-**paused 2026-12-23** at the owner's request. Porygon Play and Competitive Pokémon intelligence are both open. Last accepted on `main` is `1c404ee` for Play and `592e116` for the campaign. Both were green when accepted, and only this file has changed since. No jobs remain.
+**paused 2026-12-23** at the owner's request. On resume, [Compute efficiency](#compute-efficiency) goes first. Porygon Play and Competitive Pokémon intelligence stay open behind it. Last accepted on `main` is `1c404ee` for Play and `592e116` for the campaign. Both were green when accepted, and only this file has changed since. No jobs remain.
 
 - **First command** on “resume the roadmap” is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default'`.
-- **Next slice** is accepting `mastermind` from `feat/play-default` at `ea73a42`, by the steps in [Porygon Play](#porygon-play). It is parked because `make play-check` fails in its review test, and the short-limit matches and the standards gate have not run. Retry once that test passes.
-- `park/20261223-play-lab` at `7462d8c` holds the search knobs for screening the next Play generation. Never merge it. Use it once `mastermind` is accepted, then delete it.
+- **Next slice** is item 1 of [Compute efficiency](#compute-efficiency). Start no new generation of self-play and no wider or deeper search before its item 4 has a result.
+- `mastermind` waits on `feat/play-default` at `ea73a42`, with its steps in [Porygon Play](#porygon-play). It is parked because `make play-check` fails in its review test, and the short-limit matches and the standards gate have not run. Retry once that test passes.
+- `park/20261223-play-lab` at `7462d8c` holds the search knobs for items 3 and 4 of [Compute efficiency](#compute-efficiency). Never merge it. Delete it after them.
 - **Next campaign slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
 - Silver passed. The fitted policy scored 57.40% against v11. Gold transfer and the 55% test remain open. [Narrow missed validation](paired-search.md#narrow-validation-result), so keep its conditional transfers closed. [Both direct cost checks](paired-search.md#direct-policy-cost-checks) passed. The marginal and Depth scoring windows are untouched. Keep six and eleven batches respectively.
 
@@ -22,10 +23,81 @@ For each lane set `lane` to its name after the date and `dir` to an empty direct
 
 The unrelated local `repomod/fix/3167c9895db4bbdbf8c7978bb6a2f41a` at `d7f1c67` predates this campaign. Leave it to its toolchain owner.
 
+## Compute efficiency
+
+The aim is strength per CPU-second and knowledge per CPU-hour, not a stronger opponent at any price.
+The first goal is a student that holds its own against unrestricted `strategist` in Random Doubles at one
+tenth of its CPU. Larger networks, deeper searches, more games and busier cores are not progress by themselves.
+
+What the records and the code already say. CPU is per decision on the M5 Max:
+
+| Fact | Value | Source |
+| --- | ---: | --- |
+| `strategist` against `tactician`, no limit | 114 and 32 ms | receipts, seeds 9111 and 9112 |
+| The same with a 50 ms limit, where `strategist` scored 0.647 | 38 and 30 ms | receipt, seed 9115 |
+| `mastermind` against `strategist`, no limit | 164 and 134 ms | receipts on `feat/play-default`, seeds 9130 and 9131 |
+| Decisions per player and game | 16 | the same receipts |
+| 500 pairs of `strategist` against `tactician` | 0.7 CPU-hours | the same receipts |
+| 100000 self-play games with a network, reduced search | at most 18 CPU-hours | tape times, 12 workers |
+| One network from 200000 games, reading the tapes included | about 0.1 CPU-hours | file times, 12 workers |
+
+- Self-play is the largest cost. Reading tapes again and training are small, so a feature cache waits for a
+  profile that asks for it.
+- With a full menu of replies, more than nine in ten position ratings of an unrestricted `strategist` choice are
+  spent imagining the foe. Each of 120 imagined battles runs two searches of 230 to 310 ratings, about 55000 to 74000 in all. Comparing its own
+  actions takes about 2400, plus six for each legal joint action. This is counted from `play/src/planner.rs`, not
+  profiled. The foe's reply is therefore the first thing to distill, before the planner's own policy.
+- A network that replaces the ratings must be consistent: random error of 0.03 per action pair cut the score to
+  0.379. In singles a [learned shortlist](paired-search.md#player-shortlist-result) kept 97.69% of final
+  actions and gained nothing at matched CPU. Pruning alone is not a result until matches show it.
+
+Work in this order:
+
+1. [ ] Move the tapes and the networks that played or taught them out of `.work/tmp/learn`, which may be deleted
+   at any time. The tapes hold 377000 games and compress to 14 MB. Training does not repeat to the bit, so lost
+   networks cannot be rebuilt exactly. Name each file by its hash and record its game numbers, format, player
+   network, engine and program revision.
+2. [ ] Profile one worker on a quiet host: drawing worlds, both imagined searches, `Matchups`, `see`, the network,
+   the simple turn, tape replay and training. Record ratings per choice beside CPU. Confirm or correct the
+   count above.
+3. [ ] Draw the frontier with less search and no learning. Play unrestricted `strategist` against itself with
+   fewer imagined foe searches, fewer battles in each and the reduced search of self-play, at about one half, one
+   quarter and one tenth of the CPU. A student has to beat this line, not only the unrestricted planner.
+4. [ ] Teach a small policy the foe's reply. The labels are the replies that `strategist` already searches for.
+   Split them by game. Use the policy in place of both imagined searches, then only where it is unsure.
+5. [ ] Teach a ranking of the planner's own joint actions the same way, and spend battles where the ranking and
+   the search disagree or the best two are close.
+6. [ ] Optimize what the profile names. Candidates: keep the `Sheet` of a repeated imagined battle, rate
+   all actions of one battle in a batch, update the first layer only for Pokémon that changed, and quantize.
+7. [ ] Use the student for self-play, and compare strength gained per CPU-hour with the reduced search it replaces.
+
+The student is done when all of these hold in Random Doubles:
+
+| Measure | Target |
+| --- | ---: |
+| CPU per decision, mean, against unrestricted `strategist` in the same match | at most one tenth |
+| Score against unrestricted `strategist`, lower bound over 1000 pairs, on two fresh seeds | above 0.45 |
+| Decision time, p95, M5 Max | under 10 ms |
+| Policy inference | under 1 ms |
+| Score against `heuristic` and `tactician` | no worse than `strategist` |
+
+Rules for every experiment here:
+
+- Development uses recorded positions. A first screen plays 32 to 128 pairs. At 128 pairs the 95% interval is
+  about 0.09 either way, so it can reject a bad candidate but never show parity. Survivors go on in
+  blocks under a stopping rule written down first. The promotion rules of [Porygon Play](#porygon-play) do not change.
+- Write the CPU-hour budget down before a run and the CPU spent after it. A screen gets 0.5 CPU-hours. Anything
+  above 5 needs a result from a cheaper step that justifies it.
+- Use at most four workers in total on the owner's Mac, across all lanes. Until the defaults change, set
+  `PLAY_LEARN_THREADS` and `PLAY_STRENGTH_THREADS`, which default to 12 and to every core. Larger runs
+  go to a fleet host.
+- Report score against measured CPU at several budgets. Keep every agent that no cheaper agent matches. A stronger
+  agent that costs more joins that list and does not replace the others.
+
 ## Porygon Play
 
-An independent Tier 3 lane. It does not change the paused campaign above, its seeds or its
-evidence. `make play` runs a local Random Doubles battle against `strategist`. The
+An independent Tier 3 lane. It does not change [Competitive Pokémon intelligence](#competitive-pokémon-intelligence),
+its seeds or its evidence. `make play` runs a local Random Doubles battle against `strategist`. The
 [Play guide](play.md) describes it.
 
 The aim is a doubles opponent that keeps getting stronger at the same decision time. A candidate
@@ -38,7 +110,7 @@ becomes the default when it meets all of these:
 - It does not lose ground to any older opponent. Every opponent that was once the default stays
   selectable and unchanged.
 
-Next milestone: accept `mastermind`, the third generation of learning. It is parked complete but
+Next milestone, after [Compute efficiency](#compute-efficiency) items 1 to 4: accept `mastermind`, the third generation of learning. It is parked complete but
 unaccepted on `feat/play-default`, with its reviews of finished battles. In matches without a time limit it
 met the rules against `strategist` with 0.652 (0.607 to 0.698) and 0.676 (0.628 to 0.725) over 500
 pairs each. It scored higher than `strategist` had against every older opponent and level with it against both
@@ -75,7 +147,6 @@ What the third generation showed, for the fourth:
 - [ ] Teach the network what it still cannot see: how long sleep, weather and terrain last, which move a
   Choice item locks, what a Terastallization changes against the bench, and what two partners do
   together. Judge each change by matches, not by loss.
-- [ ] Learn which joint actions and replies deserve imagined battles.
 - [ ] Draw the foe's whole team from what was seen, instead of each set mostly on its own. Correct the odds
   that are too sure. The `beliefs` test on the branch measures both.
 - [ ] Compare the planner's own turn model with the engine on imagined positions, then let the engine
