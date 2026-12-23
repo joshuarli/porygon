@@ -7,7 +7,7 @@ This is the single plan for this repository: all current and future work, and th
 **active 2026-12-23** on `feat/unified-ai` (`.work/wt/unified`). Building one unified native Rust AI (one agent ID, one planner code path, one set of weights) for `gen9randombattle` (singles) and `gen9randomdoublesbattle` (doubles). Budget: 40 CPU-hours total (12 CPU-hours reserved for qualification, adjusted once qualification cost is measured), at most four workers (`PLAY_LEARN_THREADS` and `PLAY_STRENGTH_THREADS`). Last accepted on `main` is `3b016f8`. No paid compute.
 
 - **First command** on resume is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default' 'refs/heads/feat/unified-ai:refs/remotes/origin/feat/unified-ai'`.
-- **Current slice** is [Unified AI plan](#unified-ai-plan) Step A/B: internal search settings (`Effort::parse`, `trial_` entrants), baseline singles CPU measurement, and 128-pair screens of `mastermind`'s network and position reading (`mm` and `mm0`) vs `strategist` at ~10% and ~5% CPU in both formats, alongside reduced `strategist`.
+- **Current slice** is [Unified AI plan](#unified-ai-plan) step F. `ace` is frozen and plays [qualification attempt 1](#qualification-attempt-1).
 - `mastermind` waits on `feat/play-default` at `ea73a42`, with its steps in [Porygon Play](#porygon-play). Accept `mastermind` itself only if its remaining roadmap steps are cheap or the unified candidate depends on them; fix the cause of its failing review test rather than weakening the test.
 - `park/20261223-play-learn` at `df9e49b` holds the self-play tapes and networks. Never merge it. Its `play/learn-data/README.md` says who played each tape and which games no commit can repeat. Note: tape `1500000.tape` holds 50,000 `gen9randombattle` games played by `tactician`, and the remaining 14 tapes hold 327,000 `gen9randomdoublesbattle` games.
 - `park/20261223-play-lab` at `7462d8c` holds the earlier search knobs. Never merge it. Delete it after item 4 of [Compute efficiency](#compute-efficiency).
@@ -199,8 +199,62 @@ candidate: it is the cheapest setting that led `strategist` in both screens. Ste
 of 10 ms is the furthest from passing: `mm` R5 in doubles had a p95 of 24.5 ms on a busy host. An exact speed-up helps
 `strategist` as well, so it lowers the time and not the share of CPU.
 
-Next: profile `mm` R5 in both formats, then compare every choice of a faster build with the same seeds on `5e4c5af`.
-`PLAY_STRENGTH_RECEIPTS` writes each choice to a `.games.tsv` file.
+### Results of step C
+
+Names: `mm` is the network and stricter rules of `mastermind`, `mm0` the same without its look at the next turn, and
+`late` looks at the next turn only for actions that pass the first round. L6, L9, L12 and LX are efforts:
+
+- L6 = `late_mm_6_allx2.24x4.10x8.3x16_allx2.6x2.3x4`
+- L9 = `late_mm_9_allx2.40x4.12x10.3x20_allx2.6x2.3x4`
+- L12 = `late_mm_12_allx2.24x6.10x12.4x24_allx1.6x2.3x4`
+- LX = `late_mm_18_allx4.40x8.12x20.4x40_allx2.8x3.3x6`
+
+Screens against `strategist`, 128 pairs each:
+
+| Setting, seed | Doubles CPU | Doubles score | Singles CPU | Singles score |
+| --- | ---: | --- | ---: | --- |
+| `mm0` R5, 9401 | 3.9% | 0.645 [0.554, 0.733] | 3.2% | 0.543 [0.453, 0.633] |
+| L9, 9402 | 4.5% | 0.613 [0.521, 0.704] | 4.0% | 0.578 [0.484, 0.671] |
+| L12, 9402 | 4.6% | 0.660 [0.567, 0.750] | 4.7% | 0.543 [0.461, 0.626] |
+
+Those cannot rank close settings, so each variant then played L9 directly over 1000 pairs from seed 9501. The score is the
+variant's. L9 took about 5.2 ms of CPU a choice in doubles and 2.1 ms in singles. The host was busy, so p95 is high.
+
+| Variant | Doubles score | Doubles CPU, p95 | Singles score | Singles CPU |
+| --- | --- | ---: | --- | ---: |
+| `mm` R5, looks ahead in every round | 0.491 [0.460, 0.523] | 7.4 ms, 19.1 ms | 0.514 [0.489, 0.539] | 2.1 ms |
+| L6 | 0.483 [0.450, 0.517] | 3.7 ms, 7.5 ms | 0.482 [0.448, 0.516] | 1.5 ms |
+| L12 | 0.500 [0.465, 0.536] | 5.2 ms, 9.9 ms | 0.547 [0.512, 0.582] | 2.4 ms |
+| LX | 0.550 [0.516, 0.585] | 12.2 ms, 24.0 ms | 0.524 [0.491, 0.559] | 5.3 ms |
+| L9 with trust 50% | 0.493 [0.461, 0.525] | | 0.494 [0.462, 0.526] | |
+| L9 with trust 20% | 0.474 [0.441, 0.506] | | 0.509 [0.476, 0.543] | |
+
+- Looking ahead late halves p95 in doubles and shows no loss.
+- L12 is frozen as `ace`. It leads L9 in singles at nearly the same CPU. LX gains in doubles, but its p95 rules it out.
+- Exact changes in `fa00aac` cut cycles per choice by 12% in doubles and 19% in singles. `strategist` shares them.
+- Failed: remembering the best damage per imagined battle. Choices stayed identical, but instructions fell 1% in doubles
+  and rose 7% in singles. It was removed.
+- Steps D and E wait. No screen shows a singles gap for them to close.
+
+Spent so far: 3.7 CPU-hours, 3.52 of them in the receipts of `play/evidence/unified`.
+
+### Qualification attempt 1
+
+Fixed before any of it was played. `ace` does not change during an attempt.
+
+| Part | Match | Seeds, pairs | Budget (CPU-h) |
+| --- | --- | --- | ---: |
+| Must 1 and 2 | `ace:strategist`, both formats | 9811 and 9812, 1000 each | 4.5 |
+| Must 3 | `ace` and `strategist` against `heuristic`, `tactician`, `foresight`, both formats | 9821, 500 each | 4.0 |
+| Must 3 | `ace` and `strategist` against `poke-env`, `showdown-brain`, doubles | 9821, 500 each | 2.0 |
+| Stretch 7 | `ace:mastermind`, both formats, only if Must 2 passes | 9831 and 9832, 1000 each | 5.5 |
+
+```sh
+cd play
+PLAY_STRENGTH_THREADS=2 PLAY_STRENGTH_PAIRS=1000 PLAY_STRENGTH_SEED=9811 PLAY_STRENGTH_MATCHES=ace:strategist \
+  PLAY_STRENGTH_FORMAT=gen9randomdoublesbattle PLAY_STRENGTH_RECEIPTS=DIR \
+  cargo test --release --test strength opponents_by_strength -- --ignored --nocapture
+```
 
 ## Porygon Play
 
