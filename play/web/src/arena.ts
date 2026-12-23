@@ -1,14 +1,11 @@
 import type {Pokemon, Side} from '@pkmn/client';
 
 import {attachDetails, pokemonDetails, typeBadge} from './details';
-import {byId, element, vector} from './dom';
-import {figure} from './figure';
+import {byId, element} from './dom';
 import {boosts, condition, effects, genderSign, hpText, percent, sideConditions, STATUS} from './labels';
 import type {Observer} from './observer';
+import {sprite} from './sprites';
 import type {TargetSlot} from './targets';
-
-const FACET = 90;
-const BACKDROP = {width: 1080, height: 540};
 
 export type Motion = 'attack' | 'hit' | 'heal' | 'transform';
 
@@ -78,9 +75,10 @@ class SlotView {
     this.pokemon = pokemon;
     this.node.dataset['state'] = pokemon === undefined ? 'empty' : pokemon.fainted ? 'fainted' : 'ready';
     if (!pokemon) return;
-    const looks = `${pokemon.speciesForme} ${pokemon.types.join()} ${pokemon.isTerastallized}`;
+    const looks =
+      `${pokemon.speciesForme} ${pokemon.types.join()} ${pokemon.isTerastallized} ${pokemon.shiny}`;
     if (arrived || looks !== this.looks) {
-      const drawing = figure(pokemon.species, pokemon.types);
+      const drawing = sprite(pokemon.species, pokemon.types, {back: this.own, shiny: pokemon.shiny});
       drawing.style.setProperty('scale', String(sizeOf(pokemon)));
       this.figure.replaceChildren(drawing);
       this.figure.dataset['tera'] = String(pokemon.isTerastallized);
@@ -170,7 +168,7 @@ export class Arena {
       const bar = element('div', {class: 'hp-fill'});
       fillBar(bar, pokemon);
       const token = element('div', {class: 'token', data: {fainted: String(pokemon.fainted)}}, [
-        element('div', {class: 'token-figure'}, [figure(pokemon.species, pokemon.types)]),
+        element('div', {class: 'token-figure'}, [sprite(pokemon.species, pokemon.types, {shiny: pokemon.shiny})]),
         element('div', {class: 'hp'}, [bar]),
       ]);
       attachDetails(token, () => pokemonDetails(pokemon, false));
@@ -204,30 +202,4 @@ export class Arena {
 
 function showConditions(node: HTMLElement, conditions: readonly string[]): void {
   node.replaceChildren(...conditions.map(text => element('span', {class: 'condition', text})));
-}
-
-/** The faceted ground. Weather and terrain only recolour it, through the stylesheet. */
-export function drawBackdrop(): void {
-  const {width, height} = BACKDROP;
-  const svg = vector('svg', {viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'xMidYMid slice'});
-  const columns = width / FACET;
-  const rows = height / FACET;
-  const corner = (column: number, row: number): [number, number] => {
-    const inside = column > 0 && column < columns && row > 0 && row < rows;
-    const wobble = (salt: number) =>
-      inside ? (((column * 73 + row * 151 + salt * 37) * 2654435761 % 1000) / 1000 - 0.5) * FACET * 0.6 : 0;
-    return [column * FACET + wobble(1), row * FACET + wobble(2)];
-  };
-  for (let row = 0; row < rows; row++) {
-    for (let column = 0; column < columns; column++) {
-      const [a, b] = [corner(column, row), corner(column + 1, row)];
-      const [c, d] = [corner(column, row + 1), corner(column + 1, row + 1)];
-      const halves = (row + column) % 2 ? [[a, b, c], [b, d, c]] : [[a, b, d], [a, d, c]];
-      halves.forEach((points, half) => {
-        const tone = (column * 5 + row * 3 + half * 2) % 7;
-        svg.append(vector('polygon', {points: points.join(' '), class: 'facet', opacity: String(tone / 40)}));
-      });
-    }
-  }
-  byId('backdrop').replaceChildren(svg);
 }

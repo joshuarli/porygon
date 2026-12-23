@@ -25,7 +25,8 @@ Upstream generated that data from Pokémon Showdown at `24c80eef` and Pokémon S
 - `sim`, `randoms` and `mods`: the native engine owns battles, teams and formats.
 - `streams`, `login` and `sets`: the page talks to the local service and never edits teams.
 - `img`: it only builds URLs for sprites on Showdown's servers. The sprites are not covered by the
-  MIT license, and fetching them would need the network. The page draws its own figures instead.
+  MIT license, so none are copied here. The page builds the URLs itself and loads them at runtime,
+  keeping its drawn figures when they are unavailable.
 - `integration`: its page under `src/ui` was the model for `play/web/src/observer.ts`. It depends on
   Parcel, the simulator and remote sprites, so its files are not copied.
 - `build`, tests, lint settings and the development dependencies of every package.

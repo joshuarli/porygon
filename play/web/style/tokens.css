@@ -1,16 +1,20 @@
 :root {
   color-scheme: light;
-  --ink: #1e2a4a;
-  --ink-soft: #53617f;
+  --ink: #1c2b3a;
+  --ink-soft: #5a6b7d;
   --surface: #ffffff;
-  --page: #dce9f2;
-  --line: #bccddb;
-  --pink: #d93560;
-  --pink-deep: #b3244b;
-  --cyan: #1e88b5;
-  --good: #2f9e63;
-  --warn: #d99413;
+  --page: #eef3f8;
+  --line: #c6d3df;
+  --pink: #e8476a;
+  --cyan: #2b86bb;
+  --accent: #3b87cf;
   --bad: #cf3b3b;
+  --shadow-rgb: 10 22 36;
+  --shade-rgb: 14 28 45;
+  --shadow-control: 0 1px 2px rgb(var(--shadow-rgb) / 0.35);
+  --shadow-panel: 0 2px 8px rgb(var(--shadow-rgb) / 0.28);
+  --shadow-menu: 0 4px 18px rgb(var(--shadow-rgb) / 0.35);
+  --shadow-dialog: 0 8px 30px rgb(var(--shadow-rgb) / 0.5);
   --space-half: 2px;
   --space-1: 4px;
   --space-2: 8px;
@@ -18,9 +22,9 @@
   --space-4: 16px;
   --space-6: 24px;
   --control: 40px;
-  --bar: 8px;
-  --radius: 4px;
-  --chamfer: 10px;
+  --radius: 6px;
+  --radius-pill: 999px;
+  --text-tiny: 10px;
   --text-small: 12px;
   --text-body: 14px;
   --text-lead: 18px;
@@ -28,4 +32,15 @@
   --font: "Avenir Next", "Segoe UI Variable", "Noto Sans", sans-serif;
   --layer-content: 1;
   --layer-details: 10;
+  --arena-min-height: 420px;
+  --sprite-height: clamp(96px, 11vw, 144px);
+  --field-beach: url("https://play.pokemonshowdown.com/fx/bg-beach.png");
+  --field-sun: url("https://play.pokemonshowdown.com/fx/weather-sunnyday.jpg");
+  --field-rain: url("https://play.pokemonshowdown.com/fx/weather-raindance.jpg");
+  --field-sand: url("https://play.pokemonshowdown.com/fx/weather-sandstorm.png");
+  --field-snow: url("https://play.pokemonshowdown.com/fx/weather-hail.png");
+  --field-grassy: url("https://play.pokemonshowdown.com/fx/weather-grassyterrain.png");
+  --field-electric: url("https://play.pokemonshowdown.com/fx/weather-electricterrain.png");
+  --field-psychic: url("https://play.pokemonshowdown.com/fx/weather-psychicterrain.png");
+  --field-misty: url("https://play.pokemonshowdown.com/fx/weather-mistyterrain.png");
 }

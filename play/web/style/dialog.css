@@ -3,7 +3,9 @@
   padding: var(--space-6);
   border: 0;
   border-radius: var(--radius);
-  color: inherit;
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
+  color: var(--ink);
 
   &[open] {
     display: grid;
@@ -11,6 +13,6 @@
   }
 
   &::backdrop {
-    background: color-mix(in srgb, var(--ink) 55%, transparent);
+    background: rgb(var(--shade-rgb) / 0.6);
   }
 }

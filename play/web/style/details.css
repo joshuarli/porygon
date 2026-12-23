@@ -4,9 +4,10 @@
   width: max-content;
   max-width: min(320px, calc(100% - var(--space-4)));
   padding: var(--space-3);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 var(--space-1) var(--space-6) color-mix(in srgb, var(--ink) 35%, transparent);
+  box-shadow: var(--shadow-menu);
   pointer-events: none;
 
   dl {

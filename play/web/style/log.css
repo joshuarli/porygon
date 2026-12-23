@@ -5,8 +5,10 @@
   contain: size;
   padding: var(--space-4);
   overflow-y: auto;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--page);
+  box-shadow: var(--shadow-panel);
 
   h2 {
     padding-top: var(--space-2);

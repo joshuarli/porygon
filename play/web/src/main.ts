@@ -1,6 +1,6 @@
 import type {Protocol} from '@pkmn/protocol';
 
-import {Arena, drawBackdrop, type Motion} from './arena';
+import {Arena, type Motion} from './arena';
 import {CommandPanel, idlePanel, showNotice} from './command';
 import {PROTOCOL_VERSION, type Envelope, type RecordStatus, type ServerEvent} from './contract';
 import {button, byId} from './dom';
@@ -265,7 +265,6 @@ byId('leave-cancel').addEventListener('click', () => byDialog().close());
 window.addEventListener('error', ({message}) => halt(`The page could not show the battle: ${message}`));
 window.addEventListener('unhandledrejection', ({reason}) => halt(`The page could not show the battle: ${String(reason)}`));
 
-drawBackdrop();
 follow({
   onEnvelope: receive,
   onLive: () => {

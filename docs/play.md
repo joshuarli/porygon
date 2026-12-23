@@ -22,7 +22,8 @@ Pokémon in Generation 9 Random Doubles, and both teams are new every battle.
 to a machine without Make, Node or a network and run it there.
 
 Building needs Rust, Node 22.12 or later, and pnpm 12. The first build downloads the pinned crates,
-npm packages, XSH runtime and Buildlib modules. Later builds and every battle work offline.
+npm packages, XSH runtime and Buildlib modules. Later builds and every battle work offline; without
+a network the page draws its own figures in place of Showdown's sprites.
 
 Ctrl-C stops the service and abandons an unfinished battle.
 
@@ -96,8 +97,10 @@ fleet's TypeScript compiler, cannot compile `pkmn/ps` yet because its grammar is
 fleet's Rolldown fork has no native command line, so the build uses the npm package, which needs
 Node. The finished program needs neither.
 
-The figures are generated shapes drawn from species and type. Showdown's sprites and sounds are not
-covered by the MIT license of its code, so none are included.
+When online, the page loads Pokémon sprites, type icons and field backgrounds from Showdown's public
+servers. Those images are not covered by the MIT license of its code, so the repository and program
+do not contain them. When they cannot be fetched, the page draws its own figures from species and
+type instead. Sounds are not played.
 
 ## Known limits
 

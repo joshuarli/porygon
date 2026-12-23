@@ -2,15 +2,15 @@ import type {Protocol} from '@pkmn/protocol';
 import {ChoiceBuilder} from '@pkmn/view';
 
 import {fillBar, setStatus, type Arena} from './arena';
-import {attachDetails, hideDetails, moveDetails, pokemonDetails, typeBadge} from './details';
+import {attachDetails, hideDetails, moveDetails, pokemonDetails} from './details';
 import {button, byId, element} from './dom';
-import {figure} from './figure';
 import {hpText} from './labels';
 import type {Observer} from './observer';
 import {TYPE_COLOURS} from './palette';
 import {
   aimedChoice, canLeaveEmpty, canSend, leaveEmpty, moveChoice, offeredBoosts, openTargets, pokemonAt, sendChoice, usableMoves, type Boost,
 } from './options';
+import {sprite, typeIcon} from './sprites';
 import type {TargetSlot} from './targets';
 
 type ActivePokemon = Protocol.Request.ActivePokemon;
@@ -176,7 +176,7 @@ export class CommandPanel {
     const limited = 'pp' in move ? move : undefined;
     const node = button({class: 'move', disabled: !usable, data: {move: String(number)}}, [
       element('span', {class: 'move-name', text: move.name}),
-      typeBadge(type),
+      typeIcon(type),
       element('span', {class: 'pp', text: limited ? `${limited.pp}/${limited.maxpp} PP` : ''}),
     ], () => this.add(moveChoice(number, this.boost)));
     node.style.setProperty('--type', TYPE_COLOURS[type]);
@@ -235,7 +235,7 @@ function renderTeam(observer: Observer, send: (index: number) => (() => void) | 
       disabled: choose === undefined,
       data: {fainted: String(pokemon.fainted), active: String(active), member: String(index + 1)},
     }, [
-      element('span', {class: 'member-figure'}, [figure(pokemon.species, pokemon.types)]),
+      element('span', {class: 'member-figure'}, [sprite(pokemon.species, pokemon.types, {shiny: pokemon.shiny})]),
       element('span', {class: 'member-name', text: pokemon.name}),
       element('span', {class: 'member-hp'}, [
         element('span', {text: active && !pokemon.fainted ? `In battle, ${hpText(pokemon, true)}` : hpText(pokemon, true)}),
