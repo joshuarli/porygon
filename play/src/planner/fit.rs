@@ -91,8 +91,7 @@ fn self_play(planner: &Planner, first: u64, games: u64) -> Vec<Row> {
         }
     };
     let mut rows: Vec<Row> = thread::scope(|scope| {
-        let workers = thread::available_parallelism().map_or(1, usize::from);
-        let workers: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
+        let workers: Vec<_> = (0..super::learn::threads()).map(|_| scope.spawn(work)).collect();
         workers.into_iter().flat_map(|worker| worker.join().expect("no panics")).collect()
     });
     rows.sort_by_key(|row| row.game);

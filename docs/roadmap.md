@@ -88,7 +88,9 @@ Work in this order:
 6. [ ] Optimize what the profile names, if the student still needs it: first `Threats::new`, then the network by
    rating all actions of one battle in a batch, updating the first layer only for Pokémon that changed, or
    quantizing. Keeping the `Sheet` of a repeated imagined battle could save about 1% and is not worth doing.
-7. [ ] Use the student for self-play, and compare strength gained per CPU-hour with the reduced search it replaces.
+7. [ ] Use the cheap agent for self-play, whether that is `ace` or a student, and compare strength gained per CPU-hour
+   with the reduced search that played the tapes so far. A generator need not beat `strategist`. Spend unrestricted
+   search on labels, hard positions and final matches.
 
 The student is done when all of these hold in Random Doubles:
 
@@ -145,9 +147,9 @@ Rules for every experiment here:
   blocks under a stopping rule written down first. The promotion rules of [Porygon Play](#porygon-play) do not change.
 - Write the CPU-hour budget down before a run and the CPU spent after it. A screen gets 0.5 CPU-hours. Anything
   above 5 needs a result from a cheaper step that justifies it.
-- Use at most four workers in total on the owner's Mac, across all lanes. Until the defaults change, set
-  `PLAY_LEARN_THREADS` and `PLAY_STRENGTH_THREADS`, which default to 12 and to every core. Larger runs
-  go to a fleet host.
+- Use at most four workers in total on the owner's Mac, across all lanes. `PLAY_LEARN_THREADS` and
+  `PLAY_STRENGTH_THREADS` default to 4 for one run, so set them lower when lanes run side by side. A larger
+  value is a deliberate choice for a fleet host.
 - Report score against measured CPU at several budgets. Keep every agent that no cheaper agent matches. A stronger
   agent that costs more joins that list and does not replace the others.
 

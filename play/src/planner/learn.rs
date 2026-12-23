@@ -86,8 +86,9 @@ fn dir() -> PathBuf {
     env::var_os("PLAY_LEARN").expect("PLAY_LEARN names a directory").into()
 }
 
-fn threads() -> usize {
-    number("PLAY_LEARN_THREADS", 12) as usize
+/// Workers on the owner's shared computer; asking for more is a deliberate choice.
+pub(super) fn threads() -> usize {
+    number("PLAY_LEARN_THREADS", 4) as usize
 }
 
 /// A planner that plays `net`, or else the tactician.

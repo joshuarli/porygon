@@ -393,7 +393,7 @@ fn opponents_by_strength() {
     let matches = env::var("PLAY_STRENGTH_MATCHES").unwrap_or_else(|_| "heuristic:random heuristic:max-power".into());
     let count = number("PLAY_STRENGTH_PAIRS", 100);
     let base = number("PLAY_STRENGTH_SEED", 0);
-    let threads = number("PLAY_STRENGTH_THREADS", thread::available_parallelism().map_or(1, usize::from) as u64);
+    let threads = number("PLAY_STRENGTH_THREADS", 4);
     let folder = env::var_os("PLAY_STRENGTH_RECEIPTS").map(PathBuf::from);
     assert!(count > 0 && threads > 0, "a match needs pairs and threads");
     let format = Format::by_id(&name).expect("a known format");
