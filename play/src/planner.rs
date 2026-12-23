@@ -61,6 +61,8 @@ const REVIEW_ALTERNATIVES: usize = 3;
 const REVIEW_GAIN: f32 = 0.05;
 /// Turns played on after the one being decided.
 const TURNS_AHEAD: usize = 2;
+/// How far `Mastermind` moves its rating towards the one it gives a turn later.
+const LATER_TRUST: f32 = 0.35;
 const REPLY_ROUNDS: [(usize, u32); 3] = [(usize::MAX, 5), (12, 8), (4, 16)];
 
 /// How the planner imagines the foe and rates where a battle leads.
@@ -76,7 +78,8 @@ pub enum Style {
     /// As `Tactician`, but the foe searches in three of four imagined battles, and a network rates the
     /// position. A foe that always searches makes for worse play against one that does not.
     Strategist,
-    /// As `Strategist`, in worlds that follow the rules more closely; see [`World::strict`].
+    /// As `Strategist`, in worlds that follow the rules more closely; see [`World::strict`]. Its rating
+    /// leans towards the one after another turn of simple play.
     Mastermind,
 }
 
@@ -237,10 +240,20 @@ impl Planner {
             if world.squads.iter().any(world::Squad::beaten) {
                 break;
             }
-            let joints = [playout::choose(&world, dex, MINE, rng), playout::choose(&world, dex, FOE, rng)];
-            turn::play(&mut world, dex, joints, rng);
+            play_on(&mut world, dex, rng);
         }
         playout::value(&world)
+    }
+
+    /// The rating that decides between the planner's own actions. The foe's imagined searches use
+    /// `rate` alone: they rate far more positions, and this did not make them better.
+    fn outlook(&self, mut world: World, dex: &Dex, sheet: Option<&Sheet<'_>>, rng: &mut BattleRng) -> f32 {
+        let now = self.rate(world, dex, sheet, rng);
+        if self.style != Style::Mastermind || playout::decided(&world).is_some() {
+            return now;
+        }
+        play_on(&mut world, dex, rng);
+        now + LATER_TRUST * (self.rate(world, dex, sheet, rng) - now)
     }
 
     /// What `side` does in `world` if it tries its likely joint actions against simple play, with
@@ -294,6 +307,12 @@ fn translate(view: &PlayerView<'_>, slot: usize, action: SlotAction) -> Action {
             Action::Move { id, target, tera: gimmick.is_some() }
         }
     }
+}
+
+/// Plays a turn in which both sides play simply.
+fn play_on(world: &mut World, dex: &Dex, rng: &mut BattleRng) {
+    let joints = [playout::choose(world, dex, MINE, rng), playout::choose(world, dex, FOE, rng)];
+    turn::play(world, dex, joints, rng);
 }
 
 /// `world` after `joint`, and after the foe's `reply` unless only replacements are sent out.
@@ -360,7 +379,9 @@ impl Planner {
                 let Scene { world, reply, dice } = scenes.next();
                 let sheet = self.net.as_ref().map(|net| net.sheet(&world, dex));
                 for candidate in &mut candidates {
-                    candidate.total += self.imagine(world, dex, sheet.as_ref(), candidate.joint, reply, &mut dice.clone());
+                    let mut dice = dice.clone();
+                    let after = aftermath(world, dex, candidate.joint, reply, &mut dice);
+                    candidate.total += self.outlook(after, dex, sheet.as_ref(), &mut dice);
                 }
                 if start.elapsed() >= self.budget {
                     break 'search;
@@ -442,7 +463,7 @@ impl Planner {
                         *count += u32::from(before.standing() && !after.standing());
                     }
                 }
-                let chance = self.rate(after, dex, sheet.as_ref(), &mut dice);
+                let chance = self.outlook(after, dex, sheet.as_ref(), &mut dice);
                 let lead = chance - *played.get_or_insert(chance);
                 option.chance += chance;
                 option.lead += lead;
