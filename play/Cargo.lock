@@ -140,6 +140,7 @@ dependencies = [
 name = "porygon-play"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "pikapro",
  "pikapro-conformance",
  "pikapro-protocol",

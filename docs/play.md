@@ -69,7 +69,7 @@ To repeat a row, set its match and seed and run this in `play/`. Random Battle r
 `PLAY_STRENGTH_FORMAT=gen9randombattle`.
 
 ```sh
-PLAY_STRENGTH_EPISODES=500 PLAY_STRENGTH_PAIRS=foresight:search PLAY_STRENGTH_SEED=7001 \
+PLAY_STRENGTH_PAIRS=500 PLAY_STRENGTH_MATCHES=foresight:search PLAY_STRENGTH_SEED=7001 \
   cargo test --release --test strength -- --ignored --nocapture
 ```
 
