@@ -31,10 +31,17 @@ const ABSORBED = new Map<string, TypeName>([
   ['flashfire', 'Fire'], ['wellbakedbody', 'Fire'],
   ['eartheater', 'Ground'], ['sapsipper', 'Grass'],
 ]);
+const PLATED = new Set<string>(['multitype', 'rkssystem']);
+const IGNORES_ABILITIES = new Set<string>(['moldbreaker', 'teravolt', 'turboblaze']);
 const SET_DAMAGE = new Set([
   'comeuppance', 'counter', 'endeavor', 'finalgambit', 'metalburst', 'mirrorcoat', 'naturesmadness', 'nightshade', 'ruination',
   'seismictoss', 'superfang',
 ]);
+
+/** The types that decide how attacks fare against `pokemon`. */
+export function defendingTypes({types, addedType, isTerastallized}: Pokemon): TypeName[] {
+  return addedType && !isTerastallized ? [...types, addedType] : [...types];
+}
 
 /** The type `move` has now. `tera` is the type its user has, or is about to take, by Terastallizing. */
 export function moveType(move: Move, user: Pokemon, tera: TypeName | undefined): TypeName {
@@ -49,8 +56,10 @@ export function moveType(move: Move, user: Pokemon, tera: TypeName | undefined):
     case 'terrainpulse':
       if (!field.terrain || !user.isGrounded()) return move.type;
       return field.terrain === 'Grassy' ? 'Grass' : field.terrain === 'Misty' ? 'Fairy' : field.terrain;
-    case 'revelationdance': case 'judgment': case 'multiattack':
+    case 'revelationdance':
       return user.types[0];
+    case 'judgment': case 'multiattack':
+      return PLATED.has(user.effectiveAbility()) ? user.species.types[0] : move.type;
   }
   const forme = FORME_MOVES.get(move.id)?.find(([name]) => user.speciesForme.includes(name));
   if (forme) return forme[1];
@@ -59,15 +68,32 @@ export function moveType(move: Move, user: Pokemon, tera: TypeName | undefined):
   return (move.type === 'Normal' ? NORMAL_MOVES_BECOME.get(ability) : undefined) ?? move.type;
 }
 
+/** The ability of `target` that `user` has to deal with. A species with only one gives it away. */
+function facedAbility(user: Pokemon, target: Pokemon): string {
+  if (IGNORES_ABILITIES.has(user.effectiveAbility())) return '';
+  const {gen} = target.side.battle;
+  const possible = Object.values(target.species.abilities);
+  if (target.ability || possible.length !== 1) return target.effectiveAbility();
+  return gen.abilities.get(possible[0] ?? '')?.id ?? '';
+}
+
+function floats(ability: string, target: Pokemon): boolean {
+  if (target.effectiveAbility() === 'levitate') return ability === 'levitate' && !target.isGrounded();
+  const held = 'gravity' in target.side.battle.field.pseudoWeather || target.volatiles['smackdown'] || target.volatiles['ingrain'];
+  return !target.isGrounded() || ability === 'levitate' && !held;
+}
+
 /** How a damaging move of type `type` fares against `target`, from what the player knows. */
 export function matchup(move: Move, type: TypeName, user: Pokemon, target: Pokemon): Matchup {
   const {gen} = target.side.battle;
-  const ability: string = target.effectiveAbility();
-  if (ABSORBED.get(ability) === type) return {factor: 0, because: gen.abilities.get(ability)?.name ?? ability};
+  const ability = facedAbility(user, target);
+  const blocked = ABSORBED.get(ability) === type
+    || (ability === 'soundproof' && move.flags.sound) || (ability === 'bulletproof' && move.flags.bullet);
+  if (blocked) return {factor: 0, because: gen.abilities.get(ability)?.name ?? ability};
   if (type === 'Stellar') return {factor: target.isTerastallized ? 2 : 1};
-  let types: TypeName[] = target.addedType ? [...target.types, target.addedType] : [...target.types];
+  let types = defendingTypes(target);
   if (type === 'Ground') {
-    if (!target.isGrounded() && move.id !== 'thousandarrows') return {factor: 0, because: 'it is off the ground'};
+    if (floats(ability, target) && move.id !== 'thousandarrows') return {factor: 0, because: 'it is off the ground'};
     types = types.filter(name => name !== 'Flying');
   }
   const seesGhosts = ['scrappy', 'mindseye'].includes(user.effectiveAbility());
@@ -77,6 +103,7 @@ export function matchup(move: Move, type: TypeName, user: Pokemon, target: Pokem
   if (SET_DAMAGE.has(move.id)) return {factor: 1, because: 'its damage does not depend on types'};
   if (move.id === 'freezedry' && types.includes('Water')) factor *= 4;
   if (move.id === 'flyingpress') factor *= gen.types.totalEffectiveness('Flying', types);
+  if (ability === 'terashell' && target.hp === target.maxhp) return {factor: 0.5, because: 'Tera Shell at full health'};
   return {factor};
 }
 

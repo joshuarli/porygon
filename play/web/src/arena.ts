@@ -4,6 +4,7 @@ import {pokemonDetails, termDetails, text, typeBadge, typeDetails} from './detai
 import {byId, element} from './dom';
 import {STATUS} from './glossary';
 import {boosts, effects, fieldConditions, genderSign, hpText, percent, sideConditions, type Tag} from './labels';
+import {defendingTypes} from './matchups';
 import type {Observer} from './observer';
 import {sprite} from './sprites';
 import type {TargetSlot} from './targets';
@@ -108,9 +109,10 @@ class SlotView {
     this.hp.textContent = hpText(pokemon, this.own);
     fillBar(this.bar, pokemon);
     setStatus(this.status, pokemon);
+    const types = defendingTypes(pokemon);
     this.tags.replaceChildren(
-      ...pokemon.types.map(type =>
-        explain(typeBadge(type, pokemon.isTerastallized ? 'Tera' : undefined), () => typeDetails(pokemon.side.battle, pokemon.types))),
+      ...types.map(type =>
+        explain(typeBadge(type, pokemon.isTerastallized ? 'Tera' : undefined), () => typeDetails(pokemon.side.battle, types))),
       ...boosts(pokemon).map(boost =>
         explain(element('span', {class: 'boost', text: boost.text, data: {raised: String(boost.raised)}}), () => termDetails(boost))),
       ...effects(pokemon).map(effect =>

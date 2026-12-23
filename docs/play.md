@@ -199,4 +199,5 @@ type instead. Sounds are not played.
 - An unfinished battle is lost when the service stops.
 - The type matchups in the page's tooltips use the type chart, Terastallization and the abilities it
   knows. They are not damage estimates.
-- Tooltips open on hover or keyboard focus, so a touch screen shows few of them.
+- Every tooltip opens on hover. The keyboard reaches those of controls, Pokémon and conditions, and a
+  touch screen shows few of them.

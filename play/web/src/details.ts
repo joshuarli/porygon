@@ -4,7 +4,7 @@ import type {Ability, Item, Move, TypeName} from '@pkmn/data';
 import {element} from './dom';
 import {STATS, STATUS, type Term} from './glossary';
 import {boosts, effects, hpText} from './labels';
-import {defences, matchup, timesText} from './matchups';
+import {defences, defendingTypes, matchup, timesText} from './matchups';
 import {TYPE_COLOURS} from './palette';
 
 const TARGETS: Partial<Record<Move['target'], string>> = {
@@ -147,13 +147,14 @@ export function pokemonDetails(pokemon: Pokemon, own: boolean): Node[] {
   else facts.push(...row('Base stats', BASE_STATS.map(id => `${id === 'hp' ? 'HP' : statName(id)} ${species.baseStats[id]}`).join(', ')));
   const changes = [...boosts(pokemon).map(boost => boost.text), ...effects(pokemon).map(effect => effect.name)];
   if (changes.length) facts.push(...row('Now', changes.join(', ')));
-  facts.push(...defenceRows(battle, pokemon.types));
+  const types = defendingTypes(pokemon);
+  facts.push(...defenceRows(battle, types));
   const moves = pokemon.moves.map(id => gen.moves.get(id)?.name ?? id);
   facts.push(...row(own ? 'Moves' : 'Seen moves', moves.join(', ') || 'None yet'));
   return [
     element('strong', {text: `${pokemon.speciesForme}, level ${pokemon.level}`}),
     element('p', {class: 'badges'}, [
-      ...pokemon.types.map(type => typeBadge(type)),
+      ...types.map(type => typeBadge(type)),
       ...(own && teraType ? [typeBadge(teraType, 'Tera')] : []),
     ]),
     element('dl', {}, facts),
