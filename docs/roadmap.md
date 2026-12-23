@@ -7,10 +7,10 @@ This is the single plan for this repository: all current and future work, and th
 **paused 2026-12-23** at the owner's request. On resume, [Compute efficiency](#compute-efficiency) goes first. Porygon Play and Competitive Pokémon intelligence stay open behind it. Last accepted on `main` is `1c404ee` for Play and `592e116` for the campaign. Both were green when accepted, and only this file has changed since. No jobs remain.
 
 - **First command** on “resume the roadmap” is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default'`.
-- **Next slice** is item 3 of [Compute efficiency](#compute-efficiency). Start no new generation of self-play and no wider or deeper search before its item 4 has a result.
+- **Next slice** is item 4 of [Compute efficiency](#compute-efficiency), starting with the 1000-pair test of the reduced search. Start no new generation of self-play and no wider or deeper search before item 4 has a result.
 - `mastermind` waits on `feat/play-default` at `ea73a42`, with its steps in [Porygon Play](#porygon-play). It is parked because `make play-check` fails in its review test, and the short-limit matches and the standards gate have not run. Retry once that test passes.
 - `park/20261223-play-learn` at `df9e49b` holds the self-play tapes and networks. Never merge it. Its `play/learn-data/README.md` says who played each tape and which games no commit can repeat.
-- `park/20261223-play-lab` at `7462d8c` holds the search knobs for items 3 and 4 of [Compute efficiency](#compute-efficiency). Never merge it. Delete it after them.
+- `park/20261223-play-lab` at `7462d8c` holds the search knobs for item 4 of [Compute efficiency](#compute-efficiency). Never merge it. Delete it after that.
 - **Next campaign slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
 - Silver passed. The fitted policy scored 57.40% against v11. Gold transfer and the 55% test remain open. [Narrow missed validation](paired-search.md#narrow-validation-result), so keep its conditional transfers closed. [Both direct cost checks](paired-search.md#direct-policy-cost-checks) passed. The marginal and Depth scoring windows are untouched. Keep six and eleven batches respectively.
 
@@ -76,14 +76,13 @@ Work in this order:
 1. [x] Keep the 377000 self-play games and 15 networks on `park/20261223-play-learn`. To use them, check that branch out and run
    `play/learn-data/restore.sh DIR`, then set `PLAY_LEARN` to `DIR`.
 2. [x] Profile one worker. The result is above.
-3. [ ] Draw the frontier with less search and no learning. Play unrestricted `strategist` against itself with
-   fewer imagined foe searches, fewer battles in each and the reduced search of self-play, at about one half, one
-   quarter and one tenth of the CPU. A student has to beat this line, not only the unrestricted planner.
-   Written before the first game: seven variants play 128 pairs each on seed 9301, two for one half, two for one
-   quarter and three for about one tenth. The best score of each group then plays 192 pairs on the fresh seed
-   9302, and only those count as the line. Four workers, no screen above 0.5 CPU-hours, 2.5 in all.
-4. [ ] Teach a small policy the foe's reply. The labels are the replies that `strategist` already searches for.
-   Split them by game. Use the policy in place of both imagined searches, then only where it is unsure.
+3. [x] Draw the frontier with less search and no learning. The result is [below](#the-line-without-learning).
+4. [ ] Teach a small policy the foe's reply. First play the reduced search against `strategist` for 1000 pairs on
+   each of two fresh seeds, about 1.2 CPU-hours a seed. If it meets the score target below, it is already the
+   cheap agent, and the policy has to be stronger at the same CPU rather than equal to `strategist`. At 1000 pairs
+   the interval is about 0.03 either way, so it passes only with a score near 0.48 or more. The labels are the
+   replies that `strategist` already searches for. Split them by game. Use the policy in place of both imagined
+   searches, then only where it is unsure.
 5. [ ] Teach a ranking of the planner's own joint actions the same way, and spend battles where the ranking and
    the search disagree or the best two are close.
 6. [ ] Optimize what the profile names, if the student still needs it: first `Threats::new`, then the network by
@@ -100,6 +99,44 @@ The student is done when all of these hold in Random Doubles:
 | Decision time, p95, M5 Max | under 10 ms |
 | Policy inference | under 1 ms |
 | Score against `heuristic` and `tactician` | no worse than `strategist` |
+
+### The line without learning
+
+`strategist` with less search against unrestricted `strategist` in Random Doubles. CPU is the variant's share of
+its opponent's mean CPU per decision in the same match. The first table is the line, from fresh battles on seed
+9302 with 192 pairs each:
+
+| Variant | CPU | Score | 95% interval |
+| --- | ---: | ---: | --- |
+| 56 imagined foes instead of 120 | 51% | 0.505 | 0.447 to 0.564 |
+| 24 imagined foes | 26% | 0.495 | 0.423 to 0.566 |
+| Reduced search of self-play | 9%, 10.6 ms | 0.469 | 0.397 to 0.541 |
+
+The screens that chose them, all on the same 128 pairs of seed 9301. The three chosen scores lean high because they
+were picked for being high:
+
+| Variant | CPU | Score | 95% interval |
+| --- | ---: | ---: | --- |
+| 56 imagined foes | 51% | 0.578 | 0.499 to 0.659 |
+| 120 imagined foes, about half the battles in each | 52% | 0.469 | 0.388 to 0.549 |
+| 24 imagined foes | 26% | 0.547 | 0.464 to 0.631 |
+| 56 imagined foes, short searches | 24% | 0.484 | 0.407 to 0.561 |
+| Reduced search of self-play | 9% | 0.508 | 0.416 to 0.599 |
+| 12 imagined foes, short searches | 11% | 0.492 | 0.397 to 0.587 |
+| No searching foe | 7% | 0.340 | 0.254 to 0.426 |
+
+- No loss shows at one half or one quarter of the CPU. A loss of up to about 0.05 at one half and 0.08 at one
+  quarter is still possible.
+- At 9% the reduced search is close to `strategist`, but its lower bound of 0.397 misses the target of 0.45.
+- Some search for the foe's reply is needed. Without any, the score drops to 0.340. A few short searches recover
+  most of it, so the other nine tenths of the CPU buy little that these matches can measure.
+- `tactician` scored 0.31 to 0.34 at about 28% of the CPU, far below this line.
+
+Every variant keeps the network and the three searching foes in four battles. Settings are `KEEP`x`BATTLES` a
+round. Own rounds are `all`x6, 48x18, 16x50, 6x125 and foe rounds `all`x5, 12x8, 4x16 as in `strategist`, except: half
+the battles has foe rounds `all`x2, 12x4, 4x8; short searches have `all`x2, 8x4, 3x8; the reduced search has the
+short searches, 18 foes and own rounds `all`x6, 24x10, 8x16, 3x24. The pair results are in `play/evidence/frontier`,
+named by these settings. The seven screens took 1.22 CPU-hours and the three matches 0.80, of 2.5 allowed.
 
 Rules for every experiment here:
 
