@@ -290,6 +290,17 @@ Must 5 passes with `ace` as the default opponent: `make play-check` on macOS, an
 targets in Alpine 3.23 without a network (x86_64 ran under emulation on the Mac). Eight pairs of `ace:heuristic` from seed
 9500 in each format gave the same choices, move for move, on all three targets.
 
+Stretch 7 passed in Random Battle and failed in Random Doubles. The lower bound of `ace` against unrestricted
+`mastermind` has to be above 0.45 on both seeds. Doubles missed it on the first, so its second seed was stopped after
+about 0.4 CPU-hours: it could no longer change the result. The three finished matches took 4.43 CPU-hours of 5.5.
+
+| Format, seed | Score of `ace` | CPU a choice, `ace` and `mastermind` | Share | Result |
+| --- | --- | ---: | ---: | --- |
+| Random Battle, 9831 | 0.504 [0.469, 0.540] | 2.51 ms, 66.53 ms | 3.8% | pass |
+| Random Battle, 9832 | 0.522 [0.488, 0.556] | 2.52 ms, 66.58 ms | 3.8% | pass |
+| Random Doubles, 9831 | 0.469 [0.434, 0.505] | 5.57 ms, 147.97 ms | 3.8% | fail |
+| Random Doubles, 9832 | stopped | | | not played out |
+
 ### Stretch 8: Foul Play in Random Battle
 
 The pinned offline Foul Play can play `gen9randombattle` through `tools/foul_play_rival.py`. It normally downloads its
