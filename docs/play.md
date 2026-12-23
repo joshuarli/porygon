@@ -10,7 +10,7 @@ Pokémon in Generation 9 Random Doubles, and both teams are new every battle.
 | `make play` | Builds what is out of date, starts the service on a free loopback port, opens the browser and starts a battle |
 | `make play SEED=42` | Fixes the first battle. Every later battle uses a fresh seed |
 | `make play AGENT=max-power` | Picks another opponent |
-| `make play BUDGET_MS=200` | Limits how long `search`, `foresight` or `tactician` thinks about one choice |
+| `make play BUDGET_MS=200` | Limits how long `search`, `foresight`, `tactician` or `strategist` thinks about one choice |
 | `make play ARGS="--no-open --port 8080"` | Passes any other option of the program |
 | `make play-build` | Builds `play/target/release/porygon-play`, which `make play` runs |
 | `make play-check` | Type checks, lints and tests everything |
@@ -31,6 +31,7 @@ Ctrl-C stops the service and abandons an unfinished battle.
 
 | ID | Play |
 | --- | --- |
+| `strategist` | Plays like `tactician`, but you search in every battle it imagines. A small neural network rates the position from the sets and condition of every Pokémon on both teams |
 | `tactician` (default) | Plays like `foresight`, but you expect its plans when you search. It imagines one turn and rates the position with weights fitted to the results of its own games |
 | `foresight` | Plays like `search`, but in half of the imagined battles you search for your own best reply too |
 | `search` | Tries every joint action of its two active Pokémon in the same imagined battles, up to three turns ahead. It draws your hidden sets from the format's own generator |
@@ -75,7 +76,7 @@ one turn ahead with a model learned from replays. Its published files lack its m
 replies, so it treats replies as equally likely. It never Terastallizes. It also picked at random
 in 9% of its choices, mostly when only one of its Pokémon was left. Both agents are too weak
 to rank the searching opponents. No game against a strong human or a strong doubles engine has been
-measured. All three searches assume random-battle levels and one of each species per team, so their
+measured. All four searches assume random-battle levels and one of each species per team, so their
 results do not carry over to other formats.
 
 These games had no time limit, so the work per choice is fixed and the games repeat exactly. The
@@ -107,6 +108,34 @@ command plays the games again and prints the weights:
 cargo test --release --lib fit_weights -- --ignored --nocapture
 ```
 
+The network of `strategist` is `play/src/planner/strategist.net`, and `play/src/planner/net.rs` describes
+its shape. It learned from 200000 Random Doubles games: 100000 of `tactician` against itself from game
+1100000, and 100000 of an earlier network against itself from game 1300000. Both sides played with less
+search than in a real battle, and one choice in thirty was random. Training saw both teams as they were.
+In play the network only sees the teams the search imagines, so nothing hidden reaches it.
+
+Each position is taught a mix of the final result and what two earlier networks expected of the
+positions after it. In quick mirrored games against `tactician`, four networks taught on results alone
+averaged 0.521 after 7000 games, 0.537 after 25000 and 0.563 after 100000. Six taught on the mix after
+100000 averaged 0.596. `strategist` is the best of six networks that differ only in their random start.
+It won that place on one set of battles and repeated the score on another.
+
+Three commands repeat the process in the directory `PLAY_LEARN` names. The first plays the games of one
+tape, the second trains a network and the third plays it against `tactician`:
+
+```sh
+PLAY_LEARN=DIR PLAY_LEARN_FIRST=1100000 PLAY_LEARN_GAMES=100000 \
+  cargo test --release --lib learn::collect -- --ignored --nocapture
+PLAY_LEARN=DIR PLAY_LEARN_TAPES=1100000.tape PLAY_LEARN_OUT=first PLAY_LEARN_SEED=1 \
+  cargo test --release --lib learn::train -- --ignored --nocapture
+PLAY_LEARN=DIR PLAY_LEARN_NETS=first PLAY_LEARN_PAIRS=1000 \
+  cargo test --release --lib learn::screen -- --ignored --nocapture
+```
+
+`PLAY_LEARN_NET` makes a network play the games of a tape. `PLAY_LEARN_TEACHERS` names the networks whose
+expectations go into the mix, and `PLAY_LEARN_RIVAL` a network to play against instead of `tactician`.
+Training adds up in a different order on another number of threads, so it does not repeat to the bit.
+
 ## Records
 
 A completed battle is saved to `${XDG_DATA_HOME:-~/.local/share}/porygon/human-play`, or to the
@@ -122,7 +151,7 @@ that directory or this format.
 - `play/src/session.rs` owns the battle through the pinned Pikapro engine.
 - `play/src/table.rs` runs one referee thread and one opponent thread per battle.
 - `play/src/http.rs` serves the page and the [session contract](battle-contract.md#porygon-play-sessions).
-- `play/src/planner.rs` holds the three searching opponents.
+- `play/src/planner.rs` holds the four searching opponents.
 - `play/web/src` is the page, in plain TypeScript without a framework.
 - `vendor/pkmn-ps` holds the [vendored client sources](../vendor/pkmn-ps/VENDORED.md) that read the
   protocol, track visible state and build choices.

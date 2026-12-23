@@ -27,7 +27,7 @@ pub const WEIGHTS: Weights = [
     0.051, 0.121, -0.165, -0.052, 0.159, 0.147, 0.214, 2.135, 2.118,
 ];
 
-fn best_damage(world: &World, dex: &Dex, from: Place, at: Place) -> f32 {
+pub fn best_damage(world: &World, dex: &Dex, from: Place, at: Place) -> f32 {
     let (Some(user), Some(aimed)) = (world.squads[from.side].at(from.slot), world.squads[at.side].at(at.slot)) else {
         return 0.0;
     };
@@ -37,7 +37,33 @@ fn best_damage(world: &World, dex: &Dex, from: Place, at: Place) -> f32 {
     user.moves.iter().map(expected).fold(0.0, f32::max)
 }
 
-fn traits(world: &World, dex: &Dex, side: usize) -> Traits {
+/// What the Pokémon on the field threaten, by side and slot.
+pub struct Threats {
+    /// To each foe on the field, by its slot, in HP.
+    pub damage: [[[f32; 2]; 2]; 2],
+    pub speed: [[f32; 2]; 2],
+}
+
+impl Threats {
+    pub fn new(world: &World, dex: &Dex) -> Self {
+        let mut threats = Self { damage: [[[0.0; 2]; 2]; 2], speed: [[0.0; 2]; 2] };
+        for side in [MINE, FOE] {
+            for slot in 0..world.slots {
+                let from = Place { side, slot };
+                if world.squads[side].at(slot).is_none() {
+                    continue;
+                }
+                threats.speed[side][slot] = damage::speed(world, from);
+                for (other, damage) in threats.damage[side][slot].iter_mut().enumerate().take(world.slots) {
+                    *damage = best_damage(world, dex, from, Place { side: 1 - side, slot: other });
+                }
+            }
+        }
+        threats
+    }
+}
+
+fn traits(world: &World, threats: &Threats, side: usize) -> Traits {
     let squad = &world.squads[side];
     let standing = || squad.fighters.iter().filter(|fighter| fighter.standing());
     let count = standing().count() as f32;
@@ -49,14 +75,12 @@ fn traits(world: &World, dex: &Dex, side: usize) -> Traits {
     let moves_first = if world.trick_room == 0 { Ordering::Greater } else { Ordering::Less };
     let [mut removed, mut beaten, mut beaten_first] = [0.0; 3];
     for slot in 0..world.slots {
-        let at = Place { side: 1 - side, slot };
-        let Some(aimed) = world.squads[at.side].at(slot) else { continue };
+        let Some(aimed) = world.squads[1 - side].at(slot) else { continue };
         let [mut together, mut first] = [0.0; 2];
-        for slot in 0..world.slots {
-            let from = Place { side, slot };
-            let damage = best_damage(world, dex, from, at);
+        for from in 0..world.slots {
+            let damage = threats.damage[side][from][slot];
             together += damage;
-            if damage::speed(world, from).total_cmp(&damage::speed(world, at)) == moves_first {
+            if threats.speed[side][from].total_cmp(&threats.speed[1 - side][slot]) == moves_first {
                 first += damage;
             }
         }
@@ -85,8 +109,8 @@ fn traits(world: &World, dex: &Dex, side: usize) -> Traits {
 }
 
 /// How far the planner's side is ahead of the foe in each respect.
-pub fn leads(world: &World, dex: &Dex) -> Weights {
-    let [mine, foe] = [MINE, FOE].map(|side| traits(world, dex, side));
+pub fn leads(world: &World, threats: &Threats) -> Weights {
+    let [mine, foe] = [MINE, FOE].map(|side| traits(world, threats, side));
     array::from_fn(|at| match at.checked_sub(mine.len()) {
         None => mine[at] - foe[at],
         Some(at) => (mine[at] - foe[at]) / (mine[at] + foe[at]).max(0.1),
@@ -96,7 +120,7 @@ pub fn leads(world: &World, dex: &Dex) -> Weights {
 /// The planner's estimated chance of winning, from 0 to 1.
 pub fn chance(world: &World, dex: &Dex, weights: &Weights) -> f32 {
     playout::decided(world).unwrap_or_else(|| {
-        let lead: f32 = leads(world, dex).iter().zip(weights).map(|(lead, weight)| lead * weight).sum();
+        let lead: f32 = leads(world, &Threats::new(world, dex)).iter().zip(weights).map(|(lead, weight)| lead * weight).sum();
         1.0 / (1.0 + (-lead).exp())
     })
 }

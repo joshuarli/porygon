@@ -43,7 +43,7 @@ impl Policy for Recorder<'_> {
         if matches!(legal.request(), Request::Move) {
             let mut dice = BattleRng::new(Seed::fast(rng.random(u32::MAX).into()));
             let world = World::imagine(view, &self.planner.prior, &mut dice);
-            let row = (judge::leads(&world, self.dex), playout::value(&world));
+            let row = (judge::leads(&world, &judge::Threats::new(&world, self.dex)), playout::value(&world));
             self.seen.lock().expect("no panics").push(row);
         }
         self.planner.choose(view, legal, rng)

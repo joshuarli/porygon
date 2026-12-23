@@ -19,6 +19,7 @@ use crate::planner::Style;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentKind {
+    Strategist,
     #[default]
     Tactician,
     Foresight,
@@ -29,8 +30,15 @@ pub enum AgentKind {
 }
 
 impl AgentKind {
-    pub const ALL: [Self; 6] =
-        [Self::Tactician, Self::Foresight, Self::Search, Self::Heuristic, Self::MaxPower, Self::Random];
+    pub const ALL: [Self; 7] = [
+        Self::Strategist,
+        Self::Tactician,
+        Self::Foresight,
+        Self::Search,
+        Self::Heuristic,
+        Self::MaxPower,
+        Self::Random,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -38,6 +46,7 @@ impl AgentKind {
             Self::Search => "search",
             Self::Foresight => "foresight",
             Self::Tactician => "tactician",
+            Self::Strategist => "strategist",
             Self::MaxPower => "max-power",
             Self::Random => "random",
         }
@@ -49,7 +58,7 @@ impl AgentKind {
 
     /// Whether a time budget changes how this opponent plays.
     pub fn takes_budget(self) -> bool {
-        matches!(self, Self::Search | Self::Foresight | Self::Tactician)
+        matches!(self, Self::Search | Self::Foresight | Self::Tactician | Self::Strategist)
     }
 
     pub fn info(self, budget: Duration) -> OpponentInfo {
@@ -74,6 +83,11 @@ impl AgentKind {
                 "Searches like Porygon Foresight, but expects you to see its plans coming. It rates each \
                  position by what decided games between Porygon's own agents, instead of playing on.",
             ),
+            Self::Strategist => (
+                "Porygon Strategist",
+                "Searches like Porygon Tactician, and expects you to answer its plans every time. A small \
+                 neural network trained on Porygon's own games rates each position from both teams.",
+            ),
             Self::MaxPower => (
                 "Porygon Max Power",
                 "Picks the move with the highest base power and a random foe.",
@@ -97,10 +111,11 @@ impl AgentKind {
         let heuristic = || SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
         Ok(match self {
             Self::Heuristic => Arc::new(heuristic()),
-            Self::Search | Self::Foresight | Self::Tactician => {
+            Self::Search | Self::Foresight | Self::Tactician | Self::Strategist => {
                 let style = match self {
                     Self::Foresight => Style::Foresight,
                     Self::Tactician => Style::Tactician,
+                    Self::Strategist => Style::Strategist,
                     _ => Style::Search,
                 };
                 let teams = RandomBattle::for_format(format)
