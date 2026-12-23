@@ -3,7 +3,8 @@
 //! `PLAY_STRENGTH_MATCHES=tactician@250:foresight@250 PLAY_STRENGTH_PAIRS=500 \
 //!  cargo test --release --test strength -- --ignored --nocapture`.
 //! `id@ms` gives an opponent a time budget; without one its work is fixed and its games repeat.
-//! `poke-env` and `showdown-brain` are independently written opponents; see `support/rival.rs`.
+//! `poke-env`, `showdown-brain` and, in Random Battle, `foul-play-MS` are independently written
+//! opponents; see `support/rival.rs`.
 
 use std::env;
 use std::fmt::Write as _;

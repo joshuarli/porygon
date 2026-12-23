@@ -1,26 +1,65 @@
-//! Independently written opponents. Each runs in `tools/doubles_rival.py`, outside the program, and
-//! reads only its own side's channel.
+//! Independently written opponents. Each runs in an adapter in `tools`, outside the program, and reads
+//! only its own side's channel.
 
+use std::collections::BTreeMap;
 use std::env;
+use std::fs;
 use std::io::BufRead;
 use std::io::BufReader;
 use std::io::Write;
+use std::path::PathBuf;
 use std::process::Child;
 use std::process::ChildStdin;
 use std::process::ChildStdout;
 use std::process::Command;
 use std::process::Stdio;
+use std::sync::OnceLock;
 use std::time::Duration;
 
+use pikapro::Format;
+use pikapro::data::to_id;
+use pikapro_teams::Mode;
+use pikapro_teams::TeamGenerator;
 use serde::Deserialize;
 use serde_json::json;
 
 const ADAPTER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/doubles_rival.py");
+const FOUL_PLAY_ADAPTER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/foul_play_rival.py");
 
 #[derive(Clone, Copy, Debug)]
 pub enum RivalKind {
     PokeEnv,
     ShowdownBrain,
+    /// Foul Play, with the milliseconds it searches each world it samples.
+    FoulPlay(u16),
+}
+
+/// The sets of 100,000 generated Random Battle teams, counted in the form Foul Play reads.
+fn random_sets() -> &'static PathBuf {
+    static SETS: OnceLock<PathBuf> = OnceLock::new();
+    SETS.get_or_init(|| {
+        let format = Format::by_id("gen9randombattle").expect("a known format");
+        let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
+        let mut counts: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
+        for seed in 0..100_000 {
+            for set in generator.team(seed).expect("a team").sets {
+                let item = set.item.map_or("", |item| format.dex.item(item).name);
+                let ability = format.dex.ability(set.ability).name;
+                let moves = set.moves.iter().map(|id| to_id(format.dex.move_(*id).name));
+                let mut traits = vec![set.level.to_string(), to_id(item), to_id(ability)];
+                traits.extend(moves);
+                traits.resize(7, String::new());
+                traits.extend(set.tera_type.map(|tera| to_id(tera.name())));
+                let species = to_id(format.dex.species(set.species).name);
+                *counts.entry(species).or_default().entry(traits.join(",")).or_default() += 1;
+            }
+        }
+        let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("random-sets.json");
+        let partial = path.with_extension(std::process::id().to_string());
+        fs::write(&partial, serde_json::to_vec(&counts).expect("JSON")).expect("a written set file");
+        fs::rename(partial, &path).expect("a finished set file");
+        path
+    })
 }
 
 impl RivalKind {
@@ -28,7 +67,7 @@ impl RivalKind {
         match id {
             "poke-env" => Some(Self::PokeEnv),
             "showdown-brain" => Some(Self::ShowdownBrain),
-            _ => None,
+            _ => id.strip_prefix("foul-play-")?.parse().ok().map(Self::FoulPlay),
         }
     }
 }
@@ -60,12 +99,17 @@ impl Rival {
     pub fn start(kind: RivalKind) -> Self {
         let python = env::var("PLAY_RIVAL_PYTHON").expect("PLAY_RIVAL_PYTHON names a Python with the pinned packages");
         let mut command = Command::new(python);
-        command.args(["-I", ADAPTER]);
+        command.arg("-I");
         match kind {
-            RivalKind::PokeEnv => command.arg("poke-env"),
+            RivalKind::PokeEnv => command.args([ADAPTER, "poke-env"]),
             RivalKind::ShowdownBrain => command
-                .args(["showdown-brain", "--brain"])
+                .args([ADAPTER, "showdown-brain", "--brain"])
                 .arg(env::var("PLAY_RIVAL_BRAIN").expect("PLAY_RIVAL_BRAIN names the showdown-brain checkout")),
+            RivalKind::FoulPlay(ms) => command
+                .arg(FOUL_PLAY_ADAPTER)
+                .arg(env::var("PLAY_RIVAL_FOUL").expect("PLAY_RIVAL_FOUL names the Foul Play checkout"))
+                .arg(random_sets())
+                .arg(ms.to_string()),
         };
         let mut process = command
             .env("OMP_NUM_THREADS", "1")
