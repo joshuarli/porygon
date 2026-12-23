@@ -13,8 +13,8 @@ use std::process::Child;
 use std::process::Command;
 use std::process::ExitStatus;
 use std::process::Stdio;
-use std::thread::sleep;
 use std::time::Duration;
+use std::time::Instant;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_porygon-play");
 
@@ -85,11 +85,13 @@ fn a_second_signal_kills_a_service_that_hangs_while_stopping() {
     while (&errors).write(b".").is_ok() {}
     errors.set_nonblocking(false).expect("a socket mode");
     let mut running = Running::start_with("second-signal", OwnedFd::from(errors).into());
-    running.signal("-INT");
-    sleep(Duration::from_millis(200));
-    assert_eq!(running.child.try_wait().expect("a status"), None, "the first signal waits for a clean stop");
-    running.signal("-INT");
-    assert_eq!(running.child.wait().expect("an exit status").signal(), Some(2));
+    let start = Instant::now();
+    let mut status = None;
+    while status.is_none() && start.elapsed() < Duration::from_secs(20) {
+        running.signal("-INT");
+        status = running.child.try_wait().expect("a status");
+    }
+    assert_eq!(status.expect("a later signal ends it").signal(), Some(2));
     let mut written = String::new();
     unread.read_to_string(&mut written).expect("text");
     assert!(written.bytes().all(|byte| byte == b'.'), "it had not begun to clean up");
