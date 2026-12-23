@@ -48,7 +48,7 @@ use world::World;
 
 /// Turns played on after the one being decided.
 const TURNS_AHEAD: usize = 2;
-/// How far `Mastermind` moves its rating towards the one it gives a turn later.
+/// How far `Mastermind` and `Ace` move their rating towards the one they give a turn later.
 const LATER_TRUST: f32 = 0.35;
 const REPLY_ROUNDS: [(usize, u32); 3] = [(usize::MAX, 5), (12, 8), (4, 16)];
 
@@ -66,8 +66,10 @@ pub enum Style {
     /// position. A foe that always searches makes for worse play against one that does not.
     Strategist,
     /// As `Strategist`, with stricter rules in imagined worlds and a one-turn lookahead blend.
-    #[doc(hidden)]
     Mastermind,
+    /// As `Mastermind`, with a small part of its search. Only actions that pass the first round are
+    /// rated a turn later.
+    Ace,
 }
 
 impl Style {
@@ -76,12 +78,12 @@ impl Style {
         match self {
             Self::Search => false,
             Self::Foresight | Self::Tactician => scenario % 2 == 1,
-            Self::Strategist | Self::Mastermind => scenario % 4 != 3,
+            Self::Strategist | Self::Mastermind | Self::Ace => scenario % 4 != 3,
         }
     }
 
     fn strict(self) -> bool {
-        self == Self::Mastermind
+        matches!(self, Self::Mastermind | Self::Ace)
     }
 
     fn effort(self) -> Effort {
@@ -95,6 +97,11 @@ impl Style {
                 rounds: [(usize::MAX, 6), (48, 18), (16, 50), (6, 125)],
                 foreseen: 120,
                 replies: REPLY_ROUNDS,
+            },
+            Self::Ace => Effort {
+                rounds: [(usize::MAX, 2), (24, 6), (10, 12), (4, 24)],
+                foreseen: 12,
+                replies: [(usize::MAX, 1), (6, 2), (3, 4)],
             },
         }
     }
@@ -153,6 +160,8 @@ pub struct Planner {
     weights: Weights,
     effort: Effort,
     later_trust: f32,
+    /// The first of `effort`'s rounds that looks a turn ahead.
+    later_from: usize,
     net: Option<Net>,
 }
 
@@ -193,10 +202,10 @@ impl Planner {
     pub fn new(dex: &Dex, format: RandomBattle, fallback: Arc<dyn Policy>, budget: Duration, style: Style) -> Self {
         let net = match style {
             Style::Strategist => Some(Net::strategist(dex)),
-            Style::Mastermind => Some(Net::mastermind(dex)),
+            Style::Mastermind | Style::Ace => Some(Net::mastermind(dex)),
             _ => None,
         };
-        let later_trust = if style == Style::Mastermind { LATER_TRUST } else { 0.0 };
+        let later_trust = if style.strict() { LATER_TRUST } else { 0.0 };
         Self {
             prior: Prior::new(dex, format),
             fallback,
@@ -205,12 +214,18 @@ impl Planner {
             weights: judge::WEIGHTS,
             effort: style.effort(),
             later_trust,
+            later_from: usize::from(style == Style::Ace),
             net,
         }
     }
 
     pub fn with_effort(mut self, effort: Effort) -> Self {
         self.effort = effort;
+        self
+    }
+
+    pub fn with_later_from(mut self, round: usize) -> Self {
+        self.later_from = round;
         self
     }
 
@@ -341,7 +356,7 @@ impl Policy for Planner {
         let mut scenario = 0;
         let mut foreseen: Vec<(World, Option<Sheet<'_>>, Joint)> = Vec::new();
         let mut searches = 0;
-        'search: for (keep, battles) in self.effort.rounds {
+        'search: for (round, (keep, battles)) in self.effort.rounds.into_iter().enumerate() {
             candidates.sort_by(|a, b| b.total.partial_cmp(&a.total).unwrap_or(Ordering::Equal));
             candidates.truncate(keep);
             if candidates.len() == 1 {
@@ -357,7 +372,7 @@ impl Policy for Planner {
                     if at == foreseen.len() {
                         let world = World::imagine(view, &self.prior, self.style.strict(), &mut dice);
                         let sheet = self.net.as_ref().map(|net| net.sheet(&world, dex));
-                        let expected = matches!(self.style, Style::Tactician | Style::Strategist | Style::Mastermind)
+                        let expected = (!matches!(self.style, Style::Search | Style::Foresight))
                             .then(|| self.searched(&world, dex, sheet.as_ref(), MINE, None, &mut dice));
                         let reply = self.searched(&world, dex, sheet.as_ref(), FOE, expected, &mut dice);
                         foreseen.push((world, sheet, reply));
@@ -373,7 +388,11 @@ impl Policy for Planner {
                 for candidate in &mut candidates {
                     let mut roll = dice.clone();
                     let after = aftermath(world, dex, candidate.joint, reply, &mut roll);
-                    candidate.total += self.outlook(after, dex, sheet, &mut roll);
+                    candidate.total += if round < self.later_from {
+                        self.rate(after, dex, sheet, &mut roll)
+                    } else {
+                        self.outlook(after, dex, sheet, &mut roll)
+                    };
                 }
                 if start.elapsed() >= self.budget {
                     break 'search;

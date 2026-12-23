@@ -26,18 +26,23 @@ use pikapro::LegalActions;
 use pikapro::Seed;
 use pikapro::SideId;
 use pikapro_protocol::choice::format_choice;
+use pikapro_rl::baselines::SimpleHeuristicsPolicy;
 use pikapro_rl::env::episode_seed;
 use pikapro_rl::eval;
 use pikapro_rl::policy::Policy;
 use pikapro_rl::teams;
 use pikapro_teams::Mode;
 use pikapro_teams::TeamGenerator;
+use pikapro_teams::random_battle::RandomBattle;
 use pikapro_view::HpReport;
 use pikapro_view::PlayerView;
 use porygon::contract::DONOR_REV;
 use porygon::contract::Outcome;
 use porygon_play::agents::AgentKind;
 use porygon_play::agents::SeatedAgent;
+use porygon_play::planner::Effort;
+use porygon_play::planner::Planner;
+use porygon_play::planner::Style;
 use porygon_play::seeds::MatchSeed;
 use porygon_play::session::Session;
 use porygon_play::session::Setup;
@@ -86,40 +91,44 @@ struct Entrant {
     player: Player,
 }
 
+fn planner(style: Style, format: &str, budget: Option<Duration>) -> Planner {
+    let dex = Format::by_id(format).expect("a known format").dex;
+    let teams = RandomBattle::for_format(format).expect("a team generator");
+    let fallback = SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
+    Planner::new(dex, teams, Arc::new(fallback), budget.unwrap_or(Duration::MAX), style)
+}
+
 impl Entrant {
     fn new(name: &str, format: &str) -> Self {
         let (id, budget) = name.split_once('@').map_or((name, None), |(id, budget)| {
             (id, Some(Duration::from_millis(budget.parse().expect("a budget in milliseconds"))))
         });
         let player = if let Some(spec) = id.strip_prefix("trial_") {
-            let (style, trust, spec) = if let Some(rest) = spec.strip_prefix("mm0_") {
-                (porygon_play::planner::Style::Mastermind, Some(0.0), rest)
-            } else if let Some(rest) = spec.strip_prefix("mm_") {
-                (porygon_play::planner::Style::Mastermind, None, rest)
-            } else if let Some(rest) = spec.strip_prefix("st_") {
-                (porygon_play::planner::Style::Strategist, None, rest)
-            } else {
-                (porygon_play::planner::Style::Strategist, None, spec)
+            let (blend, spec) = match spec.strip_prefix("trust").and_then(|rest| rest.split_once('_')) {
+                Some((percent, rest)) => (Some(percent.parse::<f32>().expect("a percentage") / 100.0), rest),
+                None => (None, spec),
             };
-            let dex = Format::by_id(format).expect("a format").dex;
-            let teams = pikapro_teams::random_battle::RandomBattle::for_format(format).expect("a generator");
-            let fallback = pikapro_rl::baselines::SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
-            let mut planner = porygon_play::planner::Planner::new(
-                dex, teams, Arc::new(fallback), budget.unwrap_or(Duration::MAX), style,
-            )
-            .with_effort(porygon_play::planner::Effort::parse(spec).expect("valid trial effort"));
-            if let Some(trust) = trust {
+            let (late, spec) = spec.strip_prefix("late_").map_or((false, spec), |rest| (true, rest));
+            let (style, trust, spec) = if let Some(rest) = spec.strip_prefix("mm0_") {
+                (Style::Mastermind, Some(0.0), rest)
+            } else if let Some(rest) = spec.strip_prefix("mm_") {
+                (Style::Mastermind, None, rest)
+            } else if let Some(rest) = spec.strip_prefix("st_") {
+                (Style::Strategist, None, rest)
+            } else {
+                (Style::Strategist, None, spec)
+            };
+            let mut planner = planner(style, format, budget)
+            .with_effort(Effort::parse(spec).expect("valid trial effort"));
+            if let Some(trust) = blend.or(trust) {
                 planner = planner.with_later_trust(trust);
+            }
+            if late {
+                planner = planner.with_later_from(1);
             }
             Player::Own(Arc::new(planner))
         } else if id == "mastermind" {
-            let dex = Format::by_id(format).expect("a format").dex;
-            let teams = pikapro_teams::random_battle::RandomBattle::for_format(format).expect("a generator");
-            let fallback = pikapro_rl::baselines::SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
-            let planner = porygon_play::planner::Planner::new(
-                dex, teams, Arc::new(fallback), budget.unwrap_or(Duration::MAX), porygon_play::planner::Style::Mastermind,
-            );
-            Player::Own(Arc::new(planner))
+            Player::Own(Arc::new(planner(Style::Mastermind, format, budget)))
         } else if let Some(kind) = RivalKind::from_id(id) {
             assert!(budget.is_none(), "{id} takes no budget");
             Player::Outside(kind)

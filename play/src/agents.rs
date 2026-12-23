@@ -21,6 +21,7 @@ use crate::planner::Style;
 pub enum AgentKind {
     #[default]
     Strategist,
+    Ace,
     Tactician,
     Foresight,
     Search,
@@ -30,8 +31,9 @@ pub enum AgentKind {
 }
 
 impl AgentKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Strategist,
+        Self::Ace,
         Self::Tactician,
         Self::Foresight,
         Self::Search,
@@ -47,6 +49,7 @@ impl AgentKind {
             Self::Foresight => "foresight",
             Self::Tactician => "tactician",
             Self::Strategist => "strategist",
+            Self::Ace => "ace",
             Self::MaxPower => "max-power",
             Self::Random => "random",
         }
@@ -58,7 +61,7 @@ impl AgentKind {
 
     /// Whether a time budget changes how this opponent plays.
     pub fn takes_budget(self) -> bool {
-        matches!(self, Self::Search | Self::Foresight | Self::Tactician | Self::Strategist)
+        matches!(self, Self::Search | Self::Foresight | Self::Tactician | Self::Strategist | Self::Ace)
     }
 
     pub fn info(self, budget: Duration) -> OpponentInfo {
@@ -88,6 +91,11 @@ impl AgentKind {
                 "Searches like Porygon Tactician, but expects you to answer its plans more often. A small \
                  neural network trained on Porygon's own games rates each position from both teams.",
             ),
+            Self::Ace => (
+                "Porygon Ace",
+                "Searches like Porygon Strategist with a small part of its thinking time. A newer network rates \
+                 each position, and the best plans are also rated one turn later.",
+            ),
             Self::MaxPower => (
                 "Porygon Max Power",
                 "Picks the move with the highest base power and a random foe.",
@@ -111,11 +119,12 @@ impl AgentKind {
         let heuristic = || SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
         Ok(match self {
             Self::Heuristic => Arc::new(heuristic()),
-            Self::Search | Self::Foresight | Self::Tactician | Self::Strategist => {
+            Self::Search | Self::Foresight | Self::Tactician | Self::Strategist | Self::Ace => {
                 let style = match self {
                     Self::Foresight => Style::Foresight,
                     Self::Tactician => Style::Tactician,
                     Self::Strategist => Style::Strategist,
+                    Self::Ace => Style::Ace,
                     _ => Style::Search,
                 };
                 let teams = RandomBattle::for_format(format)
