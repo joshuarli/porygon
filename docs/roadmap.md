@@ -23,17 +23,40 @@ The unrelated local `repomod/fix/3167c9895db4bbdbf8c7978bb6a2f41a` at `d7f1c67` 
 ## Porygon Play
 
 An independent Tier 3 lane. It does not change the paused campaign above, its seeds or its
-evidence. `make play` runs a local Random Doubles battle against an opponent that searches. The
+evidence. `make play` runs a local Random Doubles battle against `tactician`. The
 [Play guide](play.md) describes it.
 
-Next milestone: an opponent that beats `tactician` without losing ground to weaker play. Its
-`judge::traits` do not count what the benched Pokémon can do to the foe, or how many turns of Trick
-Room are left. More battles per decision and more turns ahead gained nothing in short trials.
+The aim is a doubles opponent that keeps getting stronger at the same decision time. A candidate
+becomes the default when it meets all of these:
 
-- [ ] Beat `tactician` in at least 1000 mirrored Random Doubles games, with the lower bound of the
-  95% interval above 50%, at a p95 decision time under 500 ms. Score at least 0.89 against
-  `heuristic`. Measure with `play/tests/strength.rs` on seeds the [guide](play.md#opponents) does not
-  list.
+- It beats the current default over at least 500 mirrored pairs, with the lower bound of the 95%
+  pair interval above 50%, at the same time limit per choice.
+- It repeats that on a second fresh seed.
+- Its p95 decision time is under 500 ms.
+- It does not lose ground to any older opponent. Every opponent that was once the default stays
+  selectable and unchanged.
+
+Next milestone: an independent opponent and a larger learned evaluation. `tactician` uses less than
+a tenth of its default second, so how it rates positions limits it, not computing time. More battles
+per decision and more turns ahead gained nothing in short trials.
+
+- [ ] Play an independently written doubles agent offline.
+  [showdown-brain](https://github.com/Blueshadow0107/showdown-brain) at `a8b4e1a` is MIT licensed
+  and plays Random Doubles. Its published files lack its doubles policy model, so it guesses replies
+  evenly, and it never Terastallizes. The doubles heuristics of
+  [poke-env](https://github.com/hsahovic/poke-env) can use the same bridge. Keep both out of the
+  program and the build.
+- [ ] Score all opponents at limits of 50, 100, 250, 500 and 1000 ms.
+- [ ] Rate positions with more than `judge::traits`, which ignores what the benched Pokémon can do to
+  the foe and how many turns of Trick Room are left. Compare fits from 7000, 25000 and 100000 games
+  before collecting more. Judge each by matches, not by loss.
+- [ ] Learn which joint actions and replies deserve imagined battles.
+- [ ] Draw the foe's whole team from what was seen, instead of each set mostly on its own. Measure
+  how often the true set is covered, separately from strength.
+- [ ] Compare the planner's own turn model with the engine on imagined positions, then let the engine
+  settle close choices. Never copy the live battle for this.
+- [ ] Offer analysis of a saved battle: estimated chances, other joint actions and where they
+  disagree with the choice made. Label estimates as uncertain. Records stay out of training.
 - [ ] Build the page with xts once it can compile `pkmn/ps`, and drop Node from the build.
 
 ## Competitive Pokémon intelligence

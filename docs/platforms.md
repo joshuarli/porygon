@@ -173,21 +173,18 @@ scenario bytes and comparisons with the saved Showdown traces.
 
 ## Porygon Play
 
-Measured on 2026-12-22 at `9c3ff80` with rustc 1.100.1. The Linux programs were built on macOS and executed in
-Alpine 3.23.8 containers with `--network none`.
+Measured on 2026-12-22 with rustc 1.100.1 and `tactician` as the opponent. The Linux figures are from
+`0cabf73`. Those programs were built on macOS and executed in Alpine 3.23.8 containers with
+`--network none`.
 
 | Target | Program | Tests | Service |
 | --- | ---: | --- | --- |
-| `aarch64-apple-darwin` | 6820464 bytes | Passed, with four whole browser battles | Served offline |
-| `aarch64-unknown-linux-musl` | 6731744 bytes | Passed | Served offline |
-| `x86_64-unknown-linux-musl` | 7602736 bytes | Passed on Threadripper | Served offline |
+| `aarch64-apple-darwin` | 6854704 bytes | Passed, with four whole browser battles | Served offline |
+| `aarch64-unknown-linux-musl` | 6766040 bytes | Passed | Served offline |
+| `x86_64-unknown-linux-musl` | 7646256 bytes | Passed on Threadripper | Served offline |
 
 On Linux the service listened on 127.0.0.1 only, sent page files identical to the build and exited
 with status 143 on SIGTERM. No browser was run on Linux.
-
-At `8eb130b`, which adds `foresight`, all tests passed again on macOS. On arm64 Linux only the
-`process`, `planner` and `service` tests were repeated, and they passed. x86_64 was not repeated.
-`tactician` came later and has only been tested on macOS.
 
 To repeat this, set the linkers as above, build the page with `make play-build`, then run:
 
@@ -196,20 +193,28 @@ cargo build --release --locked --manifest-path play/Cargo.toml --target-dir play
 cargo test --release --locked --manifest-path play/Cargo.toml --target-dir play/target --target "$target" --no-run
 ```
 
-These macOS figures come from a busy host, so they are upper estimates. The host was about twice as
-busy for `tactician`. In that run it took about half as long as `foresight`.
-
 | Measurement | Value |
 | --- | ---: |
 | Build from a fresh clone, sources already downloaded, network blocked | 10.0 s |
 | Repeated `make play-build` | 0.41 s |
-| `search` decision in Random Doubles, median | 62 ms |
-| `search` decision in Random Doubles, p95 | 133 ms |
-| `search` decision in Random Doubles, longest | 265 ms |
-| `foresight` decision in Random Doubles, median | 107 ms |
-| `foresight` decision in Random Doubles, p95 | 211 ms |
-| `foresight` decision in Random Doubles, longest | 415 ms |
-| `tactician` decision in Random Doubles, median | 123 ms |
-| `tactician` decision in Random Doubles, p95 | 271 ms |
-| `tactician` decision in Random Doubles, longest | 620 ms |
 | Page script, plain and gzip | 1409674 and 315080 bytes |
+
+One `tactician` choice in Random Doubles took this long under the default limit of one second, over
+15 mirrored pairs against `heuristic` from seed 7301, one game at a time:
+
+| Host | CPU, mean | Median | p95 | Longest |
+| --- | ---: | ---: | ---: | ---: |
+| M5 Max, macOS | 31 ms | 38 ms | 60 ms | 79 ms |
+| M5 Max, arm64 Linux container | 40 ms | 48 ms | 75 ms | 96 ms |
+| Threadripper, x86_64 Linux container | 53 ms | 63 ms | 101 ms | 125 ms |
+
+The Mac also ran other work, but had idle cores. The planner checks its limit after each imagined
+battle, so a choice can run over by one of them. With a limit of 50 ms the longest overrun on macOS
+was 0.8 ms for `tactician`, 3.1 ms for `foresight` and 2.4 ms for `search`. For `tactician` it was
+1.3 ms on arm64 Linux and 2.1 ms on x86_64 Linux. To repeat a row:
+
+```sh
+PLAY_STRENGTH_THREADS=1 PLAY_STRENGTH_PAIRS=15 PLAY_STRENGTH_SEED=7301 \
+  PLAY_STRENGTH_MATCHES="tactician@1000:heuristic tactician@50:heuristic" \
+  cargo test --release --test strength -- --ignored --nocapture
+```

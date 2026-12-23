@@ -246,7 +246,7 @@ mod tests {
         };
         assert_eq!(parse_line("--seed=18446744073709551615 --port=8080"), Ok(Invocation::Play(spaced.clone())));
         assert_eq!(spaced.seed, Some(MatchSeed(u64::MAX)));
-        assert_eq!((spaced.agent, spaced.budget), (AgentKind::Search, Duration::from_secs(1)));
+        assert_eq!((spaced.agent, spaced.budget), (AgentKind::Tactician, Duration::from_secs(1)));
         assert_eq!((spaced.format.as_str(), spaced.open_browser), ("gen9randomdoublesbattle", true));
     }
 

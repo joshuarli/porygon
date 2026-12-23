@@ -20,9 +20,9 @@ use crate::planner::Style;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentKind {
     #[default]
-    Search,
-    Foresight,
     Tactician,
+    Foresight,
+    Search,
     Heuristic,
     MaxPower,
     Random,
@@ -30,7 +30,7 @@ pub enum AgentKind {
 
 impl AgentKind {
     pub const ALL: [Self; 6] =
-        [Self::Search, Self::Foresight, Self::Tactician, Self::Heuristic, Self::MaxPower, Self::Random];
+        [Self::Tactician, Self::Foresight, Self::Search, Self::Heuristic, Self::MaxPower, Self::Random];
 
     pub fn id(self) -> &'static str {
         match self {

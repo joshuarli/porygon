@@ -31,9 +31,9 @@ Ctrl-C stops the service and abandons an unfinished battle.
 
 | ID | Play |
 | --- | --- |
-| `search` (default) | Tries every joint action of its two active Pokémon in the same imagined battles, up to three turns ahead. It draws your hidden sets from the format's own generator |
+| `tactician` (default) | Plays like `foresight`, but you expect its plans when you search. It imagines one turn and rates the position with weights fitted to the results of its own games |
 | `foresight` | Plays like `search`, but in half of the imagined battles you search for your own best reply too |
-| `tactician` | Plays like `foresight`, but you expect its plans when you search. It imagines one turn and rates the position with weights fitted to the results of its own games |
+| `search` | Tries every joint action of its two active Pokémon in the same imagined battles, up to three turns ahead. It draws your hidden sets from the format's own generator |
 | `heuristic` | Scores each active Pokémon's moves and switches on its own by type and estimated damage |
 | `max-power` | Uses the strongest move against a random foe |
 | `random` | Picks a random legal action |
@@ -41,32 +41,34 @@ Ctrl-C stops the service and abandons an unfinished battle.
 Each opponent reads only its own side's Showdown channel, as a player would. None of them is the
 Gen 9 OU singles champion, which does not play doubles.
 
-Mirrored games gave these scores. Both sides played each pair of teams once.
+Mirrored games gave these scores. A pair is one seed and its two teams, played once each way round.
+The interval treats the pair as the unit, since its two games share their teams.
 
-| Format | Match | Score | 95% interval | Games | Seed |
+| Format | Match | Score | 95% interval | Pairs | Seed |
 | --- | --- | ---: | --- | ---: | ---: |
-| Random Doubles | `tactician` against `foresight` | 0.575 | 0.544 to 0.605 | 1000 | 7201 |
-| Random Doubles | `tactician` against `search` | 0.668 | 0.638 to 0.696 | 1000 | 7205 |
-| Random Doubles | `tactician` against `heuristic` | 0.911 | 0.892 to 0.927 | 1000 | 7202 |
-| Random Doubles | `foresight` against `search` | 0.634 | 0.604 to 0.663 | 1000 | 7001 |
-| Random Doubles | `foresight` against `heuristic` | 0.893 | 0.872 to 0.911 | 1000 | 7002 |
-| Random Doubles | `search` against `heuristic` | 0.914 | 0.895 to 0.930 | 1000 | 31 |
-| Random Battle | `tactician` against `foresight` | 0.721 | 0.692 to 0.748 | 1000 | 7203 |
-| Random Battle | `tactician` against `heuristic` | 0.808 | 0.782 to 0.831 | 1000 | 7204 |
-| Random Battle | `foresight` against `search` | 0.679 | 0.649 to 0.707 | 1000 | 7003 |
-| Random Battle | `search` against `heuristic` | 0.687 | 0.658 to 0.715 | 1000 | 0 |
+| Random Doubles | `tactician` against `foresight` | 0.575 | 0.527 to 0.624 | 500 | 7201 |
+| Random Doubles | `tactician` against `search` | 0.668 | 0.621 to 0.715 | 500 | 7205 |
+| Random Doubles | `tactician` against `heuristic` | 0.911 | 0.881 to 0.940 | 500 | 7202 |
+| Random Doubles | `foresight` against `search` | 0.634 | 0.588 to 0.681 | 500 | 7001 |
+| Random Doubles | `foresight` against `heuristic` | 0.893 | 0.861 to 0.925 | 500 | 7002 |
+| Random Doubles | `search` against `heuristic` | 0.914 | 0.886 to 0.942 | 500 | 31 |
+| Random Battle | `tactician` against `foresight` | 0.721 | 0.676 to 0.766 | 500 | 7203 |
+| Random Battle | `tactician` against `heuristic` | 0.808 | 0.766 to 0.850 | 500 | 7204 |
+| Random Battle | `foresight` against `search` | 0.679 | 0.633 to 0.726 | 500 | 7003 |
+| Random Battle | `search` against `heuristic` | 0.689 | 0.640 to 0.738 | 500 | 0 |
 
 The scores compare Porygon's own agents. No game against a strong human or another doubles engine
 has been measured. All three searches assume random-battle levels and one of each species per team, so their
 results do not carry over to other formats.
 
-In the row with seed 7201 the 95th percentile of decision times was 271 ms for `tactician` and 515 ms
-for `foresight`. In the row with seed 7001 it was 211 ms for `foresight` and 132 ms for `search`. Both
-ran without a time limit on an 18-thread Apple silicon Mac that was busy with other work, more so in
-the first.
+These games had no time limit, so the work per choice is fixed and the games repeat exactly. The
+[platform record](platforms.md#porygon-play) lists decision times. `tactician` stops by itself long
+before the default limit of one second, so a longer limit does not make it stronger.
 
 To repeat a row, set its match and seed and run this in `play/`. Random Battle rows also need
-`PLAY_STRENGTH_FORMAT=gen9randombattle`.
+`PLAY_STRENGTH_FORMAT=gen9randombattle`. Write `tactician@100:foresight@100` to give both sides
+100 ms per choice. `PLAY_STRENGTH_RECEIPTS` names a directory for the result of every pair and the
+choices of every game. The pair results behind the table are in `play/evidence/strength`.
 
 ```sh
 PLAY_STRENGTH_PAIRS=500 PLAY_STRENGTH_MATCHES=foresight:search PLAY_STRENGTH_SEED=7001 \
