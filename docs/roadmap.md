@@ -79,6 +79,9 @@ Work in this order:
 3. [ ] Draw the frontier with less search and no learning. Play unrestricted `strategist` against itself with
    fewer imagined foe searches, fewer battles in each and the reduced search of self-play, at about one half, one
    quarter and one tenth of the CPU. A student has to beat this line, not only the unrestricted planner.
+   Written before the first game: seven variants play 128 pairs each on seed 9301, two for one half, two for one
+   quarter and three for about one tenth. The best score of each group then plays 192 pairs on the fresh seed
+   9302, and only those count as the line. Four workers, no screen above 0.5 CPU-hours, 2.5 in all.
 4. [ ] Teach a small policy the foe's reply. The labels are the replies that `strategist` already searches for.
    Split them by game. Use the policy in place of both imagined searches, then only where it is unsure.
 5. [ ] Teach a ranking of the planner's own joint actions the same way, and spend battles where the ranking and
