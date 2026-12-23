@@ -268,6 +268,14 @@ not the quiet measurement that Must 4 asks for. The four matches took 4.63 CPU-h
 | Random Battle, 9811 | 0.609 [0.573, 0.644] | 2.43 ms, 50.96 ms | 4.8% | 3.8 ms |
 | Random Battle, 9812 | 0.593 [0.556, 0.629] | 2.69 ms, 56.84 ms | 4.7% | 4.2 ms |
 
+Must 3 is under way from seed 9821. Must 4 is half measured. Peak memory over 8 pairs against `heuristic`, one game
+at a time, was 11.6 to 12.0 MiB for `ace` and 13.4 to 14.0 MiB for `strategist`, in both formats. Its p95 waits for a
+quiet host.
+
+Must 5 passes with `ace` as the default opponent: `make play-check` on macOS, and the test suite of both musl
+targets in Alpine 3.23 without a network (x86_64 ran under emulation on the Mac). Eight pairs of `ace:heuristic` from seed
+9500 in each format gave the same choices, move for move, on all three targets.
+
 ### Stretch 8: Foul Play in Random Battle
 
 The pinned offline Foul Play can play `gen9randombattle` through `tools/foul_play_rival.py`. It normally downloads its
