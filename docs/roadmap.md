@@ -4,11 +4,13 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-**winding down** at the owner's request. Competitive Pokémon intelligence remains open. Last accepted on `main` is `592e116`. The affected suites and completed replays are green. No jobs or other checkouts remain. Silver passed. The fitted policy scored 57.40% against v11. Gold transfer and the 55% test remain open. [Narrow missed validation](paired-search.md#narrow-validation-result). Keep its conditional transfers closed.
+**paused 2026-12-23** at the owner's request. Porygon Play and Competitive Pokémon intelligence are both open. Last accepted on `main` is `1c404ee` for Play and `592e116` for the campaign. Both were green when accepted, and only this file has changed since. No jobs remain.
 
-- **First command** on “resume the roadmap” is `git fetch origin 'refs/heads/park/20261222-*:refs/remotes/origin/park/20261222-*'`.
-- **Next slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
-- [Both direct cost checks](paired-search.md#direct-policy-cost-checks) passed. The marginal and Depth scoring windows are untouched. Keep six and eleven batches respectively.
+- **First command** on “resume the roadmap” is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default'`.
+- **Next slice** is accepting `mastermind` from `feat/play-default` at `ea73a42`, by the steps in [Porygon Play](#porygon-play). It is parked because `make play-check` fails in its review test, and the short-limit matches and the standards gate have not run. Retry once that test passes.
+- `park/20261223-play-lab` at `7462d8c` holds the search knobs for screening the next Play generation. Never merge it. Use it once `mastermind` is accepted, then delete it.
+- **Next campaign slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
+- Silver passed. The fitted policy scored 57.40% against v11. Gold transfer and the 55% test remain open. [Narrow missed validation](paired-search.md#narrow-validation-result), so keep its conditional transfers closed. [Both direct cost checks](paired-search.md#direct-policy-cost-checks) passed. The marginal and Depth scoring windows are untouched. Keep six and eleven batches respectively.
 
 Four incomplete attempts stopped at block boundaries during winddown. Resume only missing indices under the frozen budgets and order on the shared M5 Max. Withhold scores until each full verifier passes.
 - `park/20261222-tera` at `ece1fca` holds 75/128 training and 9/32 diagnostic blocks. Use `875a914` and the [Tera procedure](paired-search.md#what-spending-tera-changes) before fitting.
@@ -36,10 +38,35 @@ becomes the default when it meets all of these:
 - It does not lose ground to any older opponent. Every opponent that was once the default stays
   selectable and unchanged.
 
-Next milestone: a third generation of learning that beats `strategist` by the rules above. `strategist`
-came from two generations of self-play. Learn from its games with the search it now uses, and add
-games against unlike opponents. Six networks with other random starts scored alike, so more of the
-same data is unlikely to be enough.
+Next milestone: accept `mastermind`, the third generation of learning. It is parked complete but
+unaccepted on `feat/play-default`, with its reviews of finished battles. In matches without a time limit it
+met the rules against `strategist` with 0.652 (0.607 to 0.698) and 0.676 (0.628 to 0.725) over 500
+pairs each. It scored higher than `strategist` had against every older opponent and level with it against both
+outside agents. In Random Battle it beat `strategist` with 0.604 (0.554 to 0.654). The pair results and the
+[commands](play.md#opponents) are on the branch. To accept it, in this order:
+
+1. Make `make play-check` pass. The review test hits the 60 s read timeout of `play/tests/support/mod.rs`
+   in a debug build, probably because a review now looks one turn further. Do not weaken the test.
+2. Play the missing matches: Random Battle against `tactician` and `heuristic` from seed 9133, then
+   `mastermind@50:strategist@50`, `@100` and `@250` over 300 pairs from seed 9134 on a quiet host.
+3. Repeat the review calibration with `PLAY_REVIEW_PLAYER=heuristic`, whose published column is older.
+4. Move `#[default]` to `Mastermind` in `play/src/agents.rs` and its test in `play/src/cli.rs`. Update the
+   guide, the platform record and the qualification matrix.
+5. Run the conformance and browser checks, both Linux targets with decision times, and the standards gate
+   from `1c404ee`. Then merge.
+
+What the third generation showed, for the fourth:
+
+- Reading the last move and Fake Out correctly, with a network from 225,000 games, scored 0.638 against
+  `strategist` in quick games. The two changes were not measured apart.
+- Rating again after one simple turn, at a weight of 0.35, scored 0.548 against the same network without it.
+  A weight of 1 scored 0.437. Imagining the foe's search in every battle gained against strong
+  opponents and lost five points against `heuristic`. Screen against weak opponents too.
+- Wider networks, sixteen more inputs per Pokémon and distilling five networks gained nothing.
+- Random error of 0.03 in the rating of each action pair cut the score to 0.379, so consistent ratings matter.
+- Over 500 taped games the imagined sets held the real item at 99.98% of decisions, a hidden move at 99.7%
+  and the whole set at 98.1%. The odds are too sure: an item given 74% was right 60% of the time. Ignoring all
+  evidence about sets scored 0.493, so better beliefs are worth little here.
 
 - [ ] Find a stronger independent doubles agent. `strategist` takes more than nine points in ten from
   both in the [Play guide](play.md#opponents), so they catch regressions but cannot rank candidates.
@@ -49,8 +76,8 @@ same data is unlikely to be enough.
   Choice item locks, what a Terastallization changes against the bench, and what two partners do
   together. Judge each change by matches, not by loss.
 - [ ] Learn which joint actions and replies deserve imagined battles.
-- [ ] Draw the foe's whole team from what was seen, instead of each set mostly on its own. Measure
-  how often the true set is covered, separately from strength.
+- [ ] Draw the foe's whole team from what was seen, instead of each set mostly on its own. Correct the odds
+  that are too sure. The `beliefs` test on the branch measures both.
 - [ ] Compare the planner's own turn model with the engine on imagined positions, then let the engine
   settle close choices. Never copy the live battle for this.
 - [ ] Offer analysis of a saved battle: estimated chances, other joint actions and where they
