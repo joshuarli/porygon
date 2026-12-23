@@ -206,7 +206,8 @@ estimates are about five points too hopeful in the middle. No battle of a person
 and neither has Random Battle. This command repeats the table:
 
 ```sh
-cargo test --release --test review calibration -- --ignored --nocapture
+PLAY_REVIEW_FIRST=5000000 PLAY_REVIEW_BATTLES=200 \
+  cargo test --release --test review calibration -- --ignored --nocapture
 ```
 
 A review is not saved. Reviewed records stay in the `human-play` population, and nothing learns
