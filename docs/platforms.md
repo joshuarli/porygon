@@ -173,18 +173,21 @@ scenario bytes and comparisons with the saved Showdown traces.
 
 ## Porygon Play
 
-Measured on 2026-12-23 with rustc 1.100.1 and `strategist` as the opponent, on the revision that made it
-the default. The Linux programs were built on macOS and executed in Alpine 3.23.8 containers with
-`--network none`.
+Measured on 2026-12-23 with rustc 1.100.1 and `ace` as the opponent, on the revision that made it
+the default. The Linux programs were built on macOS and executed on the Mac in Alpine 3.23 containers with
+`--network none`, x86_64 under emulation.
 
-| Target | Program | Tests | Service |
-| --- | ---: | --- | --- |
-| `aarch64-apple-darwin` | 7052864 bytes | Passed, with four whole browser battles | Served offline |
-| `aarch64-unknown-linux-musl` | 6962080 bytes | Passed | Served offline |
-| `x86_64-unknown-linux-musl` | 7846352 bytes | Passed on Threadripper | Served offline |
+| Target | Program | Tests |
+| --- | ---: | --- |
+| `aarch64-apple-darwin` | 7267648 bytes | Passed, with four whole browser battles |
+| `aarch64-unknown-linux-musl` | 7177784 bytes | Passed |
+| `x86_64-unknown-linux-musl` | 8066512 bytes | Passed under emulation |
 
-On Linux the service listened on 127.0.0.1 only, sent page files identical to the build and exited
-with status 143 on SIGTERM. No browser was run on Linux.
+Eight pairs of `ace:heuristic` from seed 9500 in each format gave the same choices, move for move, on all three.
+
+The revision that made `strategist` the default, earlier that day, also passed on the Threadripper. On Linux its
+service listened on 127.0.0.1 only, sent page files identical to the build and exited with status 143 on SIGTERM.
+The build measurements below are from that revision. No browser was run on Linux.
 
 To repeat this, set the linkers as above, build the page with `make play-build`, then run:
 
@@ -204,6 +207,7 @@ One choice in Random Doubles took this long under the default limit of one secon
 
 | Opponent and host | CPU, mean | Median | p95 | Longest |
 | --- | ---: | ---: | ---: | ---: |
+| `ace`, M5 Max, macOS, measured apart | 4.4 ms | 4.9 ms | 8.0 ms | 10.3 ms |
 | `strategist`, M5 Max, macOS | 107 ms | 133 ms | 209 ms | 229 ms |
 | `strategist`, M5 Max, arm64 Linux container | 115 ms | 142 ms | 223 ms | 263 ms |
 | `strategist`, Threadripper, x86_64 Linux container | 192 ms | 233 ms | 374 ms | 467 ms |
@@ -211,7 +215,8 @@ One choice in Random Doubles took this long under the default limit of one secon
 | `tactician`, M5 Max, arm64 Linux container | 40 ms | 48 ms | 75 ms | 96 ms |
 | `tactician`, Threadripper, x86_64 Linux container | 53 ms | 63 ms | 101 ms | 125 ms |
 
-The Mac also ran other work, but had idle cores. The 32-thread Threadripper was busy, and that moves its
+The `ace` row is the slowest of three runs on a quiet Mac, without a time limit, over 50 pairs from seed 9851. In Random
+Battle the same runs had a p95 of 2.7 ms. For the other rows the Mac also ran other work, but had idle cores. The 32-thread Threadripper was busy, and that moves its
 figures. The `strategist` row is the slowest of three runs at a load of 11 to 20, where its p95 was 341 to
 374 ms and `tactician` beside it had 109 to 111 ms. An earlier run at a load of 22 to 27 had a p95 of
 568 ms and a longest choice of 710 ms. The planner checks its limit after it has

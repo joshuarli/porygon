@@ -10,7 +10,7 @@ Pokémon in Generation 9 Random Doubles, and both teams are new every battle.
 | `make play` | Builds what is out of date, starts the service on a free loopback port, opens the browser and starts a battle |
 | `make play SEED=42` | Fixes the first battle. Every later battle uses a fresh seed |
 | `make play AGENT=max-power` | Picks another opponent |
-| `make play BUDGET_MS=200` | Limits how long `search`, `foresight`, `tactician` or `strategist` thinks about one choice |
+| `make play BUDGET_MS=200` | Limits how long `search`, `foresight`, `tactician`, `strategist` or `ace` thinks about one choice |
 | `make play ARGS="--no-open --port 8080"` | Passes any other option of the program |
 | `make play-build` | Builds `play/target/release/porygon-play`, which `make play` runs |
 | `make play-check` | Type checks, lints and tests everything |
@@ -31,7 +31,8 @@ Ctrl-C stops the service and abandons an unfinished battle.
 
 | ID | Play |
 | --- | --- |
-| `strategist` (default) | Plays like `tactician`, but you search in three of every four battles it imagines. A small neural network rates the position from the sets and condition of every Pokémon on both teams |
+| `ace` (default) | Plays like `strategist` with about one twentieth of its computing time. A newer network rates the position, the imagined battles follow the rules more closely, and it rates its most promising plans one turn later too |
+| `strategist` | Plays like `tactician`, but you search in three of every four battles it imagines. A small neural network rates the position from the sets and condition of every Pokémon on both teams |
 | `tactician` | Plays like `foresight`, but you expect its plans when you search. It imagines one turn and rates the position with weights fitted to the results of its own games |
 | `foresight` | Plays like `search`, but in half of the imagined battles you search for your own best reply too |
 | `search` | Tries every joint action of its two active Pokémon in the same imagined battles, up to three turns ahead. It draws your hidden sets from the format's own generator |
@@ -47,6 +48,11 @@ The interval treats the pair as the unit, since its two games share their teams.
 
 | Format | Match | Score | 95% interval | Pairs | Seed |
 | --- | --- | ---: | --- | ---: | ---: |
+| Random Doubles | `ace` against `strategist` | 0.651 | 0.617 to 0.687 | 1000 | 9811 |
+| Random Doubles | `ace` against `strategist`, again | 0.643 | 0.609 to 0.678 | 1000 | 9812 |
+| Random Doubles | `ace` against `tactician` | 0.758 | 0.716 to 0.801 | 500 | 9821 |
+| Random Doubles | `ace` against `foresight` | 0.785 | 0.746 to 0.825 | 500 | 9821 |
+| Random Doubles | `ace` against `heuristic` | 0.926 | 0.900 to 0.952 | 500 | 9821 |
 | Random Doubles | `strategist` against `tactician` | 0.688 | 0.643 to 0.734 | 500 | 9111 |
 | Random Doubles | `strategist` against `tactician`, again | 0.662 | 0.615 to 0.710 | 500 | 9112 |
 | Random Doubles | `strategist` against `foresight` | 0.761 | 0.718 to 0.805 | 500 | 9113 |
@@ -58,6 +64,11 @@ The interval treats the pair as the unit, since its two games share their teams.
 | Random Doubles | `foresight` against `search` | 0.634 | 0.588 to 0.681 | 500 | 7001 |
 | Random Doubles | `foresight` against `heuristic` | 0.893 | 0.861 to 0.925 | 500 | 7002 |
 | Random Doubles | `search` against `heuristic` | 0.914 | 0.886 to 0.942 | 500 | 31 |
+| Random Battle | `ace` against `strategist` | 0.609 | 0.573 to 0.644 | 1000 | 9811 |
+| Random Battle | `ace` against `strategist`, again | 0.593 | 0.556 to 0.629 | 1000 | 9812 |
+| Random Battle | `ace` against `tactician` | 0.619 | 0.572 to 0.667 | 500 | 9821 |
+| Random Battle | `ace` against `foresight` | 0.802 | 0.763 to 0.842 | 500 | 9821 |
+| Random Battle | `ace` against `heuristic` | 0.807 | 0.767 to 0.848 | 500 | 9821 |
 | Random Battle | `strategist` against `tactician` | 0.580 | 0.532 to 0.629 | 500 | 9114 |
 | Random Battle | `strategist` against `foresight` | 0.788 | 0.748 to 0.829 | 500 | 9114 |
 | Random Battle | `strategist` against `heuristic` | 0.784 | 0.743 to 0.826 | 500 | 9114 |
@@ -66,15 +77,18 @@ The interval treats the pair as the unit, since its two games share their teams.
 | Random Battle | `foresight` against `search` | 0.679 | 0.633 to 0.726 | 500 | 7003 |
 | Random Battle | `search` against `heuristic` | 0.689 | 0.640 to 0.738 | 500 | 0 |
 
-Two independently written agents played the same kind of pairs in Random Doubles from seed 8001:
+Two independently written agents played the same kind of pairs in Random Doubles, `ace` from seed 9821 and the
+others from seed 8001:
 
 | Match | Score | 95% interval | Pairs |
 | --- | ---: | --- | ---: |
+| `ace` against `poke-env` | 0.927 | 0.900 to 0.953 | 500 |
 | `strategist` against `poke-env` | 0.930 | 0.904 to 0.956 | 500 |
 | `tactician` against `poke-env` | 0.920 | 0.891 to 0.948 | 500 |
 | `foresight` against `poke-env` | 0.926 | 0.899 to 0.953 | 500 |
 | `search` against `poke-env` | 0.940 | 0.914 to 0.964 | 500 |
 | `heuristic` against `poke-env` | 0.515 | 0.466 to 0.564 | 500 |
+| `ace` against `showdown-brain` | 0.978 | 0.961 to 0.991 | 500 |
 | `strategist` against `showdown-brain` | 0.978 | 0.961 to 0.991 | 500 |
 | `tactician` against `showdown-brain` | 0.975 | 0.958 to 0.989 | 500 |
 | `heuristic` against `showdown-brain` | 0.778 | 0.735 to 0.821 | 500 |
@@ -86,12 +100,13 @@ one turn ahead with a model learned from replays. Its published files lack its m
 replies, so it treats replies as equally likely. It never Terastallizes. It also picked at random
 in 9% of its choices, mostly when only one of its Pokémon was left. Both agents are too weak
 to rank the searching opponents. No game against a strong human or a strong doubles engine has been
-measured. All four searches assume random-battle levels and one of each species per team, so their
+measured. All five searches assume random-battle levels and one of each species per team, so their
 results do not carry over to other formats.
 
 These games had no time limit, so the work per choice is fixed and the games repeat exactly. The
-[platform record](platforms.md#porygon-play) lists decision times. `strategist` uses about three times
-the computing time of `tactician`. Both stop by themselves before the default limit of one second, so a
+[platform record](platforms.md#porygon-play) lists decision times. In its matches against `strategist`, `ace` used 4.6% of
+that opponent's computing time in Random Doubles and at most 4.8% in Random Battle. `strategist` uses about three times
+the computing time of `tactician`. All three stop by themselves before the default limit of one second, so a
 longer limit does not make them stronger. With the same short limit for both, `strategist` kept its lead
 over `tactician` in Random Doubles from seed 9115:
 
@@ -104,14 +119,28 @@ over `tactician` in Random Doubles from seed 9115:
 To repeat a row, set its match and seed and run this in `play/`. Random Battle rows also need
 `PLAY_STRENGTH_FORMAT=gen9randombattle`. Write `tactician@100:foresight@100` to give both sides
 100 ms per choice. `PLAY_STRENGTH_RECEIPTS` names a directory for the result of every pair and the
-choices of every game. The pair results behind the tables are in `play/evidence/strength`.
+choices of every game. The pair results behind the tables are in `play/evidence/strength`, and those of `ace` in
+`play/evidence/unified`. A run plays on four threads unless `PLAY_STRENGTH_THREADS` says otherwise.
 
 ```sh
 PLAY_STRENGTH_PAIRS=500 PLAY_STRENGTH_MATCHES=foresight:search PLAY_STRENGTH_SEED=7001 \
   cargo test --release --test strength -- --ignored --nocapture
 ```
 
-The outside agents run in `tools/doubles_rival.py`, in a Python process that reads only its own side's
+Foul Play, an independent search bot for singles, played `ace` in Random Battle from seed 9841. The number in its name is
+how many milliseconds it searches each imagined battle. Its default is 100:
+
+| Match | Score | 95% interval | Pairs | CPU a choice, `ace` and Foul Play |
+| --- | ---: | --- | ---: | ---: |
+| `ace` against `foul-play-1` | 0.517 | 0.467 to 0.567 | 500 | 2.6 and 29.8 ms |
+| `ace` against `foul-play-100` | 0.324 | 0.261 to 0.386 | 250 | 2.2 and 232.2 ms |
+
+About 27 ms of each Foul Play choice is its Python, whatever it searches. It reads set statistics drawn from this
+repository's own generator. Its search is timed, so its games do not repeat exactly. It runs in `tools/foul_play_rival.py`,
+outside the program and its build. Name a Python 3.12 with `poke-engine` 0.0.48 in `PLAY_RIVAL_PYTHON` and the pinned
+Foul Play checkout in `PLAY_RIVAL_FOUL`, then use `ace:foul-play-1` as the match.
+
+The doubles agents run in `tools/doubles_rival.py`, in a Python process that reads only its own side's
 channel. They are not part of the program or its build. Both are MIT licensed. Install `poke-env`
 0.17.0 and `lightgbm` 4.7.0 in a Python 3.13 environment, name that Python in `PLAY_RIVAL_PYTHON` and
 the showdown-brain checkout in `PLAY_RIVAL_BRAIN`, then use `tactician:poke-env` or
@@ -137,6 +166,10 @@ positions after it. In quick mirrored games against `tactician`, four networks t
 averaged 0.521 after 7000 games, 0.537 after 25000 and 0.563 after 100000. Six taught on the mix after
 100000 averaged 0.596. `strategist` is the best of six networks that differ only in their random start.
 It won that place on one set of battles and repeated the score on another.
+
+The network of `ace` is `play/src/planner/mastermind.net`. It has the same shape and learned from 325000 games:
+the 200000 above, 25000 of `strategist` from game 1600000, and 100000 of an earlier network from game
+1700000. All were Random Doubles. The same network plays Random Battle.
 
 Three commands repeat the process in the directory `PLAY_LEARN` names. The first plays the games of one
 tape, the second trains a network and the third plays it against `tactician`:
@@ -170,7 +203,7 @@ that directory or this format.
 - `play/src/session.rs` owns the battle through the pinned Pikapro engine.
 - `play/src/table.rs` runs one referee thread and one opponent thread per battle.
 - `play/src/http.rs` serves the page and the [session contract](battle-contract.md#porygon-play-sessions).
-- `play/src/planner.rs` holds the four searching opponents.
+- `play/src/planner.rs` holds the five searching opponents.
 - `play/web/src` is the page, in plain TypeScript without a framework.
 - `vendor/pkmn-ps` holds the [vendored client sources](../vendor/pkmn-ps/VENDORED.md) that read the
   protocol, track visible state and build choices.

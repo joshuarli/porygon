@@ -4,11 +4,11 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-**active 2026-12-23** on `feat/unified-ai` (`.work/wt/unified`). Building one unified native Rust AI (one agent ID, one planner code path, one set of weights) for `gen9randombattle` (singles) and `gen9randomdoublesbattle` (doubles). Budget: 40 CPU-hours total (12 CPU-hours reserved for qualification, adjusted once qualification cost is measured), at most four workers (`PLAY_LEARN_THREADS` and `PLAY_STRENGTH_THREADS`). Last accepted on `main` is `3b016f8`. No paid compute.
+**idle 2026-12-23**. The [Unified AI plan](#unified-ai-plan) is complete: `ace` is the default opponent of Porygon Play in both games. It passed every Must on its first qualification attempt for about 20.7 of 40 CPU-hours. Of its stretch goals, 5% of the CPU passed, parity with unrestricted `mastermind` passed in singles only, and Foul Play at its default search beat it. No paid compute. At most four workers across all lanes on the owner's Mac.
 
 - **First command** on resume is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default' 'refs/heads/feat/unified-ai:refs/remotes/origin/feat/unified-ai'`.
-- **Current slice** is [Unified AI plan](#unified-ai-plan) step F. `ace` is frozen and plays [qualification attempt 1](#qualification-attempt-1).
-- `mastermind` waits on `feat/play-default` at `ea73a42`, with its steps in [Porygon Play](#porygon-play). Accept `mastermind` itself only if its remaining roadmap steps are cheap or the unified candidate depends on them; fix the cause of its failing review test rather than weakening the test.
+- **Next slice of Porygon Play** is [Compute efficiency](#compute-efficiency) item 7: self-play with `ace`. In singles the gap to close is [Foul Play](#stretch-8-foul-play-in-random-battle), which looks further ahead. The measured line of score against CPU is under [qualification](#qualification-attempt-1).
+- `mastermind` waits on `feat/play-default` at `ea73a42`, with its steps in [Porygon Play](#porygon-play). `ace` does not depend on it. Fix the cause of its failing review test rather than weakening the test.
 - `park/20261223-play-learn` at `df9e49b` holds the self-play tapes and networks. Never merge it. Its `play/learn-data/README.md` says who played each tape and which games no commit can repeat. Note: tape `1500000.tape` holds 50,000 `gen9randombattle` games played by `tactician`, and the remaining 14 tapes hold 327,000 `gen9randomdoublesbattle` games.
 - `park/20261223-play-lab` at `7462d8c` holds the earlier search knobs. Never merge it. Delete it after item 4 of [Compute efficiency](#compute-efficiency).
 - **Next campaign slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
@@ -77,11 +77,9 @@ Work in this order:
    `play/learn-data/restore.sh DIR`, then set `PLAY_LEARN` to `DIR`.
 2. [x] Profile one worker. The result is above.
 3. [x] Draw the frontier with less search and no learning. The result is [below](#the-line-without-learning).
-4. [ ] Teach a small policy the foe's reply. First play the reduced search against `strategist` for 1000 pairs on
-   each of two fresh seeds, about 1.2 CPU-hours a seed. If it meets the score target below, it is already the
-   cheap agent, and the policy has to be stronger at the same CPU rather than equal to `strategist`. At 1000 pairs
-   the interval is about 0.03 either way, so it passes only with a score near 0.48 or more. The labels are the
-   replies that `strategist` already searches for. Split them by game. Use the policy in place of both imagined
+4. [ ] Teach a small policy the foe's reply. `ace` is already the cheap agent: it meets every target below without a
+   policy, by [qualification](#qualification-attempt-1). So the policy has to beat `ace` at the same CPU rather than equal
+   `strategist`. The labels are the replies that `strategist` already searches for. Split them by game. Use the policy in place of both imagined
    searches, then only where it is unsure.
 5. [ ] Teach a ranking of the planner's own joint actions the same way, and spend battles where the ranking and
    the search disagree or the best two are close.
@@ -236,9 +234,9 @@ variant's. L9 took about 5.2 ms of CPU a choice in doubles and 2.1 ms in singles
 - Exact changes in `fa00aac` cut cycles per choice by 12% in doubles and 19% in singles. `strategist` shares them.
 - Failed: remembering the best damage per imagined battle. Choices stayed identical, but instructions fell 1% in doubles
   and rose 7% in singles. It was removed.
-- Steps D and E wait. No screen shows a singles gap for them to close.
+- Steps D and E were not needed. No screen showed a singles gap for them to close.
 
-Spent so far: 3.7 CPU-hours, 3.52 of them in the receipts of `play/evidence/unified`.
+Steps A to C took 3.7 CPU-hours, 3.52 of them in the receipts of `play/evidence/unified`.
 
 ### Qualification attempt 1
 
@@ -282,11 +280,11 @@ is `ace` minus `strategist`. Its lower bound has to be above -0.05. The 16 match
 | Random Battle, `tactician` | 0.619 | 0.591 | +0.028 [-0.011, +0.067] | 2.67 ms, 54.10 ms |
 | Random Battle, `foresight` | 0.802 | 0.787 | +0.015 [-0.018, +0.048] | 2.60 ms, 56.58 ms |
 
-Must 4 is half measured. The p95 test is fixed before it runs: `ace:heuristic` in each format, 50 pairs from seed 9851,
-one game at a time, three times. A run counts when `perf-gate-ready` passes before it and `perf-gate-ready -1` after it,
-and the slowest of the three has to stay under 10 ms. Peak memory over 8 pairs against `heuristic`, one game
-at a time, was 11.6 to 12.0 MiB for `ace` and 13.4 to 14.0 MiB for `strategist`, in both formats. Its p95 waits for a
-quiet host.
+Must 4 passes. The p95 test was fixed before it ran: `ace:heuristic` in each format, 50 pairs from seed 9851, one game at
+a time, until three runs had `perf-gate-ready` pass before and `perf-gate-ready -1` after. The slowest p95 was 8.02 ms in
+Random Doubles and 2.73 ms in Random Battle. Six more runs did not count because other work began during them:
+five in doubles, with a p95 of 7.98 to 8.16 ms, and one in singles with 2.72 ms. Peak memory over 8 pairs against `heuristic`, one game at a time, was 11.6 to
+12.0 MiB for `ace` and 13.4 to 14.0 MiB for `strategist`, in both formats.
 
 Must 5 passes with `ace` as the default opponent: `make play-check` on macOS, and the test suite of both musl
 targets in Alpine 3.23 without a network (x86_64 ran under emulation on the Mac). Eight pairs of `ace:heuristic` from seed
@@ -326,14 +324,14 @@ They took 2.05 CPU-hours of 2.5, without a refused choice.
 | `ace:foul-play-100` | 0.324 [0.261, 0.386] | 2.18 ms, 232.21 ms |
 
 `ace` holds level with Foul Play that spends 12 times its CPU, nearly all of it Python, and loses to its default search.
-At equal CPU Foul Play is clearly stronger than `mastermind`: past a few milliseconds a choice, its deeper search uses the
-time better than more imagined battles do. Foul Play knew the set statistics of the generator, as `ace` does. Its search
+At about equal CPU Foul Play is clearly stronger than `mastermind`. The likely reason, untested, is that it looks many
+turns ahead where `mastermind` imagines more battles. Foul Play knew the set statistics of the generator, as `ace` does. Its search
 is timed, so these games do not repeat exactly.
 
 ## Porygon Play
 
 An independent Tier 3 lane. It does not change [Competitive Pokémon intelligence](#competitive-pokémon-intelligence),
-its seeds or its evidence. `make play` runs a local Random Doubles battle against `strategist`. The
+its seeds or its evidence. `make play` runs a local Random Doubles battle against `ace`. The
 [Play guide](play.md) describes it.
 
 The aim is a doubles opponent that keeps getting stronger at the same decision time. A candidate
@@ -346,8 +344,10 @@ becomes the default when it meets all of these:
 - It does not lose ground to any older opponent. Every opponent that was once the default stays
   selectable and unchanged.
 
-Next milestone, after [Compute efficiency](#compute-efficiency) items 1 to 4: accept `mastermind`, the third generation of learning. It is parked complete but
-unaccepted on `feat/play-default`, with its reviews of finished battles. In matches without a time limit it
+`mastermind`, the third generation of learning, is parked complete but unaccepted on `feat/play-default`, with its
+reviews of finished battles. Its network and rules already play as `ace`, for one twenty-sixth of its CPU. The full
+search is stronger only in Random Doubles, by 0.531 to 0.469, and it was measured against `strategist` as the default.
+Accepting it is optional now, for its reviews or for that margin. In matches without a time limit it
 met the rules against `strategist` with 0.652 (0.607 to 0.698) and 0.676 (0.628 to 0.725) over 500
 pairs each. It scored higher than `strategist` had against every older opponent and level with it against both
 outside agents. In Random Battle it beat `strategist` with 0.604 (0.554 to 0.654). The pair results and the
