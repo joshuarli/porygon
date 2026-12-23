@@ -76,6 +76,10 @@ that directory or this format.
 `play` is its own Cargo workspace. Experiment manifests hash the root `Cargo.lock`, so the
 service's dependencies must not change that file.
 
+`play/web/src/decode.ts` checks what the service sends by hand. Its return types are generated from
+Rust, so a missing field fails the build. A schema library such as Effect Schema would add far more
+code to the page than the checks it replaces.
+
 Buildlib runs the build from `tasks/tasks.xsh`. Rolldown and Lightning CSS bundle the page. xts, the
 fleet's TypeScript compiler, cannot compile `pkmn/ps` yet because its grammar is too small. The
 fleet's Rolldown fork has no native command line, so the build uses the npm package, which needs
