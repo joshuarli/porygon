@@ -282,7 +282,9 @@ is `ace` minus `strategist`. Its lower bound has to be above -0.05. The 16 match
 | Random Battle, `tactician` | 0.619 | 0.591 | +0.028 [-0.011, +0.067] | 2.67 ms, 54.10 ms |
 | Random Battle, `foresight` | 0.802 | 0.787 | +0.015 [-0.018, +0.048] | 2.60 ms, 56.58 ms |
 
-Must 4 is half measured. Peak memory over 8 pairs against `heuristic`, one game
+Must 4 is half measured. The p95 test is fixed before it runs: `ace:heuristic` in each format, 50 pairs from seed 9851,
+one game at a time, three times. A run counts when `perf-gate-ready` passes before it and `perf-gate-ready -1` after it,
+and the slowest of the three has to stay under 10 ms. Peak memory over 8 pairs against `heuristic`, one game
 at a time, was 11.6 to 12.0 MiB for `ace` and 13.4 to 14.0 MiB for `strategist`, in both formats. Its p95 waits for a
 quiet host.
 
@@ -314,6 +316,19 @@ search, so it cannot play at the CPU of `ace`. Fixed before play, all from seed 
 | `ace:foul-play-1` | 500 | The least CPU it can use | 0.4 |
 | `mastermind:foul-play-20` | 250 | The same network and code as `ace` at about equal CPU | 0.7 |
 | `ace:foul-play-100` | 250 | Its default search | 1.4 |
+
+They took 2.05 CPU-hours of 2.5, without a refused choice.
+
+| Match | Score of the first | CPU a choice, first and second |
+| --- | --- | ---: |
+| `ace:foul-play-1` | 0.517 [0.467, 0.567] | 2.57 ms, 29.76 ms |
+| `mastermind:foul-play-20` | 0.348 [0.281, 0.415] | 72.05 ms, 64.81 ms |
+| `ace:foul-play-100` | 0.324 [0.261, 0.386] | 2.18 ms, 232.21 ms |
+
+`ace` holds level with Foul Play that spends 12 times its CPU, nearly all of it Python, and loses to its default search.
+At equal CPU Foul Play is clearly stronger than `mastermind`: past a few milliseconds a choice, its deeper search uses the
+time better than more imagined battles do. Foul Play knew the set statistics of the generator, as `ace` does. Its search
+is timed, so these games do not repeat exactly.
 
 ## Porygon Play
 
