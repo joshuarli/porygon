@@ -41,7 +41,7 @@ fn attack_score(world: &World, dex: &Dex, from: Place, id: MoveId, target: Optio
     let places = turn::reached(world, dex, from, id, target);
     let priority = damage::priority(world, from, data, id);
     let Some(user) = world.squads[from.side].at(from.slot) else { return 0.0 };
-    if matches!(id, mv::FAKE_OUT | mv::FIRST_IMPRESSION) && !user.fresh {
+    if matches!(id, mv::FAKE_OUT | mv::FIRST_IMPRESSION) && !user.opening {
         return 0.0;
     }
     let mut score = 0.0;
@@ -127,7 +127,12 @@ fn support_score(world: &World, dex: &Dex, from: Place, id: MoveId, target: Opti
             let missing = missing(aimed.hp / aimed.max_hp).min(f32::from(share.numerator) / f32::from(share.denominator));
             score += if hostile { -missing } else { missing * 1.1 };
         }
-        if let Some(status) = data.status.filter(|_| aimed.status == StatusKind::None) {
+        let clause = world.strict
+            && hostile
+            && world.squads[at.side].fighters.iter().any(|fighter| fighter.standing() && fighter.status == StatusKind::Sleep);
+        if let Some(status) = data.status.filter(|&status| {
+            aimed.status == StatusKind::None && !(clause && status == StatusId::Sleep)
+        }) {
             let worth = if status == StatusId::Sleep { 0.55 } else { 0.3 };
             score += if hostile { worth * accuracy } else { -worth };
         }
@@ -138,7 +143,7 @@ fn support_score(world: &World, dex: &Dex, from: Place, id: MoveId, target: Opti
         }
         score += match data.volatile_status {
             Some("taunt") if hostile && aimed.taunt == 0 => 0.15,
-            Some("yawn") if hostile && aimed.status == StatusKind::None => 0.25,
+            Some("yawn") if hostile && aimed.status == StatusKind::None && !clause => 0.25,
             Some("leechseed") if hostile && !aimed.seeded => 0.2,
             Some("confusion" | "encore" | "disable") if hostile => 0.12,
             _ => 0.0,

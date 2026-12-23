@@ -85,7 +85,7 @@ fn flag(set: bool) -> f32 {
     f32::from(u8::from(set))
 }
 
-fn condition(fighter: &Fighter, on_field: bool, tera_open: bool) -> [f32; STATE] {
+fn condition(fighter: &Fighter, on_field: bool, tera_open: bool, strict: bool) -> [f32; STATE] {
     let mut state = [0.0; STATE];
     let has = |kind| flag(fighter.status == kind);
     state[0] = 1.0;
@@ -103,12 +103,12 @@ fn condition(fighter: &Fighter, on_field: bool, tera_open: bool) -> [f32; STATE]
     state[14] = flag(tera_open);
     state[15] = flag(fighter.item.is_some());
     if on_field {
-        state[16] = flag(fighter.fresh);
+        state[16] = flag(if strict { fighter.opening } else { fighter.fresh });
         state[17] = flag(fighter.protect_chain > 0);
         state[18] = fighter.substitute / fighter.max_hp;
         state[19] = flag(fighter.taunt > 0);
         state[20] = flag(fighter.recharging);
-        state[21] = flag(fighter.locked.is_some());
+        state[21] = flag(if strict { fighter.moved } else { fighter.locked.is_some() });
         state[22] = flag(fighter.seeded);
         state[23] = flag(fighter.confused);
         state[24] = flag(fighter.drowsy);
@@ -213,7 +213,7 @@ pub fn see(world: &World, dex: &Dex, matchups: &Matchups) -> Seen {
         for (at, fighter) in squad.fighters.iter().enumerate().filter(|(_, fighter)| fighter.standing()) {
             let on_field = squad.active.contains(&Some(at as u8));
             seen.places[side][at] = Some(on_field);
-            seen.states[side][at] = condition(fighter, on_field, !squad.tera_used);
+            seen.states[side][at] = condition(fighter, on_field, !squad.tera_used, world.strict);
         }
         seen.sides[side] = [
             f32::from(squad.tailwind) / 4.0,
@@ -348,6 +348,10 @@ impl Net {
 
     pub fn strategist(dex: &Dex) -> Self {
         Self::parse(dex, include_bytes!("strategist.net"))
+    }
+
+    pub fn mastermind(dex: &Dex) -> Self {
+        Self::parse(dex, include_bytes!("mastermind.net"))
     }
 
     pub fn sheet(&self, world: &World, dex: &Dex) -> Sheet<'_> {

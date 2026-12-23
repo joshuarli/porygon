@@ -48,6 +48,8 @@ use world::World;
 
 /// Turns played on after the one being decided.
 const TURNS_AHEAD: usize = 2;
+/// How far `Mastermind` moves its rating towards the one it gives a turn later.
+const LATER_TRUST: f32 = 0.35;
 const REPLY_ROUNDS: [(usize, u32); 3] = [(usize::MAX, 5), (12, 8), (4, 16)];
 
 /// How the planner imagines the foe and rates where a battle leads.
@@ -63,6 +65,9 @@ pub enum Style {
     /// As `Tactician`, but the foe searches in three of four imagined battles, and a network rates the
     /// position. A foe that always searches makes for worse play against one that does not.
     Strategist,
+    /// As `Strategist`, with stricter rules in imagined worlds and a one-turn lookahead blend.
+    #[doc(hidden)]
+    Mastermind,
 }
 
 impl Style {
@@ -71,8 +76,12 @@ impl Style {
         match self {
             Self::Search => false,
             Self::Foresight | Self::Tactician => scenario % 2 == 1,
-            Self::Strategist => scenario % 4 != 3,
+            Self::Strategist | Self::Mastermind => scenario % 4 != 3,
         }
+    }
+
+    fn strict(self) -> bool {
+        self == Self::Mastermind
     }
 
     fn effort(self) -> Effort {
@@ -82,7 +91,7 @@ impl Style {
                 foreseen: 40,
                 replies: REPLY_ROUNDS,
             },
-            Self::Strategist => Effort {
+            Self::Strategist | Self::Mastermind => Effort {
                 rounds: [(usize::MAX, 6), (48, 18), (16, 50), (6, 125)],
                 foreseen: 120,
                 replies: REPLY_ROUNDS,
@@ -92,14 +101,48 @@ impl Style {
 }
 
 /// How much a decision tries.
-#[derive(Clone, Copy, Debug)]
-struct Effort {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Effort {
     /// How many joint actions are kept, and in how many more battles each is tried.
-    rounds: [(usize, u32); 4],
+    pub rounds: [(usize, u32); 4],
     /// In how many different battles the foe is imagined to search.
-    foreseen: usize,
+    pub foreseen: usize,
     /// The same as `rounds` for the foe's joint actions, when the foe searches too.
-    replies: [(usize, u32); 3],
+    pub replies: [(usize, u32); 3],
+}
+
+impl Effort {
+    /// Parses `FORESEEN_ROUNDS_REPLIES`, with each round `KEEPxBATTLES` and `all` for no limit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `spec` does not have three parts with 4 own rounds and 3 reply rounds.
+    pub fn parse(spec: &str) -> Result<Self, String> {
+        fn parse_rounds<const N: usize>(text: &str) -> Result<[(usize, u32); N], String> {
+            let found: Vec<(usize, u32)> = text
+                .split('.')
+                .map(|round| {
+                    let (keep, battles) = round
+                        .split_once('x')
+                        .ok_or_else(|| format!("expected KEEPxBATTLES, got {round}"))?;
+                    let keep = if keep == "all" {
+                        usize::MAX
+                    } else {
+                        keep.parse().map_err(|_| format!("invalid keep count: {keep}"))?
+                    };
+                    let battles = battles.parse().map_err(|_| format!("invalid battle count: {battles}"))?;
+                    Ok((keep, battles))
+                })
+                .collect::<Result<_, String>>()?;
+            found.try_into().map_err(|_| format!("expected {N} rounds in {text}"))
+        }
+        let parts: Vec<&str> = spec.split('_').collect();
+        if parts.len() != 3 {
+            return Err(format!("expected FORESEEN_ROUNDS_REPLIES, got {spec}"));
+        }
+        let foreseen = parts[0].parse().map_err(|_| format!("invalid foreseen count: {}", parts[0]))?;
+        Ok(Self { foreseen, rounds: parse_rounds(parts[1])?, replies: parse_rounds(parts[2])? })
+    }
 }
 
 pub struct Planner {
@@ -109,6 +152,7 @@ pub struct Planner {
     style: Style,
     weights: Weights,
     effort: Effort,
+    later_trust: f32,
     net: Option<Net>,
 }
 
@@ -124,34 +168,71 @@ struct Candidate {
     total: f32,
 }
 
+fn aftermath(mut world: World, dex: &Dex, joint: Joint, reply: Option<Joint>, rng: &mut BattleRng) -> World {
+    if let Some(reply) = reply {
+        turn::play(&mut world, dex, [joint, reply], rng);
+    } else {
+        for (slot, action) in joint.into_iter().enumerate() {
+            if let Action::Switch(index) = action {
+                turn::switch_in(&mut world, dex, Place { side: MINE, slot }, index);
+            }
+        }
+        turn::replace_fainted(&mut world, dex, rng);
+    }
+    world
+}
+
+fn play_on(world: &mut World, dex: &Dex, rng: &mut BattleRng) {
+    let joints = [playout::choose(world, dex, MINE, rng), playout::choose(world, dex, FOE, rng)];
+    turn::play(world, dex, joints, rng);
+}
+
 impl Planner {
     /// `fallback` answers what is not a move or a switch. Past `budget` a decision settles for
     /// the battles imagined so far.
     pub fn new(dex: &Dex, format: RandomBattle, fallback: Arc<dyn Policy>, budget: Duration, style: Style) -> Self {
-        let net = (style == Style::Strategist).then(|| Net::strategist(dex));
-        Self { prior: Prior::new(dex, format), fallback, budget, style, weights: judge::WEIGHTS, effort: style.effort(), net }
+        let net = match style {
+            Style::Strategist => Some(Net::strategist(dex)),
+            Style::Mastermind => Some(Net::mastermind(dex)),
+            _ => None,
+        };
+        let later_trust = if style == Style::Mastermind { LATER_TRUST } else { 0.0 };
+        Self {
+            prior: Prior::new(dex, format),
+            fallback,
+            budget,
+            style,
+            weights: judge::WEIGHTS,
+            effort: style.effort(),
+            later_trust,
+            net,
+        }
+    }
+
+    pub fn with_effort(mut self, effort: Effort) -> Self {
+        self.effort = effort;
+        self
+    }
+
+    pub fn with_later_trust(mut self, later_trust: f32) -> Self {
+        self.later_trust = later_trust;
+        self
     }
 
     /// The value of `joint` in one imagined battle.
     fn imagine(
         &self,
-        mut world: World,
+        world: World,
         dex: &Dex,
         sheet: Option<&Sheet<'_>>,
         joint: Joint,
         reply: Option<Joint>,
         rng: &mut BattleRng,
     ) -> f32 {
-        if let Some(reply) = reply {
-            turn::play(&mut world, dex, [joint, reply], rng);
-        } else {
-            for (slot, action) in joint.into_iter().enumerate() {
-                if let Action::Switch(index) = action {
-                    turn::switch_in(&mut world, dex, Place { side: MINE, slot }, index);
-                }
-            }
-            turn::replace_fainted(&mut world, dex, rng);
-        }
+        self.rate(aftermath(world, dex, joint, reply, rng), dex, sheet, rng)
+    }
+
+    fn rate(&self, mut world: World, dex: &Dex, sheet: Option<&Sheet<'_>>, rng: &mut BattleRng) -> f32 {
         if let Some(sheet) = sheet {
             return playout::decided(&world).unwrap_or_else(|| sheet.chance(&world, dex));
         }
@@ -162,10 +243,18 @@ impl Planner {
             if world.squads.iter().any(world::Squad::beaten) {
                 break;
             }
-            let joints = [playout::choose(&world, dex, MINE, rng), playout::choose(&world, dex, FOE, rng)];
-            turn::play(&mut world, dex, joints, rng);
+            play_on(&mut world, dex, rng);
         }
         playout::value(&world)
+    }
+
+    fn outlook(&self, mut world: World, dex: &Dex, sheet: Option<&Sheet<'_>>, rng: &mut BattleRng) -> f32 {
+        let now = self.rate(world, dex, sheet, rng);
+        if self.later_trust == 0.0 || playout::decided(&world).is_some() {
+            return now;
+        }
+        play_on(&mut world, dex, rng);
+        now + self.later_trust * (self.rate(world, dex, sheet, rng) - now)
     }
 
     /// What `side` does in `world` if it tries its likely joint actions against simple play, with
@@ -255,25 +344,27 @@ impl Policy for Planner {
             for _ in 0..battles {
                 let mut dice = BattleRng::new(Seed::fast(base + scenario));
                 scenario += 1;
-                let (world, reply) = if moving && self.style.foresees(scenario) {
+                let (world, reply) = if moving && self.effort.foreseen > 0 && self.style.foresees(scenario) {
                     let at = searches % self.effort.foreseen;
                     searches += 1;
                     if at == foreseen.len() {
-                        let world = World::imagine(view, &self.prior, &mut dice);
-                        let expected = matches!(self.style, Style::Tactician | Style::Strategist)
+                        let world = World::imagine(view, &self.prior, self.style.strict(), &mut dice);
+                        let expected = matches!(self.style, Style::Tactician | Style::Strategist | Style::Mastermind)
                             .then(|| self.searched(&world, dex, MINE, None, &mut dice));
                         foreseen.push((world, self.searched(&world, dex, FOE, expected, &mut dice)));
                     }
                     let (world, reply) = foreseen[at];
                     (world, Some(reply))
                 } else {
-                    let world = World::imagine(view, &self.prior, &mut dice);
+                    let world = World::imagine(view, &self.prior, self.style.strict(), &mut dice);
                     let reply = moving.then(|| playout::choose(&world, dex, FOE, &mut dice));
                     (world, reply)
                 };
                 let sheet = self.net.as_ref().map(|net| net.sheet(&world, dex));
                 for candidate in &mut candidates {
-                    candidate.total += self.imagine(world, dex, sheet.as_ref(), candidate.joint, reply, &mut dice.clone());
+                    let mut roll = dice.clone();
+                    let after = aftermath(world, dex, candidate.joint, reply, &mut roll);
+                    candidate.total += self.outlook(after, dex, sheet.as_ref(), &mut roll);
                 }
                 if start.elapsed() >= self.budget {
                     break 'search;
@@ -284,5 +375,22 @@ impl Policy for Planner {
             .into_iter()
             .max_by(|a, b| a.total.partial_cmp(&b.total).unwrap_or(Ordering::Equal))
             .map_or_else(|| self.fallback.choose(view, legal, rng), |best| best.choice)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effort_parses_valid_specs_and_rejects_bad_ones() {
+        let parsed = Effort::parse("18_allx6.24x10.8x16.3x24_allx2.8x4.3x8").unwrap();
+        assert_eq!(parsed.foreseen, 18);
+        assert_eq!(parsed.rounds, [(usize::MAX, 6), (24, 10), (8, 16), (3, 24)]);
+        assert_eq!(parsed.replies, [(usize::MAX, 2), (8, 4), (3, 8)]);
+        assert!(Effort::parse("18_allx6.24x10_allx2.8x4.3x8").is_err());
+        assert!(Effort::parse("18_allx6.24x10.8x16.3x24").is_err());
+        assert!(Effort::parse("bad_allx6.24x10.8x16.3x24_allx2.8x4.3x8").is_err());
+        assert!(Effort::parse("18_all.24x10.8x16.3x24_allx2.8x4.3x8").is_err());
     }
 }

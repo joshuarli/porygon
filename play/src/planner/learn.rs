@@ -171,7 +171,7 @@ struct Player<'a> {
 impl Policy for Player<'_> {
     fn choose(&self, view: &PlayerView<'_>, legal: &LegalActions, _: &mut BattleRng) -> Choice {
         if matches!(legal.request(), Request::Move) {
-            let world = World::imagine(view, self.prior, &mut BattleRng::new(Seed::fast(1)));
+            let world = World::imagine(view, self.prior, false, &mut BattleRng::new(Seed::fast(1)));
             self.seen.lock().expect("no panics").insert(view.public.turn, world);
         }
         let at = self.tape.lock().expect("no panics").next().expect("a choice for every request");

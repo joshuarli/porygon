@@ -13,6 +13,7 @@ use pikapro::data::Nature;
 use pikapro::data::SpeciesId;
 use pikapro::data::Stat;
 use pikapro::data::Type;
+use pikapro::data::gen9::items as item;
 use pikapro::state::SideCondition;
 use pikapro::state::Terrain;
 use pikapro::state::Weather;
@@ -62,11 +63,17 @@ pub struct Fighter {
     pub protect_chain: u8,
     /// It has not had a full turn on the field.
     pub fresh: bool,
+    /// This is the first turn it can move in since it came out.
+    pub opening: bool,
+    /// It has used a move since it came out.
+    pub moved: bool,
     pub recharging: bool,
     pub taunt: u8,
     pub seeded: bool,
     pub confused: bool,
     pub drowsy: bool,
+    /// It will be drowsy next turn.
+    pub yawned: bool,
 }
 
 impl Default for Fighter {
@@ -90,11 +97,14 @@ impl Default for Fighter {
             substitute: 0.0,
             protect_chain: 0,
             fresh: true,
+            opening: true,
+            moved: false,
             recharging: false,
             taunt: 0,
             seeded: false,
             confused: false,
             drowsy: false,
+            yawned: false,
         }
     }
 }
@@ -122,11 +132,14 @@ impl Fighter {
         self.substitute = 0.0;
         self.protect_chain = 0;
         self.fresh = true;
+        self.opening = true;
+        self.moved = false;
         self.recharging = false;
         self.taunt = 0;
         self.seeded = false;
         self.confused = false;
         self.drowsy = false;
+        self.yawned = false;
         if !self.terastallized {
             self.types = species_types(dex, self.species);
         }
@@ -179,10 +192,15 @@ impl Fighter {
         fighter
     }
 
+    pub fn choice_bound(&self) -> bool {
+        self.item.is_some_and(|held| matches!(held, item::CHOICE_BAND | item::CHOICE_SCARF | item::CHOICE_SPECS))
+    }
+
     /// Applies what the log shows of an active Pokémon.
-    fn take_the_field(&mut self, active: &ActiveView) {
+    fn take_the_field(&mut self, active: &ActiveView, strict: bool) {
         self.boosts.copy_from_slice(&active.boosts[..5]);
         self.fresh = active.turns_active == 0;
+        self.opening = active.turns_active <= u8::from(strict);
         self.protect_chain = active.counters.protect_chain;
         let has = |mask| active.volatiles.has(mask);
         self.substitute = if has(PublicVolatiles::SUBSTITUTE) { self.max_hp / 4.0 } else { 0.0 };
@@ -192,8 +210,9 @@ impl Fighter {
         self.confused = has(PublicVolatiles::CONFUSION);
         self.drowsy = has(PublicVolatiles::YAWN);
         self.locked = active.locked_move.filter(|_| has(PublicVolatiles::LOCKED_MOVE | PublicVolatiles::CHARGING))
-            .or(active.choice_move)
+            .or(active.choice_move.filter(|_| !strict || self.choice_bound()))
             .or(active.encore_move.filter(|_| has(PublicVolatiles::ENCORE)));
+        self.moved = self.locked.is_some() || active.choice_move.is_some();
         if let Some(types) = active.types.filter(|_| !self.terastallized) {
             self.types = [Some(types.primary), types.secondary, None];
         }
@@ -274,6 +293,10 @@ pub struct World {
     pub terrain_turns: u8,
     pub trick_room: u8,
     pub gravity: bool,
+    /// Follows rules that older styles get wrong and keep getting wrong, so that they stay the
+    /// opponents that were measured. The largest are that only a Choice item binds its holder to one
+    /// move, and that Fake Out works on a Pokémon's first turn.
+    pub strict: bool,
 }
 
 /// The sets a format's own team generator gives each species.
@@ -382,7 +405,7 @@ impl Prior {
 
 impl World {
     /// One battle `view` allows, with the foe's hidden sets and unseen Pokémon drawn from `prior`.
-    pub fn imagine(view: &PlayerView<'_>, prior: &Prior, rng: &mut BattleRng) -> Self {
+    pub fn imagine(view: &PlayerView<'_>, prior: &Prior, strict: bool, rng: &mut BattleRng) -> Self {
         let dex = view.public.config.dex;
         let slots = usize::from(view.public.config.active).min(2);
         let field = view.field();
@@ -394,17 +417,22 @@ impl World {
             terrain_turns: CONDITION_TURNS.saturating_sub(field.terrain_turns).max(1),
             trick_room: field.trick_room.map_or(0, |turns| CONDITION_TURNS.saturating_sub(turns).max(1)),
             gravity: field.gravity.is_some(),
+            strict,
             ..Self::default()
         };
 
         let mine = &mut world.squads[MINE];
         mine.read_conditions(view.my_side());
         for mon in view.own.mons.iter() {
-            mine.fighters.push(Fighter::own(dex, mon));
+            let mut fighter = Fighter::own(dex, mon);
+            if strict && let Some(row) = view.own_row(mon.id) {
+                fighter.status_turns = view.my_side().mons[usize::from(row)].status_turns;
+            }
+            mine.fighters.push(fighter);
         }
         for slot in 0..slots.min(mine.fighters.len()) {
             mine.active[slot] = Some(slot as u8);
-            mine.fighters[slot].take_the_field(&view.my_side().slots[slot]);
+            mine.fighters[slot].take_the_field(&view.my_side().slots[slot], strict);
         }
 
         let side = view.foe_side();
@@ -419,8 +447,31 @@ impl World {
         for slot in 0..slots {
             let Some(row) = side.slots[slot].row.filter(|&row| usize::from(row) < foe.fighters.len()) else { continue };
             foe.active[slot] = Some(row);
-            foe.fighters[usize::from(row)].take_the_field(&side.slots[slot]);
+            foe.fighters[usize::from(row)].take_the_field(&side.slots[slot], strict);
         }
         world
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pikapro::data::gen9::moves as mv;
+
+    use super::*;
+
+    #[test]
+    fn only_a_choice_item_binds_a_pokemon_to_the_move_it_used() {
+        let mut active = ActiveView::default();
+        active.choice_move = Some(mv::PROTECT);
+        active.turns_active = 2;
+        let locked = |item, strict| {
+            let mut fighter = Fighter { item, ..Fighter::default() };
+            fighter.take_the_field(&active, strict);
+            assert!(fighter.moved);
+            fighter.locked
+        };
+        assert_eq!(locked(Some(item::LEFTOVERS), true), None);
+        assert_eq!(locked(Some(item::CHOICE_SCARF), true), Some(mv::PROTECT));
+        assert_eq!(locked(Some(item::LEFTOVERS), false), Some(mv::PROTECT));
     }
 }

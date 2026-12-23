@@ -91,7 +91,36 @@ impl Entrant {
         let (id, budget) = name.split_once('@').map_or((name, None), |(id, budget)| {
             (id, Some(Duration::from_millis(budget.parse().expect("a budget in milliseconds"))))
         });
-        let player = if let Some(kind) = RivalKind::from_id(id) {
+        let player = if let Some(spec) = id.strip_prefix("trial_") {
+            let (style, trust, spec) = if let Some(rest) = spec.strip_prefix("mm0_") {
+                (porygon_play::planner::Style::Mastermind, Some(0.0), rest)
+            } else if let Some(rest) = spec.strip_prefix("mm_") {
+                (porygon_play::planner::Style::Mastermind, None, rest)
+            } else if let Some(rest) = spec.strip_prefix("st_") {
+                (porygon_play::planner::Style::Strategist, None, rest)
+            } else {
+                (porygon_play::planner::Style::Strategist, None, spec)
+            };
+            let dex = Format::by_id(format).expect("a format").dex;
+            let teams = pikapro_teams::random_battle::RandomBattle::for_format(format).expect("a generator");
+            let fallback = pikapro_rl::baselines::SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
+            let mut planner = porygon_play::planner::Planner::new(
+                dex, teams, Arc::new(fallback), budget.unwrap_or(Duration::MAX), style,
+            )
+            .with_effort(porygon_play::planner::Effort::parse(spec).expect("valid trial effort"));
+            if let Some(trust) = trust {
+                planner = planner.with_later_trust(trust);
+            }
+            Player::Own(Arc::new(planner))
+        } else if id == "mastermind" {
+            let dex = Format::by_id(format).expect("a format").dex;
+            let teams = pikapro_teams::random_battle::RandomBattle::for_format(format).expect("a generator");
+            let fallback = pikapro_rl::baselines::SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
+            let planner = porygon_play::planner::Planner::new(
+                dex, teams, Arc::new(fallback), budget.unwrap_or(Duration::MAX), porygon_play::planner::Style::Mastermind,
+            );
+            Player::Own(Arc::new(planner))
+        } else if let Some(kind) = RivalKind::from_id(id) {
             assert!(budget.is_none(), "{id} takes no budget");
             Player::Outside(kind)
         } else {

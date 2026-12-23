@@ -4,13 +4,13 @@ This is the single plan for this repository: all current and future work, and th
 
 ## Status
 
-**paused 2026-12-23** at the owner's request. On resume, [Compute efficiency](#compute-efficiency) goes first. Porygon Play and Competitive Pokémon intelligence stay open behind it. Last accepted on `main` is `1c404ee` for Play and `592e116` for the campaign. Both were green when accepted, and only this file has changed since. No jobs remain.
+**active 2026-12-23** on `feat/unified-ai` (`.work/wt/unified`). Building one unified native Rust AI (one agent ID, one planner code path, one set of weights) for `gen9randombattle` (singles) and `gen9randomdoublesbattle` (doubles). Budget: 40 CPU-hours total (12 CPU-hours reserved for qualification, adjusted once qualification cost is measured), at most four workers (`PLAY_LEARN_THREADS` and `PLAY_STRENGTH_THREADS`). Last accepted on `main` is `3b016f8`. No paid compute.
 
-- **First command** on “resume the roadmap” is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default'`.
-- **Next slice** is item 4 of [Compute efficiency](#compute-efficiency), starting with the 1000-pair test of the reduced search. Start no new generation of self-play and no wider or deeper search before item 4 has a result.
-- `mastermind` waits on `feat/play-default` at `ea73a42`, with its steps in [Porygon Play](#porygon-play). It is parked because `make play-check` fails in its review test, and the short-limit matches and the standards gate have not run. Retry once that test passes.
-- `park/20261223-play-learn` at `df9e49b` holds the self-play tapes and networks. Never merge it. Its `play/learn-data/README.md` says who played each tape and which games no commit can repeat.
-- `park/20261223-play-lab` at `7462d8c` holds the search knobs for item 4 of [Compute efficiency](#compute-efficiency). Never merge it. Delete it after that.
+- **First command** on resume is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default' 'refs/heads/feat/unified-ai:refs/remotes/origin/feat/unified-ai'`.
+- **Current slice** is [Unified AI plan](#unified-ai-plan) Step A/B: internal search settings (`Effort::parse`, `trial_` entrants), baseline singles CPU measurement, and 128-pair screens of `mastermind`'s network and position reading (`mm` and `mm0`) vs `strategist` at ~10% and ~5% CPU in both formats, alongside reduced `strategist`.
+- `mastermind` waits on `feat/play-default` at `ea73a42`, with its steps in [Porygon Play](#porygon-play). Accept `mastermind` itself only if its remaining roadmap steps are cheap or the unified candidate depends on them; fix the cause of its failing review test rather than weakening the test.
+- `park/20261223-play-learn` at `df9e49b` holds the self-play tapes and networks. Never merge it. Its `play/learn-data/README.md` says who played each tape and which games no commit can repeat. Note: tape `1500000.tape` holds 50,000 `gen9randombattle` games played by `tactician`, and the remaining 14 tapes hold 327,000 `gen9randomdoublesbattle` games.
+- `park/20261223-play-lab` at `7462d8c` holds the earlier search knobs. Never merge it. Delete it after item 4 of [Compute efficiency](#compute-efficiency).
 - **Next campaign slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
 - Silver passed. The fitted policy scored 57.40% against v11. Gold transfer and the 55% test remain open. [Narrow missed validation](paired-search.md#narrow-validation-result), so keep its conditional transfers closed. [Both direct cost checks](paired-search.md#direct-policy-cost-checks) passed. The marginal and Depth scoring windows are untouched. Keep six and eleven batches respectively.
 
@@ -150,6 +150,39 @@ Rules for every experiment here:
   go to a fleet host.
 - Report score against measured CPU at several budgets. Keep every agent that no cheaper agent matches. A stronger
   agent that costs more joins that list and does not replace the others.
+
+### Unified AI plan
+
+This supersedes the ordering and target of item 4 above for the current campaign:
+
+- **Scope.** One agent ID, one planner code path, one set of weights for `gen9randombattle` and `gen9randomdoublesbattle` (battle type may be read as an input; no separate network or agent per format). Out of scope: OU/built-team formats, Grandmaster campaign and `park/20261222-*`, web UI, online play.
+- **Must (both formats):**
+  1. Mean process CPU/decision <= 10% of unrestricted `strategist` in the same match.
+  2. Beats unrestricted `strategist`: 95% pair lower bound > 0.50 on two fresh 1000-pair seeds (fallback: > 0.45 reported as parity within 0.05).
+  3. No worse than `strategist` vs `heuristic`, `tactician`, `foresight` (and in doubles `poke-env`, `showdown-brain`), 500 pairs each on same seeds, paired diff 95% lower bound > -0.05.
+  4. p95 decision time < 10 ms on quiet M5 Max; peak RSS <= `strategist`.
+  5. Unified, native Rust, no Python/Node at run time; determinism, legality, hidden-info isolation, `make play-check`, macOS arm64 + both Linux musl targets pass.
+- **Stretch (in order):**
+  6. <= 5% of `strategist` CPU with Must 2 still passing.
+  7. 95% lower bound > 0.45 vs unrestricted `mastermind` on two fresh 1000-pair seeds in both formats.
+  8. Independent strong singles opponent: check offline Foul Play on `gen9randombattle` at matched CPU.
+- **Budget & stopping rules.** Total 40 CPU-hours (max 4 workers). Reserve 12 CPU-hours for qualification (revise after measuring cost). Screens <= 128 pairs and <= 0.5 CPU-hours; anything > 5 CPU-hours requires a cheaper justifying result. Screens reject candidates and never prove parity; drop an idea after two failed screens unless a measurement explains the failure. Never tune on qualification seeds; max 3 qualification attempts on fresh seeds. Compare CPU only on a busy host; measure p95 only on a quiet host.
+- **Order of work:**
+  - A. Worktree `.work/wt/unified` on `feat/unified-ai`; internal `Effort::parse` + `trial_` entrants; keep `strategist` untouched; update roadmap and push. (Spend so far: 0.00 CPU-h.)
+  - B. Measure singles baseline CPU; screen `mastermind` network + position reading (`mm` and `mm0`) and reduced `strategist` at ~10% and ~5% CPU in both formats (128 pairs each, seed 9401). Replaces the 1000-pair reduced-`strategist` test as the next step.
+  - C. Profile best candidate; remove repeated work in `sheet()`/`Matchups::new`, `Threats::new`, incremental state updates, batched evaluation. Exact changes must match recorded choices/seeds; approximate ones need matches.
+  - D. Train one unified network on singles and doubles tapes together with per-format held-out sets (use existing `1500000.tape` + doubles tapes first; collect more singles games starting with 25,000 only if screens show a gap). Judge by matches, not loss.
+  - E. If CPU or strength still falls short, distill a small reply policy split by game (replace imagined search, then uncertainty-gated), then own joint-action ranking.
+  - F. Freeze best candidate, qualify on fresh seeds, assign its own ID, keep older opponents selectable and unchanged, set default, update docs/platform/qualification records, merge.
+
+| Step | Run | Budget (CPU-h) | Spent (CPU-h) | Result |
+| --- | --- | ---: | ---: | --- |
+| A | Setup, `Effort::parse`, `trial_` harness, identity check (4 pairs, seed 9300) | 0.05 | 0.01 | pass (`[0,0,4,0,0]`, 157.16 vs 157.92 ms CPU) |
+| A | Singles baseline `strategist:tactician` (32 pairs, seed 9400) | 0.10 | 0.05 | `strategist` 70.56 ms CPU (32 dec/player/game), `tactician` 8.72 ms, 0.531 [0.351, 0.708] |
+
+Qualification cost estimate from measured CPU: ~2.0-2.8 CPU-h per 1000-pair doubles seed vs `strategist`, ~1.25 CPU-h per 1000-pair singles seed vs `strategist` (~7.5 CPU-h for Must 2 on both formats × 2 seeds). Must 3 candidate runs on existing `strategist` seeds (9113, 9114, 8001) add ~1.5-2 CPU-h (more if re-running `strategist`). Keeping the 12 CPU-h reserve.
+
+Next command: Step B 128-pair screens in both formats on seed 9401 comparing `trial_st`, `trial_mm`, and `trial_mm0` at ~9-10% and ~5% CPU against unrestricted `strategist`.
 
 ## Porygon Play
 
