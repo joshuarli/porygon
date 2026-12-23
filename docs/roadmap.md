@@ -256,6 +256,30 @@ PLAY_STRENGTH_THREADS=2 PLAY_STRENGTH_PAIRS=1000 PLAY_STRENGTH_SEED=9811 PLAY_ST
   cargo test --release --test strength opponents_by_strength -- --ignored --nocapture
 ```
 
+Must 1 and Must 2 passed on both seeds in both formats. So did the 5% stretch goal. The host was busy, so these p95 are
+not the quiet measurement that Must 4 asks for. The four matches took 4.63 CPU-hours.
+
+| Format, seed | Score of `ace` | CPU a choice, `ace` and `strategist` | Share | p95 of `ace` |
+| --- | --- | ---: | ---: | ---: |
+| Random Doubles, 9811 | 0.651 [0.617, 0.687] | 5.32 ms, 116.15 ms | 4.6% | 10.6 ms |
+| Random Doubles, 9812 | 0.643 [0.609, 0.678] | 5.82 ms, 127.36 ms | 4.6% | 11.6 ms |
+| Random Battle, 9811 | 0.609 [0.573, 0.644] | 2.43 ms, 50.96 ms | 4.8% | 3.8 ms |
+| Random Battle, 9812 | 0.593 [0.556, 0.629] | 2.69 ms, 56.84 ms | 4.7% | 4.2 ms |
+
+### Stretch 8: Foul Play in Random Battle
+
+The pinned offline Foul Play can play `gen9randombattle` through `tools/foul_play_rival.py`. It normally downloads its
+set statistics. The adapter gives it 100,000 teams of this repository's own generator instead, so no outside data is
+used. `foul-play-MS` searches each of its two to four imagined battles for MS milliseconds, half that early on. Its
+default is 100. In a smoke test of 72 games it made no refused choice. Its own Python costs about 27 ms a choice before any
+search, so it cannot play at the CPU of `ace`. Fixed before play, all from seed 9841:
+
+| Match | Pairs | Question | Budget (CPU-h) |
+| --- | ---: | --- | ---: |
+| `ace:foul-play-1` | 500 | The least CPU it can use | 0.4 |
+| `mastermind:foul-play-20` | 250 | The same network and code as `ace` at about equal CPU | 0.7 |
+| `ace:foul-play-100` | 250 | Its default search | 1.4 |
+
 ## Porygon Play
 
 An independent Tier 3 lane. It does not change [Competitive Pokémon intelligence](#competitive-pokémon-intelligence),
