@@ -18,7 +18,8 @@ use pikapro::Seed;
 use serde::Deserialize;
 
 const BATTLES: u32 = 4;
-const WIDTHS: [&str; 4] = ["320", "390", "768", "1440"];
+const SIZES: [(&str, &str); 6] =
+    [("320", "640"), ("390", "844"), ("768", "900"), ("1024", "600"), ("1280", "720"), ("1440", "900")];
 const BATTLE_LIMIT: Duration = Duration::from_secs(600);
 
 const LOOK: &str = r"JSON.stringify({
@@ -37,7 +38,13 @@ const LOOK: &str = r"JSON.stringify({
       text: node.innerText,
     };
   }),
-  overflow: document.documentElement.scrollWidth > window.innerWidth,
+  overflow: document.documentElement.scrollWidth > window.innerWidth
+    || document.documentElement.scrollHeight > window.innerHeight,
+  outside: [...document.querySelectorAll('button, .plate, .token, #caption, #log')].filter(node => {
+    const {left, top, right, bottom, width} = node.getBoundingClientRect();
+    return width > 0 && (left < 0 || top < 0 || right > window.innerWidth || bottom > window.innerHeight);
+  }).map(node => node.outerHTML),
+  tooltip: document.querySelector('#details').hidden ? '' : document.querySelector('#details').innerText,
   ids: document.querySelectorAll('[id]').length - new Set([...document.querySelectorAll('[id]')].map(node => node.id)).size,
 })";
 
@@ -52,6 +59,8 @@ struct Page {
     arena: String,
     buttons: Vec<Clickable>,
     overflow: bool,
+    outside: Vec<String>,
+    tooltip: String,
     ids: i32,
 }
 
@@ -112,6 +121,8 @@ impl Game {
         let page: Page = serde_json::from_str(&evaluated.data.result).expect("a page");
         assert_eq!(page.trouble, "", "{page:?}");
         assert_eq!(page.ids, 0, "every id is unique");
+        assert!(!page.overflow, "the page scrolls: {page:?}");
+        assert_eq!(page.outside, Vec::<String>::new(), "everything is on screen");
         page
     }
 
@@ -206,10 +217,25 @@ fn whole_battles_can_be_played_by_clicking() {
     game.browser(&["open", &game.url]);
 
     let first = game.wait_for(|page| page.phase.as_deref() == Some("choosing"));
-    for width in WIDTHS {
-        game.browser(&["set", "viewport", width, "900"]);
-        assert!(!game.look().overflow, "the page scrolls sideways at {width} px");
+    for (width, height) in SIZES {
+        game.browser(&["set", "viewport", width, height]);
+        game.look();
     }
+    for (selector, explanation) in [
+        ("[data-move='1']", "Accuracy"),
+        ("[data-member='1']", "It is already in battle."),
+        ("#foe-active .plate", "Base stats"),
+        ("#opponent", "It sees only what a player in its place would see"),
+        ("#actions .option:last-child", "Finish choosing first."),
+    ] {
+        game.browser(&["hover", selector]);
+        let tooltip = game.look().tooltip;
+        assert!(tooltip.contains(explanation), "{selector} explains itself: {tooltip:?}");
+    }
+    game.browser(&["press", "Escape"]);
+    assert_eq!(game.look().tooltip, "", "Escape closes the tooltip");
+    game.browser(&["press", "Tab"]);
+    assert_ne!(game.look().tooltip, "", "the keyboard focus opens one too");
     game.browser(&["reload"]);
     let again = game.wait_for(|page| page.phase.as_deref() == Some("choosing"));
     assert_eq!((again.arena, again.prompt), (first.arena.clone(), first.prompt), "a reload keeps the battle");

@@ -10,43 +10,39 @@
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header class="masthead">
-  <h1 class="brand">Porygon Play</h1>
-  <div class="opponent">
-    <p><strong id="opponent-name"></strong> <span class="thinking" id="thinking" data-on="false">is thinking</span></p>
-    <p class="opponent-about" id="opponent-about"></p>
-  </div>
-  <p class="turn" id="turn"></p>
-  <button class="secondary" type="button" id="new-battle">New battle</button>
-</header>
 <p class="trouble" id="trouble"></p>
 <main class="board">
-  <section class="arena" id="arena">
-    <div class="overview">
+  <section class="arena" id="arena" aria-label="Battle">
+    <div class="hud">
       <div class="roster" id="foe-team"></div>
+      <p class="opponent" id="opponent"><strong id="opponent-name"></strong> <span class="thinking" id="thinking" data-on="false">is thinking</span></p>
+      <p class="turn" id="turn"></p>
+      <button class="secondary" type="button" id="new-battle">New battle</button>
+    </div>
+    <div class="notes" data-side="foe">
       <div class="conditions" id="foe-conditions"></div>
       <div class="conditions" id="field-conditions"></div>
     </div>
     <div class="actives" data-side="foe" id="foe-active"></div>
     <div class="actives" data-side="own" id="own-active"></div>
-    <div class="footing">
+    <div class="notes" data-side="own">
       <div class="conditions" id="own-conditions"></div>
       <p class="caption" id="caption"></p>
     </div>
   </section>
-  <section class="command">
+  <section class="command" aria-label="Your choices">
     <div class="command-head">
       <div class="command-text">
         <p class="prompt" id="prompt">Setting up the battle.</p>
         <p class="notice" id="notice"></p>
       </div>
+      <ol class="plan" id="plan"></ol>
       <div class="actions" id="actions"></div>
     </div>
-    <ol class="plan" id="plan"></ol>
     <div class="options" id="options" data-kind="moves"></div>
     <div class="team" id="own-team"></div>
   </section>
-  <section class="log" id="log"></section>
+  <section class="log" id="log" aria-label="Battle log" tabindex="0"></section>
 </main>
 <dialog class="leave" id="leave">
   <p class="prompt">Leave this battle?</p>
@@ -56,6 +52,6 @@
     <button class="primary" type="button" id="leave-confirm">Start a new battle</button>
   </div>
 </dialog>
-<div class="details" id="details" hidden></div>
+<div class="details" id="details" role="tooltip" hidden></div>
 </body>
 </html>

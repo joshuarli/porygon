@@ -8,7 +8,7 @@ import {ChoiceBuilder} from '@pkmn/view';
 import type {PlayerSlot} from '../src/contract';
 import {Observer} from '../src/observer';
 import {
-  aimedChoice, canLeaveEmpty, canSend, leaveEmpty, moveChoice, offeredBoosts, openTargets, sendChoice, usableMoves,
+  aimedChoice, canLeaveEmpty, leaveEmpty, moveChoice, offeredBoosts, openTargets, refusalToSend, sendChoice, usableMoves,
 } from '../src/options';
 
 interface Exchange {
@@ -66,7 +66,7 @@ function reachable(request: Protocol.Request, observer: Observer, steps: readonl
     ? openTargets(builder, observer).map(({location}) => aimedChoice(builder, location))
     : [
       ...usableMoves(builder).flatMap(move => [undefined, ...offeredBoosts(builder)].map(boost => moveChoice(move, boost))),
-      ...(request.side?.pokemon ?? []).flatMap((_, index) => canSend(builder, index) ? [sendChoice(builder, index)] : []),
+      ...(request.side?.pokemon ?? []).flatMap((_, index) => refusalToSend(builder, index) === undefined ? [sendChoice(builder, index)] : []),
       ...(canLeaveEmpty(builder) ? ['pass'] : []),
     ];
   return next.flatMap(step => reachable(request, observer, [...steps, step]));

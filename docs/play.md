@@ -197,4 +197,6 @@ type instead. Sounds are not played.
 - Only `gen9randomdoublesbattle` and `gen9randombattle` are offered. The
   [compatibility matrix](qualification.md#porygon-play-compatibility) shows what other formats lack.
 - An unfinished battle is lost when the service stops.
-- The page gives no type effectiveness hints.
+- The type matchups in the page's tooltips use the type chart, Terastallization and the abilities it
+  knows. They are not damage estimates.
+- Tooltips open on hover or keyboard focus, so a touch screen shows few of them.

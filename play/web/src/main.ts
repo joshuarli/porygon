@@ -1,12 +1,14 @@
 import type {Protocol} from '@pkmn/protocol';
 
 import {Arena, type Motion} from './arena';
-import {CommandPanel, idlePanel, showNotice} from './command';
-import {PROTOCOL_VERSION, type Envelope, type RecordStatus, type ServerEvent} from './contract';
+import {CommandPanel, explained, idlePanel, showNotice} from './command';
+import {PROTOCOL_VERSION, type Envelope, type OpponentInfo, type RecordStatus, type ServerEvent} from './contract';
+import {text} from './details';
 import {button, byId} from './dom';
-import {appendLog, clearLog} from './log';
+import {appendLog, clearLog, followLog} from './log';
 import {Observer, type ObservedLine} from './observer';
 import {follow, sendChoice, startNewBattle} from './service';
+import {explain, explainAlone, followPointerAndFocus, hideTooltip} from './tooltip';
 
 type Started = Extract<ServerEvent, {type: 'battle_started'}>;
 type Ended = Extract<ServerEvent, {type: 'battle_ended'}>;
@@ -20,7 +22,7 @@ type Phase =
 
 interface Game {
   id: string;
-  opponent: string;
+  opponent: OpponentInfo;
   observer: Observer;
   arena: Arena;
   phase: Phase;
@@ -58,7 +60,7 @@ function begin(id: string, started: Started): void {
   if (game) game.queue = [];
   game = {
     id,
-    opponent: started.opponent.name,
+    opponent: started.opponent,
     observer,
     arena: new Arena(observer, started.format.active_per_side),
     phase: {kind: 'waiting'},
@@ -72,9 +74,6 @@ function begin(id: string, started: Started): void {
   byId('turn').textContent = '';
   document.body.dataset['result'] = 'none';
   byId('opponent-name').textContent = started.opponent.name;
-  const budget = started.opponent.budget_ms;
-  byId('opponent-about').textContent =
-    started.opponent.description + (budget === undefined ? '' : ` It thinks for up to ${budget / 1000} s.`);
   setThinking(false);
   showPhase(game);
 }
@@ -135,17 +134,17 @@ async function showUpdate(current: Game, lines: readonly string[]): Promise<void
   const animated = live;
   if (animated) {
     idlePanel(current.observer, 'The turn is playing out.', [
-      button({class: 'secondary'}, ['Skip ahead'], () => {
+      explained(button({class: 'secondary'}, ['Skip ahead'], () => {
         current.hurrying = true;
-      }),
+      }), () => text('Skip ahead', 'Goes straight to your next choice. The log still lists everything that happened.')),
     ]);
     current.arena.offerTargets([], () => undefined);
   }
   for (const line of lines) {
     const observed = current.observer.observe(line);
     if (observed.args[0] === 'turn') byId('turn').textContent = `Turn ${observed.args[1]}`;
-    appendLog(observed.log);
-    const caption = observed.log.filter(({kind}) => kind !== 'turn').map(({text}) => text).join(' ');
+    appendLog(current.observer.battle, observed.log);
+    const caption = observed.log.filter(({kind}) => kind !== 'turn').map(entry => entry.text).join(' ');
     if (caption) byId('caption').textContent = caption;
     if (!animated || current.hurrying) continue;
     current.arena.update();
@@ -188,22 +187,23 @@ function showPhase(current: Game): void {
       break;
     }
     case 'submitting': case 'waiting':
-      idlePanel(observer, `Waiting for ${current.opponent}.`, []);
+      idlePanel(observer, `Waiting for ${current.opponent.name}.`, []);
       break;
     case 'ended':
       byId('caption').textContent = RESULTS[phase.ended.result];
       document.body.dataset['result'] = phase.ended.result;
-      idlePanel(observer, `${RESULTS[phase.ended.result]} ${recordText(phase.ended.record)}`, [
-        button({class: 'primary'}, ['New battle'], () => leave(current)),
-      ]);
+      idlePanel(observer, `${RESULTS[phase.ended.result]} ${recordText(phase.ended.record)}`, [newBattle(current)]);
       byId('notice').textContent = `Seed ${phase.ended.seed}`;
       break;
     case 'failed':
-      idlePanel(observer, `This battle had to stop: ${phase.message}.`, [
-        button({class: 'primary'}, ['New battle'], () => leave(current)),
-      ]);
+      idlePanel(observer, `This battle had to stop: ${phase.message}.`, [newBattle(current)]);
       break;
   }
+}
+
+function newBattle(current: Game): HTMLElement {
+  return explained(button({class: 'primary'}, ['New battle'], () => leave(current)),
+    () => text('New battle', 'Starts another battle with two fresh random teams.'));
 }
 
 function recordText(record: RecordStatus): string {
@@ -254,6 +254,7 @@ function halt(reason: string): void {
 
 byId('new-battle').addEventListener('click', () => {
   if (!game) return;
+  hideTooltip();
   if (game.phase.kind === 'ended' || game.phase.kind === 'failed') leave(game);
   else byDialog().showModal();
 });
@@ -261,6 +262,23 @@ byId('leave-confirm').addEventListener('click', () => {
   if (game) leave(game);
 });
 byId('leave-cancel').addEventListener('click', () => byDialog().close());
+
+explainAlone(byId('opponent'), () => {
+  if (!game) return text('Your opponent');
+  const {name, description, budget_ms: budget} = game.opponent;
+  return text(name, description,
+    ...(budget === undefined ? [] : [`It thinks for up to ${budget / 1000} s before each choice.`]),
+    'It sees only what a player in its place would see: not your hidden items, abilities or moves.');
+});
+explainAlone(byId('turn'), () => text('Turn',
+  'Both sides choose in secret, then the turn plays out: switches first, then moves by priority and Speed.',
+  'The last side with a Pokémon standing wins.'));
+explain(byId('new-battle'), () => text('New battle', 'Leaves this battle for another with two fresh random teams. It asks first if this one is still running.'));
+explain(byId('notice'), () => game?.phase.kind === 'ended'
+  ? text('Seed', 'It decides the teams and every random event. The saved replay of this battle carries it too.')
+  : text('Note', byId('notice').textContent));
+followPointerAndFocus();
+followLog();
 
 window.addEventListener('error', ({message}) => halt(`The page could not show the battle: ${message}`));
 window.addEventListener('unhandledrejection', ({reason}) => halt(`The page could not show the battle: ${String(reason)}`));
