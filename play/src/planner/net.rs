@@ -280,18 +280,32 @@ pub fn see(world: &World, dex: &Dex, matchups: &Matchups) -> Seen {
 /// The rows of every set in a battle, added up.
 pub type Rows = [[[f32; SET]; TEAM]; 2];
 
+/// The cells of a condition that `Matchups` does not write.
+const ALONE: usize = 34;
+
+/// A Pokémon that waits: the first cells of its condition and what they give the first layer.
+#[derive(Clone, Copy, Debug)]
+pub struct Resting {
+    cells: [f32; ALONE],
+    sum: Row,
+}
+
+/// Every Pokémon as if it waited, by whether its side can still Terastallize.
+pub type Bench = [[[Resting; 2]; TEAM]; 2];
+
 /// What stays the same through an imagined battle.
 #[derive(Clone, Debug)]
 pub struct Sheet<'a> {
     net: &'a Net,
     rows: Rows,
+    bench: Bench,
     matchups: Matchups,
 }
 
 impl Sheet<'_> {
     /// The planner's estimated chance of winning from `world`, a later position of the same battle.
     pub fn chance(&self, world: &World, dex: &Dex) -> f32 {
-        self.net.chance(&see(world, dex, &self.matchups), &self.rows)
+        chance(self.net.odds(&see(world, dex, &self.matchups), &self.rows, Some(&self.bench)))
     }
 }
 
@@ -309,6 +323,26 @@ pub fn add<const N: usize>(sum: &mut [f32; N], row: &[f32; N], by: f32) {
     for (sum, cell) in sum.iter_mut().zip(row) {
         *sum += by * cell;
     }
+}
+
+/// `sum` and each row times its cell, added in order.
+fn weigh<const N: usize, const M: usize>(mut sum: [f32; N], rows: &[[f32; N]; M], cells: &[f32; M], from: usize) -> [f32; N] {
+    let mut used = [0u8; M];
+    let mut count = 0;
+    for (at, cell) in cells.iter().enumerate().skip(from) {
+        used[count] = at as u8;
+        count += usize::from(*cell != 0.0);
+    }
+    for &at in &used[..count] {
+        let at = usize::from(at);
+        add(&mut sum, &rows[at], cells[at]);
+    }
+    sum
+}
+
+/// The chance of winning, from 0 to 1, that `odds` in logs stand for.
+pub fn chance(odds: f32) -> f32 {
+    1.0 / (1.0 + (-odds).exp())
 }
 
 impl Net {
@@ -363,23 +397,41 @@ impl Net {
                 }
             }
         }
-        Sheet { net: self, rows: sheet, matchups: Matchups::new(world, dex) }
+        let bench = array::from_fn(|side| {
+            array::from_fn(|at| {
+                let fighter = world.squads[side].fighters.get(at).copied().unwrap_or_default();
+                [false, true].map(|tera_open| {
+                    let mut cells = condition(&fighter, false, tera_open, world.strict);
+                    cells[ALONE..].fill(0.0);
+                    let sum = weigh(self.start(&sheet, side, at), &self.states, &cells, 0);
+                    Resting { cells: array::from_fn(|cell| cells[cell]), sum }
+                })
+            })
+        });
+        Sheet { net: self, rows: sheet, bench, matchups: Matchups::new(world, dex) }
+    }
+
+    fn start(&self, sheet: &Rows, side: usize, at: usize) -> Row {
+        let mut sum = [0.0; WIDTH];
+        sum[..SET].copy_from_slice(&sheet[side][at]);
+        sum
     }
 
     /// The first layer's answer for each Pokémon and the sums the second layer reads.
-    pub fn halves(&self, seen: &Seen, sheet: &Rows) -> ([[Row; TEAM]; 2], [[f32; HALF]; 2]) {
+    pub fn halves(&self, seen: &Seen, sheet: &Rows, bench: Option<&Bench>) -> ([[Row; TEAM]; 2], [[f32; HALF]; 2]) {
         let mut fighters = [[[0.0; WIDTH]; TEAM]; 2];
         let mut halves = [[0.0; HALF]; 2];
         for side in [MINE, FOE] {
             for at in 0..TEAM {
                 let Some(on_field) = seen.places[side][at] else { continue };
-                let mut sum = [0.0; WIDTH];
-                sum[..SET].copy_from_slice(&sheet[side][at]);
-                for (row, &cell) in self.states.iter().zip(&seen.states[side][at]) {
-                    if cell != 0.0 {
-                        add(&mut sum, row, cell);
-                    }
-                }
+                let state = &seen.states[side][at];
+                let resting = bench
+                    .map(|bench| &bench[side][at][usize::from(state[14] != 0.0)])
+                    .filter(|resting| resting.cells == state[..ALONE]);
+                let sum = match resting {
+                    Some(resting) => weigh(resting.sum, &self.states, state, ALONE),
+                    None => weigh(self.start(sheet, side, at), &self.states, state, 0),
+                };
                 let sum = sum.map(|cell| cell.max(0.0));
                 let start = if on_field { 0 } else { WIDTH };
                 for (total, cell) in halves[side][start..start + WIDTH].iter_mut().zip(sum) {
@@ -406,27 +458,16 @@ impl Net {
     }
 
     pub fn deep(&self, joined: &[f32; JOINED]) -> [f32; DEEP] {
-        let mut sum = [0.0; DEEP];
-        for (row, &cell) in self.joined.iter().zip(joined) {
-            if cell != 0.0 {
-                add(&mut sum, row, cell);
-            }
-        }
-        sum.map(|cell| cell.max(0.0))
+        weigh([0.0; DEEP], &self.joined, joined, 0).map(|cell| cell.max(0.0))
     }
 
     /// The log odds that the planner's side wins.
-    pub fn odds(&self, seen: &Seen, sheet: &Rows) -> f32 {
-        let (_, halves) = self.halves(seen, sheet);
+    pub fn odds(&self, seen: &Seen, sheet: &Rows, bench: Option<&Bench>) -> f32 {
+        let (_, halves) = self.halves(seen, sheet, bench);
         let side = |side| -> f32 {
             self.deep(&Self::join(seen, &halves, side)).iter().zip(&self.out).map(|(cell, weight)| cell * weight).sum()
         };
         let plain: f32 = seen.leads.iter().zip(&self.leads).map(|(lead, weight)| lead * weight).sum();
         plain + side(MINE) - side(FOE)
-    }
-
-    /// The planner's estimated chance of winning, from 0 to 1.
-    pub fn chance(&self, seen: &Seen, sheet: &Rows) -> f32 {
-        1.0 / (1.0 + (-self.odds(seen, sheet)).exp())
     }
 }

@@ -39,6 +39,7 @@ use super::Planner;
 use super::Style;
 use super::judge;
 use super::judge::Weights;
+use super::net;
 use super::net::HALF;
 use super::net::Matchups;
 use super::net::Net;
@@ -271,14 +272,14 @@ fn sheet(net: &Net, row: &Row) -> Rows {
 }
 
 fn chance(net: &Net, row: &Row) -> f32 {
-    net.chance(&row.seen, &sheet(net, row))
+    net::chance(net.odds(&row.seen, &sheet(net, row), None))
 }
 
 /// Adds the slope of one row's log loss to `slope`.
 fn learn(net: &Net, row: &Row, slope: &mut Net) {
     let seen = &row.seen;
     let sheet = sheet(net, row);
-    let (fighters, halves) = net.halves(seen, &sheet);
+    let (fighters, halves) = net.halves(seen, &sheet, None);
     let mut odds: f32 = seen.leads.iter().zip(&net.leads).map(|(lead, weight)| lead * weight).sum();
     let sides = [MINE, FOE].map(|side| {
         let joined = Net::join(seen, &halves, side);

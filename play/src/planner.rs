@@ -259,9 +259,15 @@ impl Planner {
 
     /// What `side` does in `world` if it tries its likely joint actions against simple play, with
     /// the other side doing `expected` in half of the battles.
-    fn searched(&self, world: &World, dex: &Dex, side: usize, expected: Option<Joint>, rng: &mut BattleRng) -> Joint {
-        let sheet = self.net.as_ref().map(|net| net.sheet(world, dex));
-        let sheet = sheet.as_ref();
+    fn searched(
+        &self,
+        world: &World,
+        dex: &Dex,
+        sheet: Option<&Sheet<'_>>,
+        side: usize,
+        expected: Option<Joint>,
+        rng: &mut BattleRng,
+    ) -> Joint {
         let mut tried: Vec<(Joint, f32)> =
             playout::likely(world, dex, side).into_iter().map(|joint| (joint, 0.0)).collect();
         for (keep, battles) in self.effort.replies {
@@ -333,7 +339,7 @@ impl Policy for Planner {
         let start = Instant::now();
         let base = u64::from(rng.random(u32::MAX)) << 32;
         let mut scenario = 0;
-        let mut foreseen: Vec<(World, Joint)> = Vec::new();
+        let mut foreseen: Vec<(World, Option<Sheet<'_>>, Joint)> = Vec::new();
         let mut searches = 0;
         'search: for (keep, battles) in self.effort.rounds {
             candidates.sort_by(|a, b| b.total.partial_cmp(&a.total).unwrap_or(Ordering::Equal));
@@ -344,27 +350,30 @@ impl Policy for Planner {
             for _ in 0..battles {
                 let mut dice = BattleRng::new(Seed::fast(base + scenario));
                 scenario += 1;
-                let (world, reply) = if moving && self.effort.foreseen > 0 && self.style.foresees(scenario) {
+                let drawn;
+                let (world, sheet, reply) = if moving && self.effort.foreseen > 0 && self.style.foresees(scenario) {
                     let at = searches % self.effort.foreseen;
                     searches += 1;
                     if at == foreseen.len() {
                         let world = World::imagine(view, &self.prior, self.style.strict(), &mut dice);
+                        let sheet = self.net.as_ref().map(|net| net.sheet(&world, dex));
                         let expected = matches!(self.style, Style::Tactician | Style::Strategist | Style::Mastermind)
-                            .then(|| self.searched(&world, dex, MINE, None, &mut dice));
-                        foreseen.push((world, self.searched(&world, dex, FOE, expected, &mut dice)));
+                            .then(|| self.searched(&world, dex, sheet.as_ref(), MINE, None, &mut dice));
+                        let reply = self.searched(&world, dex, sheet.as_ref(), FOE, expected, &mut dice);
+                        foreseen.push((world, sheet, reply));
                     }
-                    let (world, reply) = foreseen[at];
-                    (world, Some(reply))
+                    let (world, sheet, reply) = &foreseen[at];
+                    (*world, sheet.as_ref(), Some(*reply))
                 } else {
                     let world = World::imagine(view, &self.prior, self.style.strict(), &mut dice);
                     let reply = moving.then(|| playout::choose(&world, dex, FOE, &mut dice));
-                    (world, reply)
+                    drawn = self.net.as_ref().map(|net| net.sheet(&world, dex));
+                    (world, drawn.as_ref(), reply)
                 };
-                let sheet = self.net.as_ref().map(|net| net.sheet(&world, dex));
                 for candidate in &mut candidates {
                     let mut roll = dice.clone();
                     let after = aftermath(world, dex, candidate.joint, reply, &mut roll);
-                    candidate.total += self.outlook(after, dex, sheet.as_ref(), &mut roll);
+                    candidate.total += self.outlook(after, dex, sheet, &mut roll);
                 }
                 if start.elapsed() >= self.budget {
                     break 'search;
