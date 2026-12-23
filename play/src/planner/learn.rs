@@ -6,26 +6,42 @@ use std::collections::HashMap;
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::Write as _;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use std::thread;
+use std::time::Duration;
+use std::time::Instant;
 
 use pikapro::Battle;
 use pikapro::BattleOptions;
+use pikapro::BattleRng;
+use pikapro::Choice;
 use pikapro::Format;
+use pikapro::LegalActions;
+use pikapro::Request;
+use pikapro::Seed;
 use pikapro::SideId;
 use pikapro::Team;
 use pikapro_rl::baselines::SimpleHeuristicsPolicy;
 use pikapro_rl::eval;
+use pikapro_rl::policy::Policy;
 use pikapro_teams::Mode;
 use pikapro_teams::TeamGenerator;
+use pikapro_teams::random_battle::RandomBattle;
 use pikapro_view::HpReport;
+use pikapro_view::PlayerView;
 
+use super::Effort;
+use super::Planner;
+use super::Style;
+use super::judge;
+use super::judge::Weights;
 use super::net::HALF;
 use super::net::Matchups;
+use super::net::Net;
 use super::net::Rows;
 use super::net::SET;
 use super::net::Seen;
@@ -33,7 +49,10 @@ use super::net::Tables;
 use super::net::WIDTH;
 use super::net::add;
 use super::net::see;
-use super::*;
+use super::world::FOE;
+use super::world::MINE;
+use super::world::Prior;
+use super::world::World;
 
 const HOLD_OUT: u64 = 10;
 /// One choice in this many is random, so that the network also sees where bad play leads.
@@ -42,8 +61,20 @@ const BATCH: usize = 2048;
 const RATE: f32 = 1e-3;
 const DECAY: f32 = 1e-2;
 
-fn format_id() -> String {
-    env::var("PLAY_LEARN_FORMAT").unwrap_or_else(|_| "gen9randomdoublesbattle".into())
+fn format() -> Format {
+    let id = env::var("PLAY_LEARN_FORMAT").unwrap_or_else(|_| "gen9randomdoublesbattle".into());
+    Format::by_id(&id).unwrap_or_else(|| panic!("PLAY_LEARN_FORMAT names no format: {id}"))
+}
+
+fn generator(format: &Format) -> RandomBattle {
+    RandomBattle::for_format(format.id).unwrap_or_else(|| panic!("{} has no team generator", format.id))
+}
+
+/// Writes a whole file or none of it.
+fn write(name: &str, bytes: &[u8]) {
+    let part = dir().join(format!("{name}.part"));
+    fs::write(&part, bytes).expect("a written file");
+    fs::rename(&part, dir().join(name)).expect("a file in its place");
 }
 
 fn number(name: &str, default: u64) -> u64 {
@@ -60,8 +91,8 @@ fn threads() -> usize {
 
 /// A planner that plays `net`, or else the tactician.
 fn planner(net: Option<Net>, quick: bool) -> Planner {
-    let dex = Format::by_id(&format_id()).expect("a known format").dex;
-    let teams = RandomBattle::for_format(&format_id()).expect("a team generator");
+    let format = format();
+    let teams = generator(&format);
     let fallback = SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
     let style = if net.is_some() { Style::Strategist } else { Style::Tactician };
     let effort = if quick {
@@ -73,7 +104,7 @@ fn planner(net: Option<Net>, quick: bool) -> Planner {
     } else {
         style.effort()
     };
-    Planner { effort, net, ..Planner::new(dex, teams, Arc::new(fallback), Duration::MAX, style) }
+    Planner { effort, net, ..Planner::new(format.dex, teams, Arc::new(fallback), Duration::MAX, style) }
 }
 
 /// Runs `work` for every number in `first..first + count`, in order of the numbers.
@@ -152,7 +183,7 @@ impl Policy for Player<'_> {
 #[ignore = "plays the battles the network learns from"]
 fn collect() {
     let (first, games) = (number("PLAY_LEARN_FIRST", 1_000_000), number("PLAY_LEARN_GAMES", 7000));
-    let format = Format::by_id(&format_id()).expect("a known format");
+    let format = format();
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
     let planner = planner(env::var("PLAY_LEARN_NET").ok().map(|name| load(&name)), true);
     let start = Instant::now();
@@ -171,10 +202,7 @@ fn collect() {
         line
     });
     println!("{games} games in {:?}", start.elapsed());
-    let mut out = fs::File::create(dir().join(format!("{first}.tape"))).expect("a tape");
-    for line in lines {
-        writeln!(out, "{line}").expect("a written tape");
-    }
+    write(&format!("{first}.tape"), (lines.join("\n") + "\n").as_bytes());
 }
 
 struct Row {
@@ -188,9 +216,9 @@ struct Row {
 
 /// The positions of the taped games, with both teams as they really were.
 fn read(tapes: &[String], limit: usize) -> Vec<Row> {
-    let format = Format::by_id(&format_id()).expect("a known format");
+    let format = format();
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
-    let prior = Prior::new(format.dex, RandomBattle::for_format(&format_id()).expect("a team generator"));
+    let prior = Prior::new(format.dex, self::generator(&format));
     let tables = Tables::new(format.dex);
     let text: String = tapes.iter().map(|name| fs::read_to_string(dir().join(name)).expect("a tape")).collect();
     let lines: Vec<&str> = text.lines().take(limit).collect();
@@ -336,18 +364,17 @@ fn smooth(rows: &mut [Row], teachers: &[Net], trust: f32) {
 fn save(net: &Net, name: &str) {
     let mut net = net.clone();
     let bytes: Vec<u8> = net.cells().flat_map(|cell| cell.to_le_bytes()).collect();
-    fs::write(dir().join(name), bytes).expect("a saved network");
+    write(name, &bytes);
 }
 
 fn load(name: &str) -> Net {
-    let dex = Format::by_id(&format_id()).expect("a known format").dex;
-    Net::parse(dex, &fs::read(dir().join(name)).expect("a saved network"))
+    Net::parse(format().dex, &fs::read(dir().join(name)).expect("a saved network"))
 }
 
 /// Adam with weight decay, over shuffled batches.
 fn descend(rows: &[&Row], held_out: &[&Row], epochs: u64, seed: u64) -> Net {
     let mut rng = BattleRng::new(Seed::fast(seed));
-    let tables = Tables::new(Format::by_id(&format_id()).expect("a known format").dex);
+    let tables = Tables::new(format().dex);
     let mut net = Net::zero(tables);
     let mut uniform = |size: f32| (rng.random(1 << 20) as f32 / (1 << 19) as f32 - 1.0) * size;
     net.sets.iter_mut().flatten().for_each(|cell| *cell = uniform(0.05));
@@ -435,7 +462,7 @@ fn train() {
 
 /// The first player's score in mirrored pairs of battles, and its standard error.
 fn duel(players: [&dyn Policy; 2], first: u64, pairs: u64) -> (f64, f64) {
-    let format = Format::by_id(&format_id()).expect("a known format");
+    let format = format();
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
     let scores = spread(first, pairs, |game| {
         let teams = [2 * game, 2 * game + 1].map(|seed| generator.team(seed).expect("a team"));

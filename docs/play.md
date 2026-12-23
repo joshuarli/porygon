@@ -90,7 +90,7 @@ measured. All four searches assume random-battle levels and one of each species 
 results do not carry over to other formats.
 
 These games had no time limit, so the work per choice is fixed and the games repeat exactly. The
-[platform record](platforms.md#porygon-play) lists decision times. `strategist` uses more than three times
+[platform record](platforms.md#porygon-play) lists decision times. `strategist` uses about three times
 the computing time of `tactician`. Both stop by themselves before the default limit of one second, so a
 longer limit does not make them stronger. With the same short limit for both, `strategist` kept its lead
 over `tactician` in Random Doubles from seed 9115:
@@ -150,7 +150,8 @@ PLAY_LEARN=DIR PLAY_LEARN_NETS=first PLAY_LEARN_PAIRS=1000 \
   cargo test --release --lib learn::screen -- --ignored --nocapture
 ```
 
-`PLAY_LEARN_FORMAT=gen9randombattle` switches all three to Random Battle. `PLAY_LEARN_NET` makes a network play the games of a tape. `PLAY_LEARN_TEACHERS` names the networks whose
+`PLAY_LEARN_FORMAT=gen9randombattle` switches all three to Random Battle. `PLAY_LEARN_NET` names
+the network that plays the games of a new tape. `PLAY_LEARN_TEACHERS` names the networks whose
 expectations go into the mix, and `PLAY_LEARN_RIVAL` a network or `heuristic` to play against instead of `tactician`.
 Training adds up in a different order on another number of threads, so it does not repeat to the bit.
 
