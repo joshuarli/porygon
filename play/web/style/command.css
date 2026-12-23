@@ -83,7 +83,6 @@
 }
 
 .plan-name {
-  margin-right: var(--space-1);
   font-weight: 600;
 }
 
@@ -99,10 +98,6 @@
 
   &[data-kind="targets"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-
-    .target {
-      grid-row: span 2;
-    }
   }
 
   @media (max-width: 760px) {
@@ -201,6 +196,7 @@
 }
 
 .target {
+  grid-row: span 2;
   display: grid;
   align-content: center;
   min-width: 0;

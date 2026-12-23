@@ -70,17 +70,9 @@
   align-items: center;
   gap: var(--space-2);
 
-  .secondary {
-    padding-inline: var(--space-3);
-  }
-
   @media (max-width: 480px) {
     gap: var(--space-1);
     font-size: var(--text-small);
-
-    .secondary {
-      padding-inline: var(--space-2);
-    }
   }
 }
 

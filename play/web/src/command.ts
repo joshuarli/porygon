@@ -107,7 +107,7 @@ export class CommandPanel {
     const entries = builder.choices.map((choice, slot) => {
       const name = this.request.requestType === 'team' ? undefined : this.request.side?.pokemon[slot]?.name;
       return explain(element('li', {data: {step: 'chosen'}}, [
-        name === undefined ? undefined : element('span', {class: 'plan-name', text: name}),
+        name === undefined ? undefined : element('span', {class: 'plan-name', text: `${name} `}),
         element('span', {text: this.describe(choice, slot)}),
       ]), () => text('Chosen', `${name === undefined ? '' : `${name}: `}${this.describe(choice, slot)}.`, 'Press Back to change it.'));
     });
@@ -116,7 +116,7 @@ export class CommandPanel {
         const name = this.request.side?.pokemon[slot]?.name;
         const current = slot === builder.index();
         entries.push(explain(element('li', {data: {step: current ? 'current' : 'later'}}, [
-          element('span', {class: 'plan-name', text: name ?? ''}),
+          element('span', {class: 'plan-name', text: `${name ?? ''} `}),
           element('span', {text: current ? 'choosing' : 'next'}),
         ]), () => text(current ? 'Choosing now' : 'Chooses next', 'You choose for each of your Pokémon in battle, then send all choices together.')));
       }

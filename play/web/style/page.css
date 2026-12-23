@@ -5,7 +5,6 @@
 }
 
 body,
-h1,
 h2,
 p,
 ol,
@@ -77,6 +76,14 @@ button:disabled {
     &:hover {
       background: linear-gradient(#7f9cba, #5f7d9b);
     }
+  }
+}
+
+.compact {
+  padding-inline: var(--space-3);
+
+  @media (max-width: 480px) {
+    padding-inline: var(--space-2);
   }
 }
 
