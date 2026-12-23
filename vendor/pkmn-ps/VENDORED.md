@@ -40,6 +40,7 @@ Upstream generated that data from Pokémon Showdown at `24c80eef` and Pokémon S
 | `0003-current-request-fields.patch` | Current Showdown requests give a Tera type outside `details` and call the picked team size `maxChosenTeamSize`; without this the client forgets a Terastallized Pokémon's state |
 | `0004-tera-identity.patch` | A Terastallized Morpeko stays the same Pokémon in later requests, and a broken Illusion takes the Tera type along instead of leaving it on the copied Pokémon |
 | `0005-own-disguise-stages.patch` | The first request after a switch reveals which of your own Pokémon wears an Illusion; stat stages it gained while the log named the copied Pokémon now move to it |
+| `0006-foe-illusion-guess.patch` | The client guesses which known Pokémon with Illusion is switching in only for the side a request describes. For the foe it could blame one Pokémon's faint on another |
 
 The sources rely on `"useDefineForClassFields": false`: base constructors assign fields that
 subclasses redeclare.

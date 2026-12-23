@@ -57,8 +57,9 @@ const FORMATS: [(&str, bool); 8] = [
 /// The distance between two formats' first seeds.
 const FORMAT_SEEDS: u32 = 1_000_000;
 /// Seeds of battles in which the page once went wrong: a Revival Blessing with nobody left to send
-/// in, stat stages gained behind the owner's Illusion, and an added type under a Tera type.
-const PAST_FAULTS: [u32; 4] = [403, 913, 2_000_187, 2_000_251];
+/// in, stat stages gained behind the owner's Illusion, an added type under a Tera type, and a foe's
+/// faint blamed on the Pokémon with Illusion that it was mistaken for.
+const PAST_FAULTS: [u32; 5] = [403, 913, 2_000_187, 2_000_251, 3_000_948];
 const NAMES: [&str; 2] = ["You", "Porygon"];
 
 #[derive(Deserialize)]

@@ -31,9 +31,6 @@ Next milestone: a stronger Random Doubles opponent, offered beside the current o
 - [ ] Beat `search` in at least 1000 mirrored games, with the lower bound of the 95% interval above
   50%, at a p95 decision time under 500 ms. Measure with `play/tests/strength.rs` on seeds other
   than 31.
-- [ ] Explain the `gen9singles` [page difference](qualification.md#porygon-play-compatibility) at
-  seed 3000948, then fix the vendored observer or record the reason.
-- [ ] Test what a second interrupt does while shutdown is still running.
 - [ ] Build the page with xts once it can compile `pkmn/ps`, and drop Node from the build.
 
 ## Competitive Pokémon intelligence

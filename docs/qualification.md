@@ -60,21 +60,19 @@ Each format was measured over 1000 battles on 2026-12-22, on macOS arm64.
 | --- | --- | ---: | ---: | --- | --- | --- |
 | `gen9randomdoublesbattle` | Agrees | 38705 | 3685221 | Agrees | Search | Yes, default |
 | `gen9randombattle` | Agrees | 78741 | 505792 | Agrees | Search | Yes |
-| `gen9doubles` | Agrees | 53322 | 2962252 | 30 fields differ | Untested | No |
-| `gen9singles` | Agrees | 105334 | 560554 | 63 fields differ | Untested | No |
-| `gen9vgc` | Agrees | 37148 | 2189949 | 17 fields differ | Untested | No |
-| `gen9ou` | Agrees | 87743 | 456595 | 6 fields differ | Not in Play | No |
+| `gen9doubles` | Agrees | 53322 | 2962252 | 13 fields differ | Untested | No |
+| `gen9singles` | Agrees | 105334 | 560554 | 8 fields differ | Untested | No |
+| `gen9vgc` | Agrees | 37148 | 2189949 | 7 fields differ | Untested | No |
+| `gen9ou` | Agrees | 87743 | 456595 | 4 fields differ | Not in Play | No |
 | `championsvgc` | Agrees | 38247 | Not compared | No data in the page | Untested | No |
 | `championsbss` | Agrees | 54457 | Not compared | No data in the page | Untested | No |
 
 Every choice list that was compared matched. The known limits are these:
 
 - The page state differs only in formats with free team building. The table counts differing fields.
-  Most are the species or types of a Pokémon with Illusion or a changed form. Examples are
-  `gen9doubles` seed 2000259 with Zorua, `gen9singles` seeds 3000122 and 3000599, `gen9vgc` seed
-  4000145 and `gen9ou` seed 5000410 with Morpeko.
-- In five `gen9singles` fields the page shows a living foe as fainted. The first is seed 3000948 on
-  turn 71. The cause is not known.
+  Each is the species or type of an active Pokémon. The first are `gen9doubles` seed 2000280,
+  `gen9singles` seed 3000599 and `gen9vgc` seed 4000145 with Minior, and `gen9ou` seed 5000410
+  with Morpeko.
 - Visible state is not compared for a side whose Illusion stands beside the Pokémon it copies,
   because the log alone does not tell the two apart. Random Doubles had 8 such sides.
 - The vendored data has no Champions formats, so the page was not run for them.

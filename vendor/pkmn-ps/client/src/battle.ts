@@ -322,7 +322,7 @@ export class Battle {
     // If we have a request, we know the team is being accurately tracked after Team Preview and
     // thus hasIllusion will be accurate. However, the current request is stale, so we can't just
     // assume the request has the correct info at the slot
-    if (this.request && hasIllusion.length) {
+    if (this.request?.side?.id === side.id && hasIllusion.length) {
       const detailed = Protocol.parseDetails(name, pokemonid as PokemonIdent, details);
       let pokemon: Pokemon | undefined;
       for (const p of hasIllusion) {
