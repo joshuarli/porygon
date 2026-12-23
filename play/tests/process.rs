@@ -5,12 +5,16 @@ use std::io::BufReader;
 use std::io::Read;
 use std::io::Write;
 use std::net::TcpStream;
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::Child;
 use std::process::Command;
 use std::process::ExitStatus;
 use std::process::Stdio;
+use std::thread::sleep;
+use std::time::Duration;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_porygon-play");
 
@@ -21,12 +25,16 @@ struct Running {
 
 impl Running {
     fn start(name: &str) -> Self {
+        Self::start_with(name, Stdio::piped())
+    }
+
+    fn start_with(name: &str, errors: Stdio) -> Self {
         let records = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         let mut child = Command::new(PROGRAM)
             .args(["--no-open", "--agent=random", "--records"])
             .arg(records)
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(errors)
             .spawn()
             .expect("the program starts");
         let mut line = String::new();
@@ -66,6 +74,25 @@ fn a_signal_stops_the_service_and_is_the_cause_of_death() {
         assert_eq!((status.signal(), errors.trim()), (Some(number), "Stopping."));
         TcpStream::connect(&running.address).expect_err("nothing listens any more");
     }
+}
+
+/// Nobody reads the full stream, so the service hangs where it says that it is stopping.
+#[test]
+fn a_second_signal_kills_a_service_that_hangs_while_stopping() {
+    let (mut unread, errors) = UnixStream::pair().expect("a socket pair");
+    errors.set_nonblocking(true).expect("a socket mode");
+    while (&errors).write(&[b'.'; 1024]).is_ok() {}
+    while (&errors).write(b".").is_ok() {}
+    errors.set_nonblocking(false).expect("a socket mode");
+    let mut running = Running::start_with("second-signal", OwnedFd::from(errors).into());
+    running.signal("-INT");
+    sleep(Duration::from_millis(200));
+    assert_eq!(running.child.try_wait().expect("a status"), None, "the first signal waits for a clean stop");
+    running.signal("-INT");
+    assert_eq!(running.child.wait().expect("an exit status").signal(), Some(2));
+    let mut written = String::new();
+    unread.read_to_string(&mut written).expect("text");
+    assert!(written.bytes().all(|byte| byte == b'.'), "it had not begun to clean up");
 }
 
 #[test]
