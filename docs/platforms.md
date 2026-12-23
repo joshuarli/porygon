@@ -185,6 +185,9 @@ Alpine 3.23.8 containers with `--network none`.
 On Linux the service listened on 127.0.0.1 only, sent page files identical to the build and exited
 with status 143 on SIGTERM. No browser was run on Linux.
 
+At `8eb130b`, which adds `foresight`, all tests passed again on macOS. On arm64 Linux only the
+`process`, `planner` and `service` tests were repeated, and they passed. x86_64 was not repeated.
+
 To repeat this, set the linkers as above, build the page with `make play-build`, then run:
 
 ```sh
@@ -201,4 +204,7 @@ These macOS figures come from a busy host, so they are upper estimates.
 | `search` decision in Random Doubles, median | 62 ms |
 | `search` decision in Random Doubles, p95 | 133 ms |
 | `search` decision in Random Doubles, longest | 265 ms |
+| `foresight` decision in Random Doubles, median | 107 ms |
+| `foresight` decision in Random Doubles, p95 | 211 ms |
+| `foresight` decision in Random Doubles, longest | 415 ms |
 | Page script, plain and gzip | 1409674 and 315080 bytes |
