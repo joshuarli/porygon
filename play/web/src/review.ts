@@ -113,7 +113,7 @@ export class ReviewPanel {
     const working = this.received < this.expected ? `Reviewed ${this.received} of ${this.expected} decisions. ` : '';
     if (!this.selected) return working || 'There was nothing to compare in this battle.';
     return `${working}These are estimates from ${this.selected.opinion.battles} imagined battles, `
-      + 'in which both sides play on as Porygon would. They can be wrong.';
+      + 'in which both sides play on as Porygon would. They rate the position, not how often you would win from it, and they can be wrong.';
   }
 }
 
