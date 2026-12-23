@@ -41,10 +41,11 @@ pub struct Place {
 pub struct Hit {
     pub damage: f32,
     pub absorbed: bool,
+    pub super_effective: bool,
 }
 
-const ABSORBED: Hit = Hit { damage: 0.0, absorbed: true };
-const NOTHING: Hit = Hit { damage: 0.0, absorbed: false };
+const ABSORBED: Hit = Hit { damage: 0.0, absorbed: true, super_effective: false };
+const NOTHING: Hit = Hit { damage: 0.0, absorbed: false, super_effective: false };
 
 const TYPE_ITEMS: [(ItemId, Type); 18] = [
     (item::SILK_SCARF, Type::Normal),
@@ -178,6 +179,7 @@ fn power(world: &World, dex: &Dex, id: MoveId, user: &Fighter, target: &Fighter,
         mv::VENOSHOCK | mv::BARB_BARRAGE => {
             doubled(matches!(target.status, StatusKind::Poison | StatusKind::Toxic))
         }
+        mv::POLTERGEIST if world.strict && target.item.is_none() => 0.0,
         mv::KNOCK_OFF => if target.item.is_some() { base * 1.5 } else { base },
         mv::STORED_POWER | mv::POWER_TRIP => 20.0 + 20.0 * raised(user),
         mv::LOW_KICK | mv::GRASS_KNOT => match weight(target) {
@@ -413,7 +415,7 @@ pub fn hit(world: &World, dex: &Dex, from: Place, at: Place, id: MoveId, spread:
         return NOTHING;
     }
     if let Some(damage) = fixed_damage(id, user, target) {
-        return Hit { damage, absorbed: false };
+        return Hit { damage, ..NOTHING };
     }
 
     let mut power = power(world, dex, id, user, target, data);
@@ -498,7 +500,7 @@ pub fn hit(world: &World, dex: &Dex, from: Place, at: Place, id: MoveId, spread:
         let fallen = world.squads[from.side].fighters.iter().filter(|fighter| !fighter.standing()).count();
         damage *= 1.0 + fallen as f32;
     }
-    Hit { damage, absorbed: false }
+    Hit { damage, absorbed: false, super_effective: effectiveness > 1.0 }
 }
 
 /// The chance that `id` connects, before any protection.

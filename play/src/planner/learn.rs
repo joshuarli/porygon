@@ -61,12 +61,12 @@ const BATCH: usize = 2048;
 const RATE: f32 = 1e-3;
 const DECAY: f32 = 1e-2;
 
-fn format() -> Format {
+pub fn format() -> Format {
     let id = env::var("PLAY_LEARN_FORMAT").unwrap_or_else(|_| "gen9randomdoublesbattle".into());
     Format::by_id(&id).unwrap_or_else(|| panic!("PLAY_LEARN_FORMAT names no format: {id}"))
 }
 
-fn generator(format: &Format) -> RandomBattle {
+pub fn generator(format: &Format) -> RandomBattle {
     RandomBattle::for_format(format.id).unwrap_or_else(|| panic!("{} has no team generator", format.id))
 }
 
@@ -77,11 +77,11 @@ fn write(name: &str, bytes: &[u8]) {
     fs::rename(&part, dir().join(name)).expect("a file in its place");
 }
 
-fn number(name: &str, default: u64) -> u64 {
+pub fn number(name: &str, default: u64) -> u64 {
     env::var(name).ok().map_or(default, |text| text.parse().expect("a number"))
 }
 
-fn dir() -> PathBuf {
+pub fn dir() -> PathBuf {
     env::var_os("PLAY_LEARN").expect("PLAY_LEARN names a directory").into()
 }
 
@@ -89,12 +89,11 @@ fn threads() -> usize {
     number("PLAY_LEARN_THREADS", 12) as usize
 }
 
-/// A planner that plays `net`, or else the tactician.
-fn planner(net: Option<Net>, quick: bool) -> Planner {
+/// A planner of `style` that rates positions with `net`.
+fn planner(net: Option<Net>, style: Style, quick: bool) -> Planner {
     let format = format();
     let teams = generator(&format);
     let fallback = SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
-    let style = if net.is_some() { Style::Strategist } else { Style::Tactician };
     let effort = if quick {
         Effort {
             rounds: [(usize::MAX, 6), (24, 10), (8, 16), (3, 24)],
@@ -108,7 +107,7 @@ fn planner(net: Option<Net>, quick: bool) -> Planner {
 }
 
 /// Runs `work` for every number in `first..first + count`, in order of the numbers.
-fn spread<T: Send>(first: u64, count: u64, work: impl Fn(u64) -> T + Sync) -> Vec<T> {
+pub fn spread<T: Send>(first: u64, count: u64, work: impl Fn(u64) -> T + Sync) -> Vec<T> {
     let next = AtomicU64::new(first);
     let mut found: Vec<(u64, T)> = thread::scope(|scope| {
         let workers: Vec<_> = (0..threads())
@@ -171,7 +170,7 @@ struct Player<'a> {
 impl Policy for Player<'_> {
     fn choose(&self, view: &PlayerView<'_>, legal: &LegalActions, _: &mut BattleRng) -> Choice {
         if matches!(legal.request(), Request::Move) {
-            let world = World::imagine(view, self.prior, &mut BattleRng::new(Seed::fast(1)));
+            let world = World::imagine(view, self.prior, true, &mut BattleRng::new(Seed::fast(1)));
             self.seen.lock().expect("no panics").insert(view.public.turn, world);
         }
         let at = self.tape.lock().expect("no panics").next().expect("a choice for every request");
@@ -185,7 +184,10 @@ fn collect() {
     let (first, games) = (number("PLAY_LEARN_FIRST", 1_000_000), number("PLAY_LEARN_GAMES", 7000));
     let format = format();
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
-    let planner = planner(env::var("PLAY_LEARN_NET").ok().map(|name| load(&name)), true);
+    let planner = match env::var("PLAY_LEARN_NET") {
+        Ok(name) => planner(Some(load(&name)), Style::Mastermind, true),
+        Err(_) => planner(None, Style::Tactician, true),
+    };
     let start = Instant::now();
     let lines = spread(first, games, |game| {
         let teams = [2 * game, 2 * game + 1].map(|seed| generator.team(seed).expect("a team"));
@@ -485,8 +487,11 @@ fn screen() {
     let player = |name: &str| -> Box<dyn Policy> {
         match name {
             "heuristic" => Box::new(SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type()),
-            "tactician" => Box::new(planner(None, quick)),
-            net => Box::new(planner(Some(load(net)), quick)),
+            "tactician" => Box::new(planner(None, Style::Tactician, quick)),
+            net => match net.strip_suffix("@strategist") {
+                Some(net) => Box::new(planner(Some(load(net)), Style::Strategist, quick)),
+                None => Box::new(planner(Some(load(net)), Style::Mastermind, quick)),
+            },
         }
     };
     let rival = player(&env::var("PLAY_LEARN_RIVAL").unwrap_or_else(|_| "tactician".into()));

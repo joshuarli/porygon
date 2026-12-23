@@ -19,6 +19,7 @@ use crate::planner::Style;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentKind {
+    Mastermind,
     #[default]
     Strategist,
     Tactician,
@@ -30,7 +31,8 @@ pub enum AgentKind {
 }
 
 impl AgentKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
+        Self::Mastermind,
         Self::Strategist,
         Self::Tactician,
         Self::Foresight,
@@ -47,6 +49,7 @@ impl AgentKind {
             Self::Foresight => "foresight",
             Self::Tactician => "tactician",
             Self::Strategist => "strategist",
+            Self::Mastermind => "mastermind",
             Self::MaxPower => "max-power",
             Self::Random => "random",
         }
@@ -58,7 +61,18 @@ impl AgentKind {
 
     /// Whether a time budget changes how this opponent plays.
     pub fn takes_budget(self) -> bool {
-        matches!(self, Self::Search | Self::Foresight | Self::Tactician | Self::Strategist)
+        self.style().is_some()
+    }
+
+    fn style(self) -> Option<Style> {
+        match self {
+            Self::Search => Some(Style::Search),
+            Self::Foresight => Some(Style::Foresight),
+            Self::Tactician => Some(Style::Tactician),
+            Self::Strategist => Some(Style::Strategist),
+            Self::Mastermind => Some(Style::Mastermind),
+            Self::Heuristic | Self::MaxPower | Self::Random => None,
+        }
     }
 
     pub fn info(self, budget: Duration) -> OpponentInfo {
@@ -88,6 +102,11 @@ impl AgentKind {
                 "Searches like Porygon Tactician, but expects you to answer its plans more often. A small \
                  neural network trained on Porygon's own games rates each position from both teams.",
             ),
+            Self::Mastermind => (
+                "Porygon Mastermind",
+                "Plays like Porygon Strategist, but imagines battles that follow the real rules more closely. \
+                 It knows when you are free to change moves and when Fake Out works.",
+            ),
             Self::MaxPower => (
                 "Porygon Max Power",
                 "Picks the move with the highest base power and a random foe.",
@@ -108,25 +127,29 @@ impl AgentKind {
     ///
     /// Returns a message if the opponent does not play `format`.
     pub fn policy(self, format: &str, budget: Duration) -> Result<Arc<dyn Policy>, String> {
-        let heuristic = || SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
+        if let Some(style) = self.style() {
+            return Ok(Arc::new(planner(style, format, budget)?));
+        }
         Ok(match self {
-            Self::Heuristic => Arc::new(heuristic()),
-            Self::Search | Self::Foresight | Self::Tactician | Self::Strategist => {
-                let style = match self {
-                    Self::Foresight => Style::Foresight,
-                    Self::Tactician => Style::Tactician,
-                    Self::Strategist => Style::Strategist,
-                    _ => Style::Search,
-                };
-                let teams = RandomBattle::for_format(format)
-                    .ok_or_else(|| format!("the {} opponent does not play {format}", self.id()))?;
-                let dex = Format::by_id(format).ok_or_else(|| format!("unknown format {format}"))?.dex;
-                Arc::new(Planner::new(dex, teams, Arc::new(heuristic()), budget, style))
-            }
             Self::MaxPower => Arc::new(MaxBasePowerPolicy),
             Self::Random => Arc::new(RandomPolicy),
+            _ => Arc::new(heuristic()),
         })
     }
+}
+
+fn heuristic() -> SimpleHeuristicsPolicy {
+    SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type()
+}
+
+/// # Errors
+///
+/// Returns a message if no generator builds teams for `format`.
+pub fn planner(style: Style, format: &str, budget: Duration) -> Result<Planner, String> {
+    let teams =
+        RandomBattle::for_format(format).ok_or_else(|| format!("a searching agent does not play {format}"))?;
+    let dex = Format::by_id(format).ok_or_else(|| format!("unknown format {format}"))?.dex;
+    Ok(Planner::new(dex, teams, Arc::new(heuristic()), budget, style))
 }
 
 /// An agent in its seat: it reads one side's channel and answers with Showdown choices.

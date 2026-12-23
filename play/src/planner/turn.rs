@@ -219,7 +219,10 @@ fn afflict(world: &mut World, at: Place, status: StatusId) {
                 has(Type::Poison) || has(Type::Steel) || target.ability == ability::IMMUNITY
             }
         };
-    if immune {
+    let clause = world.strict
+        && status == StatusId::Sleep
+        && world.squads[at.side].fighters.iter().any(|fighter| fighter.standing() && fighter.status == StatusKind::Sleep);
+    if immune || clause {
         return;
     }
     let Some(target) = world.squads[at.side].at_mut(at.slot) else { return };
@@ -345,6 +348,11 @@ pub fn replace_fainted(world: &mut World, dex: &Dex, rng: &mut BattleRng) {
             && let Some(index) = random_bench(world, at.side, rng)
         {
             switch_in(world, dex, at, index);
+            if world.strict
+                && let Some(fighter) = world.squads[at.side].at_mut(at.slot)
+            {
+                fighter.fresh = false;
+            }
         }
     }
 }
@@ -355,6 +363,7 @@ fn chance(rng: &mut BattleRng, probability: f32) -> bool {
 
 /// Whether the user can act, after what may stop it.
 fn able(world: &mut World, turn: &Turn, from: Place, data: &MoveData, rng: &mut BattleRng) -> bool {
+    let strict = world.strict;
     let Some(user) = world.squads[from.side].at_mut(from.slot) else { return false };
     if user.recharging {
         user.recharging = false;
@@ -363,7 +372,7 @@ fn able(world: &mut World, turn: &Turn, from: Place, data: &MoveData, rng: &mut 
     match user.status {
         StatusKind::Sleep => {
             user.status_turns += 1;
-            if user.status_turns >= 4 || user.status_turns >= 2 && rng.chance(1, 2) {
+            if user.status_turns >= 4 || user.status_turns >= 2 && rng.chance(1, if strict && user.status_turns == 2 { 3 } else { 2 }) {
                 user.status = StatusKind::None;
             } else {
                 return false;
@@ -483,6 +492,11 @@ fn strike(
             change(target, &[0, 1], false);
         }
     }
+    if world.strict {
+        answer(world, at, data, hit);
+    }
+    let Some(target) = world.squads[at.side].active[at.slot] else { return dealt };
+    let target = world.squads[at.side].fighters[usize::from(target)];
     let felled = !target.standing();
     let thorns = data.flags.contains(MoveFlags::CONTACT)
         && user.item != Some(item::PROTECTIVE_PADS)
@@ -521,6 +535,32 @@ fn strike(
         secondaries(world, turn, from, at, data, rng);
     }
     dealt
+}
+
+/// What the damage `hit` did sets off in its target and the Pokémon around it.
+fn answer(world: &mut World, at: Place, data: &MoveData, hit: Hit) {
+    let squad = &mut world.squads[at.side];
+    if let Some(target) = squad.at_mut(at.slot) {
+        if target.ability == ability::WEAK_ARMOR && data.category == MoveCategory::Physical {
+            change(target, &[0, -1, 0, 0, 2], false);
+        }
+        if target.item == Some(item::WEAKNESS_POLICY) && hit.super_effective {
+            target.item = None;
+            change(target, &[2, 0, 2], false);
+        }
+    } else {
+        for place in places(world) {
+            if let Some(witness) = world.squads[place.side].at_mut(place.slot)
+                && witness.ability == ability::SOUL_HEART
+            {
+                change(witness, &[0, 0, 1], false);
+            }
+        }
+    }
+    let struck = world.squads[at.side].active[at.slot].map(|index| world.squads[at.side].fighters[usize::from(index)]);
+    if struck.is_some_and(|target| target.ability == ability::SEED_SOWER) {
+        set_terrain(world, Terrain::Grassy);
+    }
 }
 
 fn secondaries(world: &mut World, turn: &mut Turn, from: Place, at: Place, data: &MoveData, rng: &mut BattleRng) {
@@ -570,13 +610,16 @@ fn act(world: &mut World, dex: &Dex, turn: &mut Turn, from: Place, order: Order,
     if !able(world, turn, from, data, rng) {
         return;
     }
+    let strict = world.strict;
     let Some(user) = world.squads[from.side].at_mut(from.slot) else { return };
     let chain = user.protect_chain;
-    let fresh = user.fresh;
+    let opening = user.opening;
     user.protect_chain = 0;
-    if user.item.is_some_and(|held| matches!(held, item::CHOICE_BAND | item::CHOICE_SCARF | item::CHOICE_SPECS)) {
+    if user.choice_bound() {
         user.locked = Some(id);
+        user.moved = true;
     }
+    user.moved |= strict;
     if protects(id) {
         if chance(rng, 3f32.powi(-i32::from(chain.min(6)))) {
             turn.protected[from.side][from.slot] = true;
@@ -584,8 +627,11 @@ fn act(world: &mut World, dex: &Dex, turn: &mut Turn, from: Place, order: Order,
         }
         return;
     }
-    if matches!(id, mv::FAKE_OUT | mv::FIRST_IMPRESSION) && !fresh {
+    if matches!(id, mv::FAKE_OUT | mv::FIRST_IMPRESSION) && !opening {
         return;
+    }
+    if strict && matches!(id, mv::METEOR_BEAM | mv::ELECTRO_SHOT) {
+        change(user, &[0, 0, 1], false);
     }
     let user = *user;
     let priority = damage::priority(world, from, data, id);
@@ -658,6 +704,7 @@ fn act(world: &mut World, dex: &Dex, turn: &mut Turn, from: Place, order: Order,
             Some("taunt") if aimed.ability != ability::OBLIVIOUS => aimed.taunt = 3,
             Some("confusion") => aimed.confused = true,
             Some("leechseed") if !aimed.has_type(Type::Grass) => aimed.seeded = true,
+            Some("yawn") if strict => aimed.yawned = aimed.status == StatusKind::None && !aimed.drowsy,
             Some("yawn") => aimed.drowsy = aimed.status == StatusKind::None,
             Some("helpinghand") => turn.helped[at.side][at.slot] = true,
             _ => {}
@@ -676,7 +723,30 @@ fn act(world: &mut World, dex: &Dex, turn: &mut Turn, from: Place, order: Order,
     }
 
     side_effects(world, from, id, data);
+    if strict && total > 0.0 {
+        let foes = &mut world.squads[1 - from.side];
+        match id {
+            mv::STONE_AXE => foes.stealth_rock = true,
+            mv::CEASELESS_EDGE => foes.spikes = (foes.spikes + 1).min(3),
+            _ => {}
+        }
+    }
     let Some(user) = world.squads[from.side].at_mut(from.slot) else { return };
+    if strict {
+        match id {
+            mv::WIDE_GUARD | mv::QUICK_GUARD => user.protect_chain = chain.saturating_add(1),
+            mv::SCALE_SHOT if total > 0.0 => change(user, &[0, -1, 0, 0, 1], false),
+            _ => {}
+        }
+        let charged = matches!(id, mv::METEOR_BEAM | mv::ELECTRO_SHOT | mv::SOLAR_BEAM | mv::SOLAR_BLADE);
+        if charged && user.item == Some(item::POWER_HERB) {
+            user.item = None;
+        }
+        if data.flags.contains(MoveFlags::SOUND) && connected && user.item == Some(item::THROAT_SPRAY) {
+            user.item = None;
+            change(user, &[0, 0, 1], false);
+        }
+    }
     if data.self_destruct {
         user.hp = 0.0;
         return;
@@ -684,7 +754,9 @@ fn act(world: &mut World, dex: &Dex, turn: &mut Turn, from: Place, order: Order,
     if !connected {
         return;
     }
-    if let Some(boosts) = &data.self_boosts {
+    if let Some(boosts) = &data.self_boosts
+        && (!strict || id != mv::DIAMOND_STORM || rng.chance(1, 2))
+    {
         change(user, &boosts.stages, false);
     }
     if data.self_volatile == Some("mustrecharge") {
@@ -714,7 +786,7 @@ fn act(world: &mut World, dex: &Dex, turn: &mut Turn, from: Place, order: Order,
 /// What the move does to its user, a side or the field.
 fn side_effects(world: &mut World, from: Place, id: MoveId, data: &MoveData) {
     let sunny = damage::sunny(world);
-    let weather = world.weather;
+    let (strict, weather) = (world.strict, world.weather);
     let mine = &mut world.squads[from.side];
     match data.side_condition {
         Some("tailwind") if mine.tailwind == 0 => mine.tailwind = TAILWIND_TURNS,
@@ -781,7 +853,9 @@ fn side_effects(world: &mut World, from: Place, id: MoveId, data: &MoveData) {
         }
         mv::CLANGOROUS_SOUL if user.hp * 3.0 > user.max_hp => {
             user.hp -= user.max_hp / 3.0;
-            change(user, &[1, 1, 1, 1, 1], false);
+            if !strict {
+                change(user, &[1, 1, 1, 1, 1], false);
+            }
         }
         mv::REVIVAL_BLESSING => {
             if let Some(fallen) =
@@ -796,6 +870,7 @@ fn side_effects(world: &mut World, from: Place, id: MoveId, data: &MoveData) {
 }
 
 fn end_turn(world: &mut World) {
+    let strict = world.strict;
     let sand = world.weather == Some(Weather::Sand);
     let (sunny, rainy) = (damage::sunny(world), damage::rainy(world));
     for at in places(world) {
@@ -835,6 +910,7 @@ fn end_turn(world: &mut World) {
             }
             _ => {}
         }
+        fighter.opening = strict && fighter.fresh;
         fighter.fresh = false;
         fighter.taunt = fighter.taunt.saturating_sub(1);
         let orb = match fighter.item {
@@ -843,7 +919,7 @@ fn end_turn(world: &mut World) {
             _ => None,
         };
         let seeded = fighter.seeded && fighter.standing();
-        let sleeps = std::mem::take(&mut fighter.drowsy);
+        let sleeps = std::mem::replace(&mut fighter.drowsy, std::mem::take(&mut fighter.yawned));
         if seeded {
             let share = fighter.max_hp / 8.0;
             chip(fighter, 0.125);

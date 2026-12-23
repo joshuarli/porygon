@@ -18,10 +18,10 @@ use porygon_play::session::Setup;
 const DOUBLES: &str = "gen9doublescustomgame@@@!Team Preview";
 const RANDOM_DOUBLES: &str = "gen9randomdoublesbattle";
 
-fn planners(budget: Duration) -> [Planner; 4] {
+fn planners(budget: Duration) -> [Planner; 5] {
     let dex = Format::by_id(RANDOM_DOUBLES).expect("a known format").dex;
     let teams = RandomBattle::for_format(RANDOM_DOUBLES).expect("a team generator");
-    [Style::Search, Style::Foresight, Style::Tactician, Style::Strategist]
+    [Style::Search, Style::Foresight, Style::Tactician, Style::Strategist, Style::Mastermind]
         .map(|style| Planner::new(dex, teams, Arc::new(RandomPolicy), budget, style))
 }
 
@@ -46,7 +46,8 @@ fn first_choices(policy: &Arc<dyn Policy>, mine: &str, foe: &str) -> Vec<String>
 
 #[test]
 fn searches_spare_their_partner_and_ignore_immune_foes() {
-    let [search, foresight, tactician, strategist] = planners(Duration::MAX).map(|planner| Arc::new(planner) as Arc<dyn Policy>);
+    let [search, foresight, tactician, strategist, mastermind] =
+        planners(Duration::MAX).map(|planner| Arc::new(planner) as Arc<dyn Policy>);
     let garchomp = "Garchomp||lifeorb|roughskin|earthquake,dragonclaw|Jolly|,252,4,,,252||||80|";
     let heatran = "Heatran||leftovers|flashfire|flamethrower|Modest|252,,,252,4,||||80|";
     let blissey = "Blissey||leftovers|naturalcure|seismictoss|Bold|252,,252,,4,||||80|";
@@ -54,7 +55,7 @@ fn searches_spare_their_partner_and_ignore_immune_foes() {
     let dragonite = "Dragonite||leftovers|innerfocus|dragonclaw|Adamant|252,252,,,4,||||80|";
     let salamence = "Salamence||leftovers|intimidate|dragonclaw|Adamant|252,252,,,4,||||80|";
     let weavile = "Weavile||lifeorb|pressure|lowkick,iceshard|Jolly|,252,4,,,252||||80|";
-    for policy in [&search, &foresight, &tactician, &strategist] {
+    for policy in [&search, &foresight, &tactician, &strategist, &mastermind] {
         for choice in first_choices(policy, &format!("{garchomp}]{heatran}"), &format!("{blissey}]{snorlax}")) {
             assert!(choice.starts_with("move 2"), "Earthquake would knock out Heatran: {choice}");
         }
@@ -63,6 +64,18 @@ fn searches_spare_their_partner_and_ignore_immune_foes() {
     for choice in first_choices(&search, &format!("{weavile}]{garchomp}"), &format!("{dragonite}]{salamence}")) {
         assert!(choice.starts_with("move 2"), "Ice Shard does four times the damage: {choice}");
         assert!(choice.contains(", move 2"), "Earthquake cannot reach either foe: {choice}");
+    }
+}
+
+#[test]
+fn the_mastermind_opens_with_fake_out() {
+    let [.., mastermind] = planners(Duration::MAX).map(|planner| Arc::new(planner) as Arc<dyn Policy>);
+    let ambipom = "Ambipom||leftovers|technician|celebrate,fakeout|Jolly|,252,4,,,252||||80|";
+    let garchomp = "Garchomp||lifeorb|roughskin|dragonclaw|Jolly|,252,4,,,252||||80|";
+    let blissey = "Blissey||leftovers|naturalcure|seismictoss|Bold|252,,252,,4,||||80|";
+    let snorlax = "Snorlax||leftovers|thickfat|bodyslam|Careful|252,,4,,252,||||80|";
+    for choice in first_choices(&mastermind, &format!("{ambipom}]{garchomp}"), &format!("{blissey}]{snorlax}")) {
+        assert!(choice.starts_with("move 2"), "Celebrate does nothing: {choice}");
     }
 }
 

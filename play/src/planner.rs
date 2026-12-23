@@ -26,6 +26,8 @@ use pikapro_view::PlayerView;
 
 mod damage;
 #[cfg(test)]
+mod drift;
+#[cfg(test)]
 mod fit;
 mod judge;
 #[cfg(test)]
@@ -63,6 +65,8 @@ pub enum Style {
     /// As `Tactician`, but the foe searches in three of four imagined battles, and a network rates the
     /// position. A foe that always searches makes for worse play against one that does not.
     Strategist,
+    /// As `Strategist`, in worlds that follow the rules more closely; see [`World::strict`].
+    Mastermind,
 }
 
 impl Style {
@@ -71,8 +75,12 @@ impl Style {
         match self {
             Self::Search => false,
             Self::Foresight | Self::Tactician => scenario % 2 == 1,
-            Self::Strategist => scenario % 4 != 3,
+            Self::Strategist | Self::Mastermind => scenario % 4 != 3,
         }
+    }
+
+    fn strict(self) -> bool {
+        self == Self::Mastermind
     }
 
     fn effort(self) -> Effort {
@@ -82,7 +90,7 @@ impl Style {
                 foreseen: 40,
                 replies: REPLY_ROUNDS,
             },
-            Self::Strategist => Effort {
+            Self::Strategist | Self::Mastermind => Effort {
                 rounds: [(usize::MAX, 6), (48, 18), (16, 50), (6, 125)],
                 foreseen: 120,
                 replies: REPLY_ROUNDS,
@@ -124,34 +132,79 @@ struct Candidate {
     total: f32,
 }
 
+/// An imagined battle, what the foe does in it, and the dice for the turn.
+struct Scene {
+    world: World,
+    /// Absent when only replacements are sent out.
+    reply: Option<Joint>,
+    dice: BattleRng,
+}
+
+/// Imagined battles that agree with `view`, in a fixed order for each `base`.
+struct Scenes<'a> {
+    planner: &'a Planner,
+    view: &'a PlayerView<'a>,
+    moving: bool,
+    base: u64,
+    drawn: u64,
+    foreseen: Vec<(World, Joint)>,
+    searches: usize,
+    /// How many different battles the foe searches in before they come round again.
+    distinct: usize,
+}
+
+impl Scenes<'_> {
+    fn next(&mut self) -> Scene {
+        let Self { planner, view, .. } = *self;
+        let dex = view.public.config.dex;
+        let strict = planner.style.strict();
+        let mut dice = BattleRng::new(Seed::fast(self.base + self.drawn));
+        self.drawn += 1;
+        if self.moving && planner.style.foresees(self.drawn) {
+            let at = self.searches % self.distinct;
+            self.searches += 1;
+            if at == self.foreseen.len() {
+                let world = World::imagine(view, &planner.prior, strict, &mut dice);
+                let expected = matches!(planner.style, Style::Tactician | Style::Strategist | Style::Mastermind)
+                    .then(|| planner.searched(&world, dex, MINE, None, &mut dice));
+                self.foreseen.push((world, planner.searched(&world, dex, FOE, expected, &mut dice)));
+            }
+            let (world, reply) = self.foreseen[at];
+            return Scene { world, reply: Some(reply), dice };
+        }
+        let world = World::imagine(view, &planner.prior, strict, &mut dice);
+        let reply = self.moving.then(|| playout::choose(&world, dex, FOE, &mut dice));
+        Scene { world, reply, dice }
+    }
+}
+
 impl Planner {
     /// `fallback` answers what is not a move or a switch. Past `budget` a decision settles for
     /// the battles imagined so far.
     pub fn new(dex: &Dex, format: RandomBattle, fallback: Arc<dyn Policy>, budget: Duration, style: Style) -> Self {
-        let net = (style == Style::Strategist).then(|| Net::strategist(dex));
+        let net = match style {
+            Style::Strategist => Some(Net::strategist(dex)),
+            Style::Mastermind => Some(Net::mastermind(dex)),
+            Style::Search | Style::Foresight | Style::Tactician => None,
+        };
         Self { prior: Prior::new(dex, format), fallback, budget, style, weights: judge::WEIGHTS, effort: style.effort(), net }
     }
 
     /// The value of `joint` in one imagined battle.
     fn imagine(
         &self,
-        mut world: World,
+        world: World,
         dex: &Dex,
         sheet: Option<&Sheet<'_>>,
         joint: Joint,
         reply: Option<Joint>,
         rng: &mut BattleRng,
     ) -> f32 {
-        if let Some(reply) = reply {
-            turn::play(&mut world, dex, [joint, reply], rng);
-        } else {
-            for (slot, action) in joint.into_iter().enumerate() {
-                if let Action::Switch(index) = action {
-                    turn::switch_in(&mut world, dex, Place { side: MINE, slot }, index);
-                }
-            }
-            turn::replace_fainted(&mut world, dex, rng);
-        }
+        self.rate(aftermath(world, dex, joint, reply, rng), dex, sheet, rng)
+    }
+
+    /// The planner's chance to win from `world`, as this style estimates it.
+    fn rate(&self, mut world: World, dex: &Dex, sheet: Option<&Sheet<'_>>, rng: &mut BattleRng) -> f32 {
         if let Some(sheet) = sheet {
             return playout::decided(&world).unwrap_or_else(|| sheet.chance(&world, dex));
         }
@@ -221,31 +274,60 @@ fn translate(view: &PlayerView<'_>, slot: usize, action: SlotAction) -> Action {
     }
 }
 
-impl Policy for Planner {
-    fn choose(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Choice {
-        let moving = match legal.request() {
-            Request::Move => true,
-            Request::ForceSwitch { .. } => false,
-            _ => return self.fallback.choose(view, legal, rng),
-        };
-        let mut candidates: Vec<Candidate> = legal
-            .joint()
-            .into_iter()
-            .filter_map(|choice| {
-                let Choice::Actions(actions) = choice else { return None };
-                let joint = [translate(view, 0, actions[0]), translate(view, 1, actions[1])];
-                Some(Candidate { choice, joint, total: 0.0 })
-            })
-            .collect();
-        if candidates.is_empty() {
-            return self.fallback.choose(view, legal, rng);
+/// `world` after `joint`, and after the foe's `reply` unless only replacements are sent out.
+fn aftermath(mut world: World, dex: &Dex, joint: Joint, reply: Option<Joint>, rng: &mut BattleRng) -> World {
+    if let Some(reply) = reply {
+        turn::play(&mut world, dex, [joint, reply], rng);
+        return world;
+    }
+    for (slot, action) in joint.into_iter().enumerate() {
+        if let Action::Switch(index) = action {
+            turn::switch_in(&mut world, dex, Place { side: MINE, slot }, index);
         }
-        let dex = view.public.config.dex;
+    }
+    turn::replace_fainted(&mut world, dex, rng);
+    world
+}
+
+/// The joint actions to choose from, and whether they are moves rather than replacements. `None` if
+/// the request asks for something else.
+fn candidates(view: &PlayerView<'_>, legal: &LegalActions) -> Option<(bool, Vec<Candidate>)> {
+    let moving = match legal.request() {
+        Request::Move => true,
+        Request::ForceSwitch { .. } => false,
+        _ => return None,
+    };
+    let candidates: Vec<Candidate> =
+        legal.joint().into_iter().filter_map(|choice| Candidate::new(view, choice)).collect();
+    (!candidates.is_empty()).then_some((moving, candidates))
+}
+
+impl Candidate {
+    fn new(view: &PlayerView<'_>, choice: Choice) -> Option<Self> {
+        let Choice::Actions(actions) = choice else { return None };
+        let joint = [translate(view, 0, actions[0]), translate(view, 1, actions[1])];
+        Some(Self { choice, joint, total: 0.0 })
+    }
+}
+
+impl Planner {
+    fn scenes<'a>(&'a self, view: &'a PlayerView<'a>, moving: bool, distinct: usize, rng: &mut BattleRng) -> Scenes<'a> {
+        Scenes {
+            planner: self,
+            view,
+            moving,
+            base: u64::from(rng.random(u32::MAX)) << 32,
+            drawn: 0,
+            foreseen: Vec::new(),
+            searches: 0,
+            distinct,
+        }
+    }
+
+    /// Narrows `candidates` down to the few that do best, with the best one last.
+    fn search(&self, scenes: &mut Scenes<'_>, mut candidates: Vec<Candidate>) -> Vec<Candidate> {
+        let dex = scenes.view.public.config.dex;
         let start = Instant::now();
-        let base = u64::from(rng.random(u32::MAX)) << 32;
-        let mut scenario = 0;
-        let mut foreseen: Vec<(World, Joint)> = Vec::new();
-        let mut searches = 0;
         'search: for (keep, battles) in self.effort.rounds {
             candidates.sort_by(|a, b| b.total.partial_cmp(&a.total).unwrap_or(Ordering::Equal));
             candidates.truncate(keep);
@@ -253,24 +335,7 @@ impl Policy for Planner {
                 break;
             }
             for _ in 0..battles {
-                let mut dice = BattleRng::new(Seed::fast(base + scenario));
-                scenario += 1;
-                let (world, reply) = if moving && self.style.foresees(scenario) {
-                    let at = searches % self.effort.foreseen;
-                    searches += 1;
-                    if at == foreseen.len() {
-                        let world = World::imagine(view, &self.prior, &mut dice);
-                        let expected = matches!(self.style, Style::Tactician | Style::Strategist)
-                            .then(|| self.searched(&world, dex, MINE, None, &mut dice));
-                        foreseen.push((world, self.searched(&world, dex, FOE, expected, &mut dice)));
-                    }
-                    let (world, reply) = foreseen[at];
-                    (world, Some(reply))
-                } else {
-                    let world = World::imagine(view, &self.prior, &mut dice);
-                    let reply = moving.then(|| playout::choose(&world, dex, FOE, &mut dice));
-                    (world, reply)
-                };
+                let Scene { world, reply, dice } = scenes.next();
                 let sheet = self.net.as_ref().map(|net| net.sheet(&world, dex));
                 for candidate in &mut candidates {
                     candidate.total += self.imagine(world, dex, sheet.as_ref(), candidate.joint, reply, &mut dice.clone());
@@ -280,9 +345,20 @@ impl Policy for Planner {
                 }
             }
         }
+        candidates.sort_by(|a, b| a.total.partial_cmp(&b.total).unwrap_or(Ordering::Equal));
         candidates
-            .into_iter()
-            .max_by(|a, b| a.total.partial_cmp(&b.total).unwrap_or(Ordering::Equal))
+    }
+
+}
+
+impl Policy for Planner {
+    fn choose(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Choice {
+        let Some((moving, candidates)) = candidates(view, legal) else {
+            return self.fallback.choose(view, legal, rng);
+        };
+        let mut scenes = self.scenes(view, moving, self.effort.foreseen, rng);
+        self.search(&mut scenes, candidates)
+            .pop()
             .map_or_else(|| self.fallback.choose(view, legal, rng), |best| best.choice)
     }
 }

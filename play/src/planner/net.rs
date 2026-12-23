@@ -103,12 +103,12 @@ fn condition(fighter: &Fighter, on_field: bool, tera_open: bool) -> [f32; STATE]
     state[14] = flag(tera_open);
     state[15] = flag(fighter.item.is_some());
     if on_field {
-        state[16] = flag(fighter.fresh);
+        state[16] = flag(fighter.opening);
         state[17] = flag(fighter.protect_chain > 0);
         state[18] = fighter.substitute / fighter.max_hp;
         state[19] = flag(fighter.taunt > 0);
         state[20] = flag(fighter.recharging);
-        state[21] = flag(fighter.locked.is_some());
+        state[21] = flag(fighter.moved);
         state[22] = flag(fighter.seeded);
         state[23] = flag(fighter.confused);
         state[24] = flag(fighter.drowsy);
@@ -348,6 +348,10 @@ impl Net {
 
     pub fn strategist(dex: &Dex) -> Self {
         Self::parse(dex, include_bytes!("strategist.net"))
+    }
+
+    pub fn mastermind(dex: &Dex) -> Self {
+        Self::parse(dex, include_bytes!("mastermind.net"))
     }
 
     pub fn sheet(&self, world: &World, dex: &Dex) -> Sheet<'_> {
