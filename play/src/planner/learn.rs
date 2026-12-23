@@ -130,7 +130,7 @@ pub fn spread<T: Send>(first: u64, count: u64, work: impl Fn(u64) -> T + Sync) -
     found.into_iter().map(|(_, value)| value).collect()
 }
 
-fn play(format: &Format, game: u64, teams: &[Team; 2], seats: [&dyn Policy; 2]) -> Option<SideId> {
+pub fn play(format: &Format, game: u64, teams: &[Team; 2], seats: [&dyn Policy; 2]) -> Option<SideId> {
     let mut battle = Battle::new(format.clone(), teams.clone(), BattleOptions::new(Seed::fast(game))).expect("a battle");
     let mut rngs = [1, 2].map(|side| BattleRng::new(Seed::fast(game * 7 + side)));
     eval::play(&mut battle, [&teams[0], &teams[1]], seats, &mut rngs, HpReport::Percent)

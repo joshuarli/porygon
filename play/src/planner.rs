@@ -31,6 +31,8 @@ use crate::contract::RatedOption;
 
 mod damage;
 #[cfg(test)]
+mod beliefs;
+#[cfg(test)]
 mod drift;
 #[cfg(test)]
 mod fit;
