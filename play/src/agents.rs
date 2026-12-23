@@ -19,8 +19,8 @@ use crate::planner::Style;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AgentKind {
-    Strategist,
     #[default]
+    Strategist,
     Tactician,
     Foresight,
     Search,

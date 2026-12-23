@@ -173,15 +173,15 @@ scenario bytes and comparisons with the saved Showdown traces.
 
 ## Porygon Play
 
-Measured on 2026-12-22 with rustc 1.100.1 and `tactician` as the opponent. The Linux figures are from
-`0cabf73`. Those programs were built on macOS and executed in Alpine 3.23.8 containers with
+Measured on 2026-12-23 with rustc 1.100.1 and `strategist` as the opponent, on the revision that made it
+the default. The Linux programs were built on macOS and executed in Alpine 3.23.8 containers with
 `--network none`.
 
 | Target | Program | Tests | Service |
 | --- | ---: | --- | --- |
-| `aarch64-apple-darwin` | 6854704 bytes | Passed, with four whole browser battles | Served offline |
-| `aarch64-unknown-linux-musl` | 6766040 bytes | Passed | Served offline |
-| `x86_64-unknown-linux-musl` | 7646256 bytes | Passed on Threadripper | Served offline |
+| `aarch64-apple-darwin` | 7052864 bytes | Passed, with four whole browser battles | Served offline |
+| `aarch64-unknown-linux-musl` | 6962080 bytes | Passed | Served offline |
+| `x86_64-unknown-linux-musl` | 7846352 bytes | Passed on Threadripper | Served offline |
 
 On Linux the service listened on 127.0.0.1 only, sent page files identical to the build and exited
 with status 143 on SIGTERM. No browser was run on Linux.
@@ -199,22 +199,29 @@ cargo test --release --locked --manifest-path play/Cargo.toml --target-dir play/
 | Repeated `make play-build` | 0.41 s |
 | Page script, plain and gzip | 1409674 and 315080 bytes |
 
-One `tactician` choice in Random Doubles took this long under the default limit of one second, over
+One choice in Random Doubles took this long under the default limit of one second, over
 15 mirrored pairs against `heuristic` from seed 7301, one game at a time:
 
-| Host | CPU, mean | Median | p95 | Longest |
+| Opponent and host | CPU, mean | Median | p95 | Longest |
 | --- | ---: | ---: | ---: | ---: |
-| M5 Max, macOS | 31 ms | 38 ms | 60 ms | 79 ms |
-| M5 Max, arm64 Linux container | 40 ms | 48 ms | 75 ms | 96 ms |
-| Threadripper, x86_64 Linux container | 53 ms | 63 ms | 101 ms | 125 ms |
+| `strategist`, M5 Max, macOS | 107 ms | 133 ms | 209 ms | 229 ms |
+| `strategist`, M5 Max, arm64 Linux container | 115 ms | 142 ms | 223 ms | 263 ms |
+| `strategist`, Threadripper, x86_64 Linux container | 192 ms | 233 ms | 374 ms | 467 ms |
+| `tactician`, M5 Max, macOS | 31 ms | 38 ms | 60 ms | 79 ms |
+| `tactician`, M5 Max, arm64 Linux container | 40 ms | 48 ms | 75 ms | 96 ms |
+| `tactician`, Threadripper, x86_64 Linux container | 53 ms | 63 ms | 101 ms | 125 ms |
 
-The Mac also ran other work, but had idle cores. The planner checks its limit after it has
+The Mac also ran other work, but had idle cores. The 32-thread Threadripper was busy, and that moves its
+figures. The `strategist` row is the slowest of three runs at a load of 11 to 20, where its p95 was 341 to
+374 ms and `tactician` beside it had 109 to 111 ms. An earlier run at a load of 22 to 27 had a p95 of
+568 ms and a longest choice of 710 ms. The planner checks its limit after it has
 tried every remaining action pair against one drawn world, so a choice can run over by that work. With a limit of 50 ms the longest overrun on macOS
 was 0.8 ms for `tactician`, 3.1 ms for `foresight` and 2.4 ms for `search`. For `tactician` it was
-1.3 ms on arm64 Linux and 2.1 ms on x86_64 Linux. To repeat a row:
+1.3 ms on arm64 Linux and 2.1 ms on x86_64 Linux. For `strategist` it was 1.9 ms on macOS, 10.5 ms on
+arm64 Linux in one choice of 376, and 3.5 ms on x86_64 Linux. To repeat a row:
 
 ```sh
 PLAY_STRENGTH_THREADS=1 PLAY_STRENGTH_PAIRS=15 PLAY_STRENGTH_SEED=7301 \
-  PLAY_STRENGTH_MATCHES="tactician@1000:heuristic tactician@50:heuristic" \
+  PLAY_STRENGTH_MATCHES="strategist@1000:heuristic strategist@50:heuristic" \
   cargo test --release --test strength -- --ignored --nocapture
 ```

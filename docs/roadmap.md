@@ -23,7 +23,7 @@ The unrelated local `repomod/fix/3167c9895db4bbdbf8c7978bb6a2f41a` at `d7f1c67` 
 ## Porygon Play
 
 An independent Tier 3 lane. It does not change the paused campaign above, its seeds or its
-evidence. `make play` runs a local Random Doubles battle against `tactician`. The
+evidence. `make play` runs a local Random Doubles battle against `strategist`. The
 [Play guide](play.md) describes it.
 
 The aim is a doubles opponent that keeps getting stronger at the same decision time. A candidate
@@ -36,18 +36,18 @@ becomes the default when it meets all of these:
 - It does not lose ground to any older opponent. Every opponent that was once the default stays
   selectable and unchanged.
 
-Next milestone: a larger learned evaluation. The median `tactician` choice takes 38 ms of its default
-second on an M5 Max, so how it rates positions limits it, not computing time. More battles per
-decision and more turns ahead gained nothing in short trials.
+Next milestone: a third generation of learning that beats `strategist` by the rules above. `strategist`
+came from two generations of self-play. Learn from its games with the search it now uses, and add
+games against unlike opponents. Six networks with other random starts scored alike, so more of the
+same data is unlikely to be enough.
 
-- [ ] Find a stronger independent doubles agent. `tactician` takes more
-  than nine points in ten from both in the [Play guide](play.md#opponents), so they catch regressions
-  but cannot rank candidates.
-- [ ] Score opponents at limits of 50, 100, 250, 500 and 1000 ms once one of them can use the longer
-  limits.
-- [ ] Rate positions with more than `judge::traits`, which ignores what the benched Pokémon can do to
-  the foe and how many turns of Trick Room are left. Compare fits from 7000, 25000 and 100000 games
-  before collecting more. Judge each by matches, not by loss.
+- [ ] Find a stronger independent doubles agent. `strategist` takes more than nine points in ten from
+  both in the [Play guide](play.md#opponents), so they catch regressions but cannot rank candidates.
+- [ ] Spend a longer limit well. `strategist` stops by itself at about 0.2 seconds on an M5 Max, so limits of
+  500 and 1000 ms do not yet measure anything.
+- [ ] Teach the network what it still cannot see: how long sleep, weather and terrain last, which move a
+  Choice item locks, what a Terastallization changes against the bench, and what two partners do
+  together. Judge each change by matches, not by loss.
 - [ ] Learn which joint actions and replies deserve imagined battles.
 - [ ] Draw the foe's whole team from what was seen, instead of each set mostly on its own. Measure
   how often the true set is covered, separately from strength.

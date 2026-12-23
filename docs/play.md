@@ -31,8 +31,8 @@ Ctrl-C stops the service and abandons an unfinished battle.
 
 | ID | Play |
 | --- | --- |
-| `strategist` | Plays like `tactician`, but you search in three of every four battles it imagines. A small neural network rates the position from the sets and condition of every Pokémon on both teams |
-| `tactician` (default) | Plays like `foresight`, but you expect its plans when you search. It imagines one turn and rates the position with weights fitted to the results of its own games |
+| `strategist` (default) | Plays like `tactician`, but you search in three of every four battles it imagines. A small neural network rates the position from the sets and condition of every Pokémon on both teams |
+| `tactician` | Plays like `foresight`, but you expect its plans when you search. It imagines one turn and rates the position with weights fitted to the results of its own games |
 | `foresight` | Plays like `search`, but in half of the imagined battles you search for your own best reply too |
 | `search` | Tries every joint action of its two active Pokémon in the same imagined battles, up to three turns ahead. It draws your hidden sets from the format's own generator |
 | `heuristic` | Scores each active Pokémon's moves and switches on its own by type and estimated damage |
@@ -47,12 +47,20 @@ The interval treats the pair as the unit, since its two games share their teams.
 
 | Format | Match | Score | 95% interval | Pairs | Seed |
 | --- | --- | ---: | --- | ---: | ---: |
+| Random Doubles | `strategist` against `tactician` | 0.688 | 0.643 to 0.734 | 500 | 9111 |
+| Random Doubles | `strategist` against `tactician`, again | 0.662 | 0.615 to 0.710 | 500 | 9112 |
+| Random Doubles | `strategist` against `foresight` | 0.761 | 0.718 to 0.805 | 500 | 9113 |
+| Random Doubles | `strategist` against `search` | 0.779 | 0.738 to 0.821 | 500 | 9113 |
+| Random Doubles | `strategist` against `heuristic` | 0.935 | 0.907 to 0.961 | 500 | 9113 |
 | Random Doubles | `tactician` against `foresight` | 0.575 | 0.527 to 0.624 | 500 | 7201 |
 | Random Doubles | `tactician` against `search` | 0.668 | 0.621 to 0.715 | 500 | 7205 |
 | Random Doubles | `tactician` against `heuristic` | 0.911 | 0.881 to 0.940 | 500 | 7202 |
 | Random Doubles | `foresight` against `search` | 0.634 | 0.588 to 0.681 | 500 | 7001 |
 | Random Doubles | `foresight` against `heuristic` | 0.893 | 0.861 to 0.925 | 500 | 7002 |
 | Random Doubles | `search` against `heuristic` | 0.914 | 0.886 to 0.942 | 500 | 31 |
+| Random Battle | `strategist` against `tactician` | 0.580 | 0.532 to 0.629 | 500 | 9114 |
+| Random Battle | `strategist` against `foresight` | 0.788 | 0.748 to 0.829 | 500 | 9114 |
+| Random Battle | `strategist` against `heuristic` | 0.784 | 0.743 to 0.826 | 500 | 9114 |
 | Random Battle | `tactician` against `foresight` | 0.721 | 0.676 to 0.766 | 500 | 7203 |
 | Random Battle | `tactician` against `heuristic` | 0.808 | 0.766 to 0.850 | 500 | 7204 |
 | Random Battle | `foresight` against `search` | 0.679 | 0.633 to 0.726 | 500 | 7003 |
@@ -62,10 +70,12 @@ Two independently written agents played the same kind of pairs in Random Doubles
 
 | Match | Score | 95% interval | Pairs |
 | --- | ---: | --- | ---: |
+| `strategist` against `poke-env` | 0.930 | 0.904 to 0.956 | 500 |
 | `tactician` against `poke-env` | 0.920 | 0.891 to 0.948 | 500 |
 | `foresight` against `poke-env` | 0.926 | 0.899 to 0.953 | 500 |
 | `search` against `poke-env` | 0.940 | 0.914 to 0.964 | 500 |
 | `heuristic` against `poke-env` | 0.515 | 0.466 to 0.564 | 500 |
+| `strategist` against `showdown-brain` | 0.978 | 0.961 to 0.991 | 500 |
 | `tactician` against `showdown-brain` | 0.975 | 0.958 to 0.989 | 500 |
 | `heuristic` against `showdown-brain` | 0.778 | 0.735 to 0.821 | 500 |
 
@@ -80,8 +90,16 @@ measured. All four searches assume random-battle levels and one of each species 
 results do not carry over to other formats.
 
 These games had no time limit, so the work per choice is fixed and the games repeat exactly. The
-[platform record](platforms.md#porygon-play) lists decision times. `tactician` stops by itself long
-before the default limit of one second, so a longer limit does not make it stronger.
+[platform record](platforms.md#porygon-play) lists decision times. `strategist` uses more than three times
+the computing time of `tactician`. Both stop by themselves before the default limit of one second, so a
+longer limit does not make them stronger. With the same short limit for both, `strategist` kept its lead
+over `tactician` in Random Doubles from seed 9115:
+
+| Limit per choice | Score | 95% interval | Pairs |
+| ---: | ---: | --- | ---: |
+| 50 ms | 0.647 | 0.586 to 0.708 | 300 |
+| 100 ms | 0.643 | 0.584 to 0.703 | 300 |
+| 250 ms | 0.663 | 0.602 to 0.725 | 300 |
 
 To repeat a row, set its match and seed and run this in `play/`. Random Battle rows also need
 `PLAY_STRENGTH_FORMAT=gen9randombattle`. Write `tactician@100:foresight@100` to give both sides
