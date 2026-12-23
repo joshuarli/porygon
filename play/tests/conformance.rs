@@ -68,6 +68,7 @@ struct PageAnswer {
     choices: Vec<String>,
     events: Vec<String>,
     unknown: Vec<String>,
+    matchups: Vec<String>,
 }
 
 /// The page's observer and choice code, run by Node.
@@ -227,6 +228,12 @@ fn play(id: &str, seed: u32, mut page: Option<&mut Page>, report: &mut Report) -
             report.events.extend(answer.events);
             for line in answer.unknown {
                 report.differ(format!("unknown event {}", line.split('|').nth(1).unwrap_or("")), || line);
+            }
+            let disguised = channels[1 - index].iter().any(|line| line.contains("\"ability\":\"illusion\""));
+            if id.contains("random") && !disguised {
+                for wrong in answer.matchups {
+                    report.differ(format!("matchup {wrong}"), place);
+                }
             }
             for (known, public) in doubled[index].iter_mut().zip(&seat.view().public.sides) {
                 let first = public.active(0).map(|(row, _)| row);

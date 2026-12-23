@@ -3,7 +3,6 @@ type Child = Node | string | undefined;
 interface Attributes {
   class?: string;
   text?: string;
-  title?: string;
   data?: Record<string, string>;
 }
 
@@ -15,7 +14,6 @@ export function element<K extends keyof HTMLElementTagNameMap>(
   const node = document.createElement(tag);
   if (attributes.class !== undefined) node.className = attributes.class;
   if (attributes.text !== undefined) node.textContent = attributes.text;
-  if (attributes.title !== undefined) node.title = attributes.title;
   for (const [name, value] of Object.entries(attributes.data ?? {})) node.dataset[name] = value;
   node.append(...children.filter(child => child !== undefined));
   return node;

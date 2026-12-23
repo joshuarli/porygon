@@ -21,16 +21,21 @@ export function offeredBoosts(builder: ChoiceBuilder): Boost[] {
   ];
 }
 
-/** Whether the next choice can name the team member at `index`. */
-export function canSend(builder: ChoiceBuilder, index: number): boolean {
+/** Why the next choice cannot name the team member at `index`, if it cannot. */
+export function refusalToSend(builder: ChoiceBuilder, index: number): string | undefined {
   const {request} = builder;
   const pokemon = request.side?.pokemon[index];
-  if (!pokemon || builder.isDone() || builder.current.move) return false;
-  if (builder.alreadySwitchingIn.includes(index + 1)) return false;
-  if (request.requestType === 'team') return true;
-  if (request.requestType === 'move' && builder.currentMoveRequest()?.trapped) return false;
-  if (builder.isReviving()) return !!pokemon.fainted;
-  return !pokemon.fainted && index >= builder.requestLength();
+  if (!pokemon || builder.isDone()) return 'Every choice is made. Go back to change one.';
+  if (builder.current.move) return 'Choose a target for the move first, or go back.';
+  if (builder.alreadySwitchingIn.includes(index + 1)) return 'You have already chosen it.';
+  if (request.requestType === 'team') return undefined;
+  if (builder.isReviving()) return pokemon.fainted ? undefined : 'Only a fainted Pokémon can be revived.';
+  if (pokemon.fainted) return 'It has fainted and cannot come back.';
+  if (index < builder.requestLength()) return 'It is already in battle.';
+  if (request.requestType === 'move' && builder.currentMoveRequest()?.trapped) {
+    return 'The Pokémon choosing now is trapped, so nobody can take its place.';
+  }
+  return undefined;
 }
 
 /** Whether more places must be filled than there are Pokémon left, so that this one can stay empty. */

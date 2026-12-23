@@ -1,5 +1,5 @@
 import {Battle, type Pokemon, type Side} from '@pkmn/client';
-import {Generations} from '@pkmn/data';
+import {Generations, type Ability, type Item, type Move} from '@pkmn/data';
 import {Dex} from '@pkmn/dex';
 import {Protocol, type ArgType, type BattleArgsKWArgType} from '@pkmn/protocol';
 import {LogFormatter} from '@pkmn/view';
@@ -11,7 +11,11 @@ const generations = new Generations(Dex);
 export interface LogLine {
   kind: 'turn' | 'major' | 'minor';
   text: string;
+  /** The move, ability or item the line is about. */
+  subject?: Subject;
 }
+
+export type Subject = Move | Ability | Item;
 
 export interface ObservedLine {
   args: ArgType;
@@ -36,7 +40,22 @@ export class Observer {
     const {args, kwArgs} = Protocol.parseBattleLine(line);
     const text = this.formatter.formatText(args, kwArgs, true);
     this.battle.add(args, kwArgs);
-    return {args, kwArgs, log: logLines(text)};
+    const subject = this.subjectOf(args);
+    return {args, kwArgs, log: logLines(text).map(entry => subject && entry.kind !== 'turn' ? {...entry, subject} : entry)};
+  }
+
+  private subjectOf(args: ArgType): Subject | undefined {
+    const {gen} = this.battle;
+    switch (args[0]) {
+      case 'move':
+        return gen.moves.get(args[2]);
+      case '-ability':
+        return gen.abilities.get(args[2]);
+      case '-item': case '-enditem':
+        return gen.items.get(args[2]);
+      default:
+        return undefined;
+    }
   }
 
   request(payload: string): Protocol.Request {

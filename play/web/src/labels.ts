@@ -1,77 +1,13 @@
-import type {Pokemon, Side} from '@pkmn/client';
-import type {BoostID, StatusName} from '@pkmn/data';
+import type {Battle, Pokemon, Side} from '@pkmn/client';
 
-export const STATUS: Record<StatusName, {short: string; name: string}> = {
-  brn: {short: 'BRN', name: 'Burned'},
-  par: {short: 'PAR', name: 'Paralyzed'},
-  slp: {short: 'SLP', name: 'Asleep'},
-  frz: {short: 'FRZ', name: 'Frozen'},
-  psn: {short: 'PSN', name: 'Poisoned'},
-  tox: {short: 'TOX', name: 'Badly poisoned'},
-};
+import {EFFECTS, SIDE_CONDITIONS, STATS, TERRAIN, WEATHER, type Term} from './glossary';
 
-const BOOSTS: readonly [BoostID, string][] = [
-  ['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe'], ['accuracy', 'Acc'], ['evasion', 'Eva'],
-];
+/** A term with the words the page has room for, which can hold more than its name. */
+export interface Tag extends Term {
+  text: string;
+}
 
-const EFFECTS = new Map([
-  ['airballoon', 'Balloon'],
-  ['aquaring', 'Aqua Ring'],
-  ['attract', 'Infatuated'],
-  ['charge', 'Charged'],
-  ['commanded', 'Commanded'],
-  ['commanding', 'Commanding'],
-  ['confusion', 'Confused'],
-  ['curse', 'Cursed'],
-  ['destinybond', 'Destiny Bond'],
-  ['disable', 'Disabled move'],
-  ['dragoncheer', 'Dragon Cheer'],
-  ['encore', 'Encore'],
-  ['endure', 'Endure'],
-  ['flashfire', 'Flash Fire'],
-  ['focusenergy', 'Focus Energy'],
-  ['followme', 'Follow Me'],
-  ['gastroacid', 'No ability'],
-  ['glaiverush', 'Glaive Rush'],
-  ['healblock', 'Heal Block'],
-  ['helpinghand', 'Helping Hand'],
-  ['imprison', 'Imprison'],
-  ['ingrain', 'Ingrain'],
-  ['leechseed', 'Leech Seed'],
-  ['magnetrise', 'Magnet Rise'],
-  ['mustrecharge', 'Recharging'],
-  ['noretreat', 'No Retreat'],
-  ['octolock', 'Octolock'],
-  ['partiallytrapped', 'Trapped'],
-  ['perish0', 'Perish 0'],
-  ['perish1', 'Perish 1'],
-  ['perish2', 'Perish 2'],
-  ['perish3', 'Perish 3'],
-  ['protect', 'Protected'],
-  ['protosynthesis', 'Protosynthesis'],
-  ['quarkdrive', 'Quark Drive'],
-  ['ragepowder', 'Rage Powder'],
-  ['saltcure', 'Salt Cure'],
-  ['slowstart', 'Slow Start'],
-  ['smackdown', 'Grounded'],
-  ['spotlight', 'Spotlight'],
-  ['stockpile1', 'Stockpile 1'],
-  ['stockpile2', 'Stockpile 2'],
-  ['stockpile3', 'Stockpile 3'],
-  ['substitute', 'Substitute'],
-  ['supremeoverlord', 'Supreme Overlord'],
-  ['syrupbomb', 'Syrup Bomb'],
-  ['tarshot', 'Tar Shot'],
-  ['taunt', 'Taunted'],
-  ['throatchop', 'Throat Chop'],
-  ['torment', 'Tormented'],
-  ['transform', 'Transformed'],
-  ['typechange', 'Type changed'],
-  ['yawn', 'Drowsy'],
-  ['zenmode', 'Zen Mode'],
-]);
-
-export interface Condition {
+interface Duration {
   minDuration: number;
   maxDuration: number;
   level?: number;
@@ -91,26 +27,50 @@ export function genderSign(pokemon: Pokemon): string {
   return pokemon.gender === 'M' ? '♂' : pokemon.gender === 'F' ? '♀' : '';
 }
 
-export function boosts(pokemon: Pokemon): {text: string; raised: boolean}[] {
-  const changed = [];
-  for (const [stat, label] of BOOSTS) {
-    const stage = pokemon.boosts[stat] ?? 0;
-    if (stage) changed.push({text: `${label} ${stage > 0 ? '+' : '−'}${Math.abs(stage)}`, raised: stage > 0});
-  }
-  return changed;
+export function boosts(pokemon: Pokemon): (Tag & {raised: boolean})[] {
+  return STATS.flatMap(({id, short, name}) => {
+    const stage = pokemon.boosts[id] ?? 0;
+    if (!stage) return [];
+    const steps = id === 'accuracy' || id === 'evasion' ? 3 : 2;
+    const share = stage > 0 ? (steps + stage) / steps : steps / (steps - stage);
+    const signed = `${stage > 0 ? '+' : '−'}${Math.abs(stage)}`;
+    return [{
+      text: `${short} ${signed}`,
+      name: `${name} ${signed}`,
+      about: `Its ${name} counts ${Number(share.toFixed(2))} times. Stages go from −6 to +6 and are lost when it switches out.`,
+      raised: stage > 0,
+    }];
+  });
 }
 
-export function effects(pokemon: Pokemon): string[] {
+export function effects(pokemon: Pokemon): Term[] {
   return Object.keys(pokemon.volatiles).flatMap(id => EFFECTS.get(id) ?? []);
 }
 
-export function condition(name: string, {minDuration, maxDuration, level = 1}: Condition): string {
+function condition(name: string, about: string, {minDuration, maxDuration, level = 1}: Duration): Tag {
   const layers = level > 1 ? ` ×${level}` : '';
-  if (minDuration <= 0) return `${name}${layers}`;
-  const turns = maxDuration > minDuration ? `${minDuration} to ${maxDuration} turns` : minDuration === 1 ? '1 turn' : `${minDuration} turns`;
-  return `${name}${layers}, ${turns}`;
+  if (minDuration <= 0) return {text: `${name}${layers}`, name, about};
+  const open = maxDuration > minDuration;
+  const turns = open ? `${minDuration} to ${maxDuration} turns` : minDuration === 1 ? '1 turn' : `${minDuration} turns`;
+  const lasts = open ? `Lasts ${turns} more, depending on an item you may not have seen.` : `Lasts ${turns} more.`;
+  return {text: `${name}${layers}, ${turns}`, name, about: `${about} ${lasts}`};
 }
 
-export function sideConditions(side: Side): string[] {
-  return Object.values(side.sideConditions).map(state => condition(state.name, state));
+export function sideConditions(side: Side): Tag[] {
+  return Object.entries(side.sideConditions).map(([id, state]) =>
+    condition(state.name, SIDE_CONDITIONS.get(id) ?? aboutMove(side.battle, id), state));
+}
+
+export function fieldConditions(battle: Battle): Tag[] {
+  const {weather, weatherState, terrain, terrainState, pseudoWeather} = battle.field;
+  return [
+    ...(terrain ? [condition(`${terrain} Terrain`, TERRAIN[terrain], terrainState)] : []),
+    ...(weather ? [condition(weather, WEATHER[weather], weatherState)] : []),
+    ...Object.values(pseudoWeather).map(state =>
+      condition(battle.get('moves', state.id).name, aboutMove(battle, state.id), state)),
+  ];
+}
+
+function aboutMove(battle: Battle, id: string): string {
+  return battle.gen.moves.get(id)?.shortDesc ?? '';
 }

@@ -1,11 +1,14 @@
 import type {Pokemon, Side} from '@pkmn/client';
 
-import {attachDetails, pokemonDetails, typeBadge} from './details';
+import {pokemonDetails, termDetails, text, typeBadge, typeDetails} from './details';
 import {byId, element} from './dom';
-import {boosts, condition, effects, genderSign, hpText, percent, sideConditions, STATUS} from './labels';
+import {STATUS} from './glossary';
+import {boosts, effects, fieldConditions, genderSign, hpText, percent, sideConditions, type Tag} from './labels';
+import {defendingTypes} from './matchups';
 import type {Observer} from './observer';
 import {sprite} from './sprites';
 import type {TargetSlot} from './targets';
+import {explain, explainAlone, refreshTooltip} from './tooltip';
 
 export type Motion = 'attack' | 'hit' | 'heal' | 'transform';
 
@@ -66,8 +69,19 @@ class SlotView {
       this.figure,
     );
     this.figure.addEventListener('click', () => this.choose?.());
-    attachDetails(this.figure, () =>
-      this.pokemon ? pokemonDetails(this.pokemon, this.own) : [element('p', {text: 'Nobody is here.'})]);
+    explainAlone(this.node, () => this.describe());
+    explain(this.level, () => text('Level', 'Random battles give strong species a lower level and weak ones a higher level.'));
+    explain(this.status, () => {
+      const status = this.pokemon?.status;
+      return status ? termDetails(STATUS[status]) : this.describe();
+    });
+  }
+
+  private describe(): Node[] {
+    if (!this.pokemon) return text('Nobody is here');
+    const details = pokemonDetails(this.pokemon, this.own);
+    if (this.choose) details.push(element('p', {class: 'action', text: 'Click to aim the move here.'}));
+    return details;
   }
 
   update(pokemon: Pokemon | undefined): void {
@@ -95,11 +109,14 @@ class SlotView {
     this.hp.textContent = hpText(pokemon, this.own);
     fillBar(this.bar, pokemon);
     setStatus(this.status, pokemon);
+    const types = defendingTypes(pokemon);
     this.tags.replaceChildren(
-      ...pokemon.types.map(type => typeBadge(type, pokemon.isTerastallized ? 'Tera' : undefined)),
-      ...boosts(pokemon).map(({text, raised}) =>
-        element('span', {class: 'boost', text, data: {raised: String(raised)}})),
-      ...effects(pokemon).map(text => element('span', {class: 'effect', text})),
+      ...types.map(type =>
+        explain(typeBadge(type, pokemon.isTerastallized ? 'Tera' : undefined), () => typeDetails(pokemon.side.battle, types))),
+      ...boosts(pokemon).map(boost =>
+        explain(element('span', {class: 'boost', text: boost.text, data: {raised: String(boost.raised)}}), () => termDetails(boost))),
+      ...effects(pokemon).map(effect =>
+        explain(element('span', {class: 'effect', text: effect.name}), () => termDetails(effect))),
     );
   }
 
@@ -148,19 +165,14 @@ export class Arena {
     const {battle, player, foe} = this.observer;
     this.own.forEach((slot, index) => slot.update(player.active[index] ?? undefined));
     this.foes.forEach((slot, index) => slot.update(foe.active[index] ?? undefined));
-    const {weather, weatherState, terrain, terrainState, pseudoWeather} = battle.field;
-    const field = byId('field-conditions');
-    const conditions = Object.values(pseudoWeather).map(state =>
-      condition(battle.get('moves', state.id).name, state));
-    if (weather) conditions.unshift(condition(weather, weatherState));
-    if (terrain) conditions.unshift(condition(`${terrain} Terrain`, terrainState));
-    showConditions(field, conditions);
-    showConditions(byId('own-conditions'), sideConditions(player));
-    showConditions(byId('foe-conditions'), sideConditions(foe));
+    showConditions(byId('field-conditions'), 'Affects both sides', fieldConditions(battle));
+    showConditions(byId('own-conditions'), 'On your side', sideConditions(player));
+    showConditions(byId('foe-conditions'), "On the foe's side", sideConditions(foe));
     const arena = byId('arena');
-    arena.dataset['weather'] = weather ?? 'none';
-    arena.dataset['terrain'] = terrain ?? 'none';
+    arena.dataset['weather'] = battle.field.weather ?? 'none';
+    arena.dataset['terrain'] = battle.field.terrain ?? 'none';
     this.updateFoeTeam(foe);
+    refreshTooltip();
   }
 
   private updateFoeTeam(foe: Side): void {
@@ -171,13 +183,12 @@ export class Arena {
         element('div', {class: 'token-figure'}, [sprite(pokemon.species, pokemon.types, {shiny: pokemon.shiny})]),
         element('div', {class: 'hp'}, [bar]),
       ]);
-      attachDetails(token, () => pokemonDetails(pokemon, false));
-      return token;
+      return explainAlone(token, () => pokemonDetails(pokemon, false));
     });
     const hidden = Array.from({length: Math.max(0, foe.totalPokemon - seen.length)}, () =>
-      element('div', {class: 'token', title: 'Not seen yet', data: {unknown: 'true'}}, [
+      explainAlone(element('div', {class: 'token', data: {unknown: 'true'}}, [
         element('div', {class: 'token-figure', text: '?'}),
-      ]));
+      ]), () => text('Not seen yet', 'You learn who this is when it first comes into battle.')));
     byId('foe-team').replaceChildren(...seen, ...hidden);
   }
 
@@ -200,6 +211,7 @@ export class Arena {
   }
 }
 
-function showConditions(node: HTMLElement, conditions: readonly string[]): void {
-  node.replaceChildren(...conditions.map(text => element('span', {class: 'condition', text})));
+function showConditions(node: HTMLElement, where: string, conditions: readonly Tag[]): void {
+  node.replaceChildren(...conditions.map(tag =>
+    explainAlone(element('span', {class: 'condition', text: tag.text}), () => text(tag.name, tag.about, `${where}.`))));
 }
