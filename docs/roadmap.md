@@ -53,8 +53,8 @@ same data is unlikely to be enough.
   how often the true set is covered, separately from strength.
 - [ ] Compare the planner's own turn model with the engine on imagined positions, then let the engine
   settle close choices. Never copy the live battle for this.
-- [ ] Offer analysis of a saved battle: estimated chances, other joint actions and where they
-  disagree with the choice made. Label estimates as uncertain. Records stay out of training.
+- [ ] Correct the [review](play.md#reviews)'s chances, which are about five points too hopeful in the
+  middle, and measure them on battles between unlike players.
 - [ ] Build the page with xts once it can compile `pkmn/ps`, and drop Node from the build.
 
 ## Competitive Pokémon intelligence

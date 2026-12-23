@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::Sender;
 use std::sync::mpsc::SyncSender;
+use std::sync::mpsc::TryRecvError;
 use std::sync::mpsc::TrySendError;
 use std::thread;
 use std::thread::JoinHandle;
@@ -38,8 +39,11 @@ use crate::feed::Feed;
 use crate::record::BattleRecord;
 use crate::record::Played;
 use crate::record::ReplayStatus;
+use crate::review::Reviewed;
+use crate::review::Reviewer;
 use crate::seeds::MatchSeed;
 use crate::session;
+use crate::session::Finished;
 use crate::session::Session;
 use crate::session::Setup;
 use crate::session::Step;
@@ -112,6 +116,7 @@ impl Drop for Battle {
 
 enum Command {
     Choose { request: u32, choice: String, reply: Sender<Result<(), ApiError>> },
+    Review { reply: Sender<Result<(), ApiError>> },
     FoeChose(String),
     FoeStopped(String),
     Abandon,
@@ -120,12 +125,27 @@ enum Command {
 impl Table {
     /// Sets up the table and starts its first battle.
     pub fn open(config: TableConfig, first_seed: MatchSeed) -> Result<Self, String> {
+        Self::with_first(config, |config, policy, format, feed, battle| {
+            start_battle(config, policy, format, feed, battle, first_seed)
+        })
+    }
+
+    /// Sets up the table with the finished battle of `record`, saved in `file`, and looks back at it.
+    /// Later battles are new ones in the same format.
+    pub fn open_record(config: TableConfig, record: BattleRecord, file: String) -> Result<Self, String> {
+        Self::with_first(config, |_, _, format, feed, battle| show_record(record, file, format, feed, battle))
+    }
+
+    fn with_first(
+        config: TableConfig,
+        start: impl FnOnce(&TableConfig, &Arc<dyn Policy>, &FormatInfo, &Arc<Feed>, String) -> Result<Battle, String>,
+    ) -> Result<Self, String> {
         let format = session::format_info(&config.format)
             .ok_or_else(|| format!("the engine does not play {}", config.format))?;
         let battle = fresh_battle_id().map_err(|error| error.to_string())?;
         let feed = Arc::new(Feed::new(battle.clone()));
         let policy = config.agent.policy(&config.format, config.budget)?;
-        let current = start_battle(&config, &policy, &format, &feed, battle, first_seed)?;
+        let current = start(&config, &policy, &format, &feed, battle)?;
         let battles = Battles { current: Some(current), retired: Vec::new() };
         Ok(Self { config, policy, format, feed, battles: Mutex::new(battles) })
     }
@@ -135,21 +155,39 @@ impl Table {
     }
 
     pub fn choose(&self, command: ChoiceCommand) -> Result<String, ApiError> {
+        let ChoiceCommand { battle, request, choice } = command;
+        self.ask(battle, |reply| Command::Choose { request, choice, reply }, battle_over)
+    }
+
+    /// Starts looking back at `battle`, which must be over.
+    pub fn review(&self, battle: &str) -> Result<String, ApiError> {
+        self.ask(battle.to_owned(), |reply| Command::Review { reply }, || {
+            ApiError::new(ApiErrorCode::Unavailable, "that battle cannot be reviewed")
+        })
+    }
+
+    /// Sends the current battle a command and waits for the answer. `stopped` is the answer of a
+    /// battle that no longer listens.
+    fn ask(
+        &self,
+        battle: String,
+        command: impl FnOnce(Sender<Result<(), ApiError>>) -> Command,
+        stopped: impl Fn() -> ApiError,
+    ) -> Result<String, ApiError> {
         let (reply, answer) = mpsc::channel();
         {
             let battles = self.battles.lock().map_err(|_| unavailable())?;
             let current = battles.current.as_ref().ok_or_else(unavailable)?;
-            if current.id != command.battle {
+            if current.id != battle {
                 return Err(stale_battle());
             }
-            let choose = Command::Choose { request: command.request, choice: command.choice, reply };
-            current.commands.try_send(choose).map_err(|error| match error {
-                TrySendError::Full(_) => ApiError::new(ApiErrorCode::Unavailable, "too many choices at once"),
-                TrySendError::Disconnected(_) => battle_over(),
+            current.commands.try_send(command(reply)).map_err(|error| match error {
+                TrySendError::Full(_) => ApiError::new(ApiErrorCode::Unavailable, "too many commands at once"),
+                TrySendError::Disconnected(_) => stopped(),
             })?;
         }
-        answer.recv().map_err(|_| battle_over())??;
-        Ok(command.battle)
+        answer.recv().map_err(|_| stopped())??;
+        Ok(battle)
     }
 
     /// Leaves battle `leaving` and starts another with fresh teams.
@@ -224,14 +262,61 @@ fn start_battle(
         answered: true,
         foe_thinking: false,
         foe_refusals: 0,
+        accepted: Vec::new(),
     };
     let format = format.clone();
+    launch(battle, feed, commands, move || referee.run(format, first, inbox))
+}
+
+/// Shows the finished battle of `record` and starts looking back at it.
+fn show_record(
+    record: BattleRecord,
+    file: String,
+    format: &FormatInfo,
+    feed: &Arc<Feed>,
+    battle: String,
+) -> Result<Battle, String> {
+    let agent = &record.opponent.agent;
+    let agent = AgentKind::from_id(agent).ok_or_else(|| format!("unknown opponent {agent}"))?;
+    let budget = Duration::from_millis(record.opponent.budget_ms.unwrap_or_default().into());
+    let setup = record.setup()?;
+    let seed = record.seeds.match_seed.parse().map_err(|_| "the match seed is not a number")?;
+    let (session, first) = Session::start(&setup)?;
+    let (commands, inbox) = mpsc::sync_channel(QUEUE);
+    let referee = Referee {
+        battle: battle.clone(),
+        started_unix: record.started_unix,
+        seed: MatchSeed(seed),
+        setup,
+        opponent: agent.info(budget),
+        records: PathBuf::new(),
+        feed: Arc::clone(feed),
+        session,
+        to_agent: None,
+        agent: None,
+        request: 0,
+        answered: true,
+        foe_thinking: false,
+        foe_refusals: 0,
+        accepted: Vec::new(),
+    };
+    let format = format.clone();
+    launch(battle, feed, commands, move || referee.show(&record, file, format, first, inbox))
+}
+
+/// Runs `referee` on its own thread once `battle` is the one the feed carries.
+fn launch(
+    battle: String,
+    feed: &Feed,
+    commands: SyncSender<Command>,
+    referee: impl FnOnce() + Send + 'static,
+) -> Result<Battle, String> {
     let (begin, begun) = mpsc::channel();
     let referee = thread::Builder::new()
         .name("referee".into())
         .spawn(move || {
             if begun.recv().is_ok() {
-                referee.run(format, first, inbox);
+                referee();
             }
         })
         .map_err(|error| error.to_string())?;
@@ -291,6 +376,15 @@ struct Referee {
     answered: bool,
     foe_thinking: bool,
     foe_refusals: u32,
+    /// The requests the player has answered, one for each of the player's decisions in the record.
+    accepted: Vec<u32>,
+}
+
+/// A look back at a finished battle.
+enum Review {
+    NotAsked,
+    Running(Box<Reviewer>),
+    Over,
 }
 
 impl Drop for Referee {
@@ -308,6 +402,39 @@ impl Drop for Referee {
 
 impl Referee {
     fn run(mut self, format: FormatInfo, first: Step, inbox: Receiver<Command>) {
+        self.begin(format, first);
+        if let Some(record) = self.play(&inbox) {
+            self.to_agent = None;
+            self.look_back(&record, Review::NotAsked, &inbox);
+        }
+    }
+
+    /// Replays `record`, which is known to replay, and looks back at it.
+    fn show(mut self, record: &BattleRecord, file: String, format: FormatInfo, first: Step, inbox: Receiver<Command>) {
+        self.begin(format, first);
+        for decision in record.decisions() {
+            let played = match decision.side {
+                HUMAN => self.choose(self.request, &decision.choice).map_err(|unplayed| match unplayed {
+                    Unplayed::Refused(error) => error.message,
+                    Unplayed::Failed(details) => details,
+                }),
+                FOE => self.choose_for_foe(&decision.choice),
+            };
+            if let Err(details) = played {
+                self.fail(&details);
+                return;
+            }
+        }
+        let Some(finished) = self.session.finished() else {
+            self.fail("the recorded decisions do not finish the battle");
+            return;
+        };
+        self.announce(&finished, RecordStatus::Verified { file });
+        let review = self.start_review(record);
+        self.look_back(record, review, &inbox);
+    }
+
+    fn begin(&mut self, format: FormatInfo, first: Step) {
         self.publish(ServerEvent::BattleStarted {
             protocol_version: PROTOCOL_VERSION,
             format,
@@ -315,7 +442,16 @@ impl Referee {
             opponent: self.opponent.clone(),
         });
         self.deliver(first);
-        for command in &inbox {
+    }
+
+    fn fail(&self, details: &str) {
+        eprintln!("battle {} failed: {details}", self.battle);
+        self.publish(ServerEvent::BattleFailed { message: BATTLE_FAILED.into() });
+    }
+
+    /// Plays until the battle ends and returns its record. `None` if it was left or has failed.
+    fn play(&mut self, inbox: &Receiver<Command>) -> Option<BattleRecord> {
+        for command in inbox {
             let played = match command {
                 Command::Choose { request, choice, reply } => {
                     let answer = self.choose(request, &choice);
@@ -330,19 +466,87 @@ impl Referee {
                     let _ = reply.send(answer);
                     engine_failure
                 }
+                Command::Review { reply } => {
+                    let _ = reply.send(Err(ApiError::new(ApiErrorCode::Unavailable, "the battle is not over yet")));
+                    Ok(())
+                }
                 Command::FoeChose(choice) => self.choose_for_foe(&choice),
                 Command::FoeStopped(reason) => Err(reason),
-                Command::Abandon => return,
+                Command::Abandon => return None,
             };
             if let Err(details) = played {
-                eprintln!("battle {} failed: {details}", self.battle);
-                self.publish(ServerEvent::BattleFailed { message: BATTLE_FAILED.into() });
-                return;
+                self.fail(&details);
+                return None;
             }
-            if self.finish() {
-                return;
+            if let Some(finished) = self.session.finished() {
+                return self.finish(&finished);
             }
         }
+        None
+    }
+
+    /// Reviews `record` when asked, one decision at a time, until the player leaves the battle.
+    fn look_back(&self, record: &BattleRecord, mut review: Review, inbox: &Receiver<Command>) {
+        let mut answered = self.accepted.iter();
+        loop {
+            let command = if matches!(review, Review::Running(_)) {
+                match inbox.try_recv() {
+                    Ok(command) => Some(command),
+                    Err(TryRecvError::Empty) => None,
+                    Err(TryRecvError::Disconnected) => return,
+                }
+            } else {
+                match inbox.recv() {
+                    Ok(command) => Some(command),
+                    Err(_) => return,
+                }
+            };
+            match command {
+                Some(Command::Abandon) => return,
+                Some(Command::Choose { reply, .. }) => {
+                    let _ = reply.send(Err(battle_over()));
+                }
+                Some(Command::Review { reply }) => {
+                    if matches!(review, Review::NotAsked) {
+                        review = self.start_review(record);
+                    }
+                    let _ = reply.send(Ok(()));
+                }
+                Some(Command::FoeChose(_) | Command::FoeStopped(_)) => {}
+                None => {
+                    let Review::Running(reviewer) = &mut review else { continue };
+                    match (reviewer.next(), answered.next()) {
+                        (Some(Ok(Reviewed { turn, opinion })), Some(&request)) => {
+                            self.publish(ServerEvent::DecisionReviewed { request, turn, opinion });
+                        }
+                        (Some(Err(details)), _) => {
+                            self.review_failed(&details);
+                            review = Review::Over;
+                        }
+                        _ => review = Review::Over,
+                    }
+                }
+            }
+        }
+    }
+
+    fn start_review(&self, record: &BattleRecord) -> Review {
+        match Reviewer::new(record) {
+            Ok(reviewer) => {
+                let decisions = u32::try_from(reviewer.remaining()).unwrap_or(u32::MAX);
+                self.publish(ServerEvent::ReviewStarted { decisions });
+                Review::Running(Box::new(reviewer))
+            }
+            Err(details) => {
+                self.review_failed(&details);
+                Review::Over
+            }
+        }
+    }
+
+    fn review_failed(&self, details: &str) {
+        eprintln!("the review of battle {} failed: {details}", self.battle);
+        self.publish(ServerEvent::ReviewFailed { message: format!("Porygon cannot review this battle: {details}") });
     }
 
     fn choose(&mut self, request: u32, choice: &str) -> Result<(), Unplayed> {
@@ -356,6 +560,7 @@ impl Referee {
         match self.session.submit(HUMAN, choice) {
             Ok(step) => {
                 self.answered = true;
+                self.accepted.push(request);
                 self.publish(ServerEvent::ChoiceAccepted { request });
                 self.deliver(step);
                 Ok(())
@@ -428,16 +633,8 @@ impl Referee {
         self.feed.publish(&self.battle, event);
     }
 
-    /// Records and announces the result once the battle is over.
-    fn finish(&self) -> bool {
-        let Some(finished) = self.session.finished() else {
-            return false;
-        };
-        let result = match finished.outcome {
-            Outcome::P1 => BattleResult::Victory,
-            Outcome::P2 => BattleResult::Defeat,
-            Outcome::Draw | Outcome::Aborted => BattleResult::Draw,
-        };
+    /// Saves and announces a finished battle.
+    fn finish(&self, finished: &Finished) -> Option<BattleRecord> {
         let played = Played {
             battle: &self.battle,
             started_unix: self.started_unix,
@@ -445,26 +642,37 @@ impl Referee {
             setup: &self.setup,
             opponent: &self.opponent,
         };
-        let record = match BattleRecord::try_new(&played, &finished) {
-            Ok(record) => match record.save(&self.records) {
-                Ok(path) => {
-                    let file = path.display().to_string();
-                    match record.replay {
-                        ReplayStatus::Verified => RecordStatus::Verified { file },
-                        ReplayStatus::Diverged { reason } => {
-                            eprintln!("battle {} does not replay: {reason}", self.battle);
-                            RecordStatus::Diverged { file }
-                        }
+        let record = match BattleRecord::try_new(&played, finished) {
+            Ok(record) => record,
+            Err(message) => {
+                self.announce(finished, RecordStatus::NotSaved { message });
+                return None;
+            }
+        };
+        let status = match record.save(&self.records) {
+            Ok(path) => {
+                let file = path.display().to_string();
+                match &record.replay {
+                    ReplayStatus::Verified => RecordStatus::Verified { file },
+                    ReplayStatus::Diverged { reason } => {
+                        eprintln!("battle {} does not replay: {reason}", self.battle);
+                        RecordStatus::Diverged { file }
                     }
                 }
-                Err(error) => {
-                    RecordStatus::NotSaved { message: format!("{}: {error}", self.records.display()) }
-                }
-            },
-            Err(message) => RecordStatus::NotSaved { message },
+            }
+            Err(error) => RecordStatus::NotSaved { message: format!("{}: {error}", self.records.display()) },
+        };
+        self.announce(finished, status);
+        Some(record)
+    }
+
+    fn announce(&self, finished: &Finished, record: RecordStatus) {
+        let result = match finished.outcome {
+            Outcome::P1 => BattleResult::Victory,
+            Outcome::P2 => BattleResult::Defeat,
+            Outcome::Draw | Outcome::Aborted => BattleResult::Draw,
         };
         self.publish(ServerEvent::BattleEnded { result, seed: self.seed.0.to_string(), record });
-        true
     }
 }
 

@@ -2,6 +2,7 @@ import type {Protocol} from '@pkmn/protocol';
 import {ChoiceBuilder} from '@pkmn/view';
 
 import {fillBar, setStatus, type Arena} from './arena';
+import {describeChoice, moveName} from './describe';
 import {attachDetails, hideDetails, moveDetails, pokemonDetails} from './details';
 import {button, byId, element} from './dom';
 import {hpText} from './labels';
@@ -60,7 +61,7 @@ export class CommandPanel {
     if (builder.isDone()) return 'Ready when you are.';
     const slot = builder.index();
     const name = request.side?.pokemon[slot]?.name ?? 'your Pokémon';
-    if (builder.current.move) return `Who should ${name} aim ${this.moveName(slot, builder.current.move)} at?`;
+    if (builder.current.move) return `Who should ${name} aim ${moveName(request, slot, builder.current.move)} at?`;
     switch (request.requestType) {
       case 'move':
         return `What should ${name} do?`;
@@ -84,7 +85,7 @@ export class CommandPanel {
       const name = this.request.requestType === 'team' ? undefined : this.request.side?.pokemon[slot]?.name;
       return element('li', {data: {step: 'chosen'}}, [
         name === undefined ? undefined : element('span', {class: 'plan-name', text: name}),
-        element('span', {text: this.describe(choice, slot)}),
+        element('span', {text: describeChoice(this.observer, this.request, slot, choice)}),
       ]);
     });
     if (!done && this.request.requestType !== 'team') {
@@ -97,34 +98,6 @@ export class CommandPanel {
       }
     }
     byId('plan').replaceChildren(...entries);
-  }
-
-  private describe(choice: string, slot: number): string {
-    const [word, ...rest] = choice.split(' ');
-    const number = Number(rest[0]);
-    if (word === 'switch' || word === 'team') {
-      const name = this.request.side?.pokemon[number - 1]?.name ?? '';
-      return word === 'team' ? name : this.builder.isReviving(slot) ? `revive ${name}` : `switch to ${name}`;
-    }
-    if (word !== 'move') return 'no action';
-    const location = rest.find(part => /^[+-]\d$/.test(part));
-    const aim = location === undefined ? '' : ` at ${this.targetName(Number(location))}`;
-    const boost = rest.includes('terastallize') ? 'Terastallize, ' : rest.includes('mega') ? 'Mega Evolve, ' : '';
-    return `${boost}${this.moveName(slot, number)}${aim}`;
-  }
-
-  private activeRequest(slot: number): ActivePokemon | undefined {
-    return this.request.requestType === 'move' ? this.request.active[slot] ?? undefined : undefined;
-  }
-
-  private moveName(slot: number, move: number): string {
-    return this.activeRequest(slot)?.moves[move - 1]?.name ?? 'that move';
-  }
-
-  private targetName(location: number): string {
-    const pokemon = pokemonAt(this.observer, location);
-    if (!pokemon) return 'an empty place';
-    return location > 0 ? `foe ${pokemon.name}` : pokemon.name;
   }
 
   private targetButtons(targets: readonly TargetSlot[]): Node[] {
@@ -221,7 +194,7 @@ function renderActions(actions: readonly HTMLElement[]): void {
   byId('actions').replaceChildren(...actions);
 }
 
-function renderTeam(observer: Observer, send: (index: number) => (() => void) | undefined): void {
+export function renderTeam(observer: Observer, send: (index: number) => (() => void) | undefined): void {
   const {player} = observer;
   byId('own-team').replaceChildren(...player.team.map((pokemon, index) => {
     const choose = send(index);

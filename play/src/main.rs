@@ -48,6 +48,7 @@ fn main() -> ExitCode {
         }
         Invocation::Play(options) => play(options),
         Invocation::Replay(path) => replay(&path),
+        Invocation::Review { record, options } => review(&record, options),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -58,16 +59,29 @@ fn main() -> ExitCode {
     }
 }
 
-/// Serves battles until a signal arrives, then cleans up and dies by that signal.
 fn play(options: PlayOptions) -> Result<(), String> {
-    let mut signals = watch_signals().map_err(|error| error.to_string())?;
     let seed = match options.seed {
         Some(seed) => seed,
         None => MatchSeed::fresh().map_err(|error| error.to_string())?,
     };
+    serve(options, |config| Table::open(config, seed))
+}
+
+fn review(path: &Path, options: PlayOptions) -> Result<(), String> {
+    let record = verified(path)?;
+    let options = PlayOptions { format: record.format.clone(), ..options };
+    serve(options, |config| Table::open_record(config, record, path.display().to_string()))
+}
+
+/// Serves battles until a signal arrives, then cleans up and dies by that signal.
+fn serve(
+    options: PlayOptions,
+    open: impl FnOnce(TableConfig) -> Result<Table, String>,
+) -> Result<(), String> {
+    let mut signals = watch_signals().map_err(|error| error.to_string())?;
     let records = options.records.map_or_else(default_records, Ok)?;
     let config = TableConfig { format: options.format, agent: options.agent, budget: options.budget, records };
-    let table = Arc::new(Table::open(config, seed)?);
+    let table = Arc::new(open(config)?);
     let server = Server::start(options.port, ASSETS, Arc::clone(&table))
         .map_err(|error| format!("cannot listen on port {}: {error}", options.port))?;
     println!("Porygon Play: {}\nPress Ctrl-C to stop.", server.url());
@@ -97,10 +111,15 @@ fn watch_signals() -> std::io::Result<Signals> {
 }
 
 fn replay(path: &Path) -> Result<(), String> {
-    let record = BattleRecord::read(path)?;
-    record.verify().map_err(|reason| format!("{}: {reason}", path.display()))?;
+    let record = verified(path)?;
     println!("verified: {} turns, {} decisions", record.turns, record.decisions.len());
     Ok(())
+}
+
+fn verified(path: &Path) -> Result<BattleRecord, String> {
+    let record = BattleRecord::read(path)?;
+    record.verify().map_err(|reason| format!("{}: {reason}", path.display()))?;
+    Ok(record)
 }
 
 fn default_records() -> Result<PathBuf, String> {

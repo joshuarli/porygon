@@ -1,4 +1,4 @@
-import type {ApiError, ChoiceCommand, Envelope, NewBattleCommand} from './contract';
+import type {ApiError, ChoiceCommand, Envelope, NewBattleCommand, ReviewCommand} from './contract';
 import {decodeApiError, decodeEnvelope} from './decode';
 
 export interface StreamListener {
@@ -29,7 +29,7 @@ export function follow(listener: StreamListener): void {
 }
 
 /** Resolves to the refusal, or undefined when the service accepted the command. */
-async function post(path: string, command: ChoiceCommand | NewBattleCommand): Promise<ApiError | undefined> {
+async function post(path: string, command: ChoiceCommand | NewBattleCommand | ReviewCommand): Promise<ApiError | undefined> {
   try {
     const response = await fetch(path, {
       method: 'POST',
@@ -44,3 +44,4 @@ async function post(path: string, command: ChoiceCommand | NewBattleCommand): Pr
 
 export const sendChoice = (command: ChoiceCommand) => post('/api/choice', command);
 export const startNewBattle = (command: NewBattleCommand) => post('/api/new', command);
+export const startReview = (command: ReviewCommand) => post('/api/review', command);

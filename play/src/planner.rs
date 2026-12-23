@@ -19,10 +19,15 @@ use pikapro::SlotAction;
 use pikapro::Target;
 use pikapro::data::Dex;
 use pikapro::data::gen9::moves as mv;
+use pikapro_protocol::choice::format_choice;
 use pikapro_rl::policy::Policy;
 use pikapro_teams::random_battle::RandomBattle;
 use pikapro_view::OwnMoves;
 use pikapro_view::PlayerView;
+
+use crate::contract::Faint;
+use crate::contract::Opinion;
+use crate::contract::RatedOption;
 
 mod damage;
 #[cfg(test)]
@@ -48,6 +53,12 @@ use world::MINE;
 use world::Prior;
 use world::World;
 
+/// Fresh imagined battles in which a review compares the played actions with others.
+const REVIEW_BATTLES: u32 = 400;
+/// Other joint actions a review compares with the played one.
+const REVIEW_ALTERNATIVES: usize = 3;
+/// The smallest estimated gain a review calls a disagreement.
+const REVIEW_GAIN: f32 = 0.05;
 /// Turns played on after the one being decided.
 const TURNS_AHEAD: usize = 2;
 const REPLY_ROUNDS: [(usize, u32); 3] = [(usize::MAX, 5), (12, 8), (4, 16)];
@@ -176,6 +187,17 @@ impl Scenes<'_> {
         let reply = self.moving.then(|| playout::choose(&world, dex, FOE, &mut dice));
         Scene { world, reply, dice }
     }
+}
+
+/// How one joint action does over the battles of a review.
+struct Rated {
+    choice: Choice,
+    joint: Joint,
+    chance: f32,
+    /// The sums of its lead over the played action and of that lead's square.
+    lead: f32,
+    lead_squared: f32,
+    faints: [[u32; world::TEAM]; 2],
 }
 
 impl Planner {
@@ -349,6 +371,101 @@ impl Planner {
         candidates
     }
 
+    /// What this planner makes of `played`, from what the player could see. `None` if it has no opinion
+    /// on such a choice.
+    ///
+    /// The planner first searches as it does in play. Then it tries the played actions and the best
+    /// others in fresh battles, so that no action is flattered by the luck that got it chosen.
+    pub fn review(
+        &self,
+        view: &PlayerView<'_>,
+        legal: &LegalActions,
+        played: Choice,
+        rng: &mut BattleRng,
+    ) -> Option<Opinion> {
+        let (moving, candidates) = candidates(view, legal)?;
+        let played = Candidate::new(view, played)?;
+        let mut options = vec![played];
+        let mut own_choice = None;
+        for found in self.search(&mut self.scenes(view, moving, self.effort.foreseen, rng), candidates).into_iter().rev() {
+            own_choice.get_or_insert(found.joint);
+            if options.len() <= REVIEW_ALTERNATIVES && options.iter().all(|option| option.joint != found.joint) {
+                options.push(found);
+            }
+        }
+        let options = self.compare(self.scenes(view, moving, usize::MAX, rng), options);
+        let battles = REVIEW_BATTLES as f32;
+        let margin = |option: &Rated| {
+            let mean = option.lead / battles;
+            1.96 * ((option.lead_squared / battles - mean * mean).max(0.0) / battles).sqrt()
+        };
+        let disagrees = options.iter().skip(1).any(|option| {
+            let gain = option.lead / battles;
+            Some(option.joint) == own_choice && gain >= REVIEW_GAIN && gain > margin(option)
+        });
+        let active = usize::from(view.public.config.active);
+        let options = options
+            .iter()
+            .map(|option| RatedOption {
+                choice: format_choice(&option.choice, active),
+                chance: option.chance / battles,
+                margin: margin(option),
+                faints: faints(view, option),
+            })
+            .collect();
+        Some(Opinion { options, battles: REVIEW_BATTLES, disagrees })
+    }
+
+    fn compare(&self, mut scenes: Scenes<'_>, options: Vec<Candidate>) -> Vec<Rated> {
+        let dex = scenes.view.public.config.dex;
+        let mut rated: Vec<Rated> = options
+            .into_iter()
+            .map(|Candidate { choice, joint, .. }| Rated {
+                choice,
+                joint,
+                chance: 0.0,
+                lead: 0.0,
+                lead_squared: 0.0,
+                faints: Default::default(),
+            })
+            .collect();
+        for _ in 0..REVIEW_BATTLES {
+            let Scene { world, reply, dice } = scenes.next();
+            let sheet = self.net.as_ref().map(|net| net.sheet(&world, dex));
+            let mut played = None;
+            for option in &mut rated {
+                let mut dice = dice.clone();
+                let after = aftermath(world, dex, option.joint, reply, &mut dice);
+                for (side, counts) in option.faints.iter_mut().enumerate() {
+                    let pairs = world.squads[side].fighters.iter().zip(&after.squads[side].fighters);
+                    for (count, (before, after)) in counts.iter_mut().zip(pairs) {
+                        *count += u32::from(before.standing() && !after.standing());
+                    }
+                }
+                let chance = self.rate(after, dex, sheet.as_ref(), &mut dice);
+                let lead = chance - *played.get_or_insert(chance);
+                option.chance += chance;
+                option.lead += lead;
+                option.lead_squared += lead * lead;
+            }
+        }
+        rated
+    }
+}
+
+/// How often each Pokémon the player knows of faints this turn, leaving out those that never do.
+fn faints(view: &PlayerView<'_>, option: &Rated) -> Vec<Faint> {
+    let dex = view.public.config.dex;
+    let own = view.own.mons.iter().map(|mon| mon.species).zip(option.faints[MINE]).map(|seen| (true, seen));
+    let foes = view.foe_side().mons.iter().map(|mon| mon.species).zip(option.faints[FOE]).map(|seen| (false, seen));
+    own.chain(foes)
+        .filter(|(_, (_, count))| *count > 0)
+        .map(|(own, (species, count))| Faint {
+            own,
+            pokemon: dex.species(species).name.into(),
+            chance: count as f32 / REVIEW_BATTLES as f32,
+        })
+        .collect()
 }
 
 impl Policy for Planner {

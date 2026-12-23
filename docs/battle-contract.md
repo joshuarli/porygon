@@ -68,6 +68,7 @@ content stays standard Showdown text: the player's own protocol lines, `|request
 | --- | --- |
 | `GET /api/events` | Server-sent events of the current battle, in order. Reconnecting resumes after the last event received |
 | `POST /api/choice` | Answers one request with one joint choice, such as `move 1 +2, switch 4` |
+| `POST /api/review` | Reviews the named battle once it is over. The opinions arrive as events |
 | `POST /api/new` | Leaves the named battle and starts another |
 
 A choice names its battle and request number. The service refuses stale, repeated and illegal

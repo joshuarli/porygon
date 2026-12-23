@@ -1,4 +1,4 @@
-//! A small HTTP/1.1 server for one local player: static assets, one event stream, two commands.
+//! A small HTTP/1.1 server for one local player: static assets, one event stream, a few commands.
 
 use std::io;
 use std::io::BufRead;
@@ -23,6 +23,7 @@ use crate::contract::ApiError;
 use crate::contract::ApiErrorCode;
 use crate::contract::CommandAccepted;
 use crate::contract::NewBattleCommand;
+use crate::contract::ReviewCommand;
 use crate::feed::Position;
 use crate::table::Table;
 
@@ -168,6 +169,9 @@ impl Site {
             ("POST", "/api/choice") => command(&request, |choice| self.table.choose(choice)),
             ("POST", "/api/new") => {
                 command(&request, |new: NewBattleCommand| self.table.new_battle(&new.battle))
+            }
+            ("POST", "/api/review") => {
+                command(&request, |review: ReviewCommand| self.table.review(&review.battle))
             }
             ("GET", path) => self.asset(path),
             _ => Err(ApiError::new(ApiErrorCode::NotFound, "no such resource")),

@@ -5,6 +5,18 @@ use std::sync::Arc;
 use pikapro::SideId;
 use pikapro_rl::policy::RandomPolicy;
 use porygon_play::agents::SeatedAgent;
+use porygon_play::record::BattleRecord;
+use porygon_play::record::Engine;
+use porygon_play::record::Opponent;
+use porygon_play::record::POPULATION;
+use porygon_play::record::RecordedDecision;
+use porygon_play::record::RecordedOutcome;
+use porygon_play::record::ReplayStatus;
+use porygon_play::record::SCHEMA;
+use porygon_play::record::Seeds;
+use porygon_play::record::Side;
+use porygon_play::review::Reviewed;
+use porygon_play::review::Reviewer;
 use porygon_play::seeds::MatchSeed;
 use porygon_play::session::Session;
 use porygon_play::session::Setup;
@@ -57,6 +69,45 @@ fn unrevealed_differences_never_reach_the_player() {
     assert_ne!(foe, other_foe);
     assert_eq!(player, other_player);
     assert!(player.iter().any(|line| line.starts_with("|turn|4")));
+}
+
+/// What a review says of the player's first turns against `foe`.
+fn reviews(foe: &str) -> Vec<Reviewed> {
+    let decision = |side, choice: &str| RecordedDecision { request: 0, side, choice: choice.into() };
+    let turn = [decision(Side::P2, "move 1, move 1 +2"), decision(Side::P1, "move 1 +1, move 1 +2")];
+    let seeds = MatchSeed(4).battle_seeds();
+    let record = BattleRecord {
+        schema: SCHEMA,
+        population: POPULATION.into(),
+        battle: "isolation".into(),
+        started_unix: 0,
+        format: "gen9randomdoublesbattle".into(),
+        engine: Engine { pikapro: String::new(), porygon_play: String::new() },
+        names: ["You".into(), "Porygon".into()],
+        opponent: Opponent { side: Side::P2, agent: "random".into(), budget_ms: None },
+        seeds: Seeds {
+            match_seed: "4".into(),
+            battle: seeds.battle,
+            teams: seeds.teams,
+            agent: seeds.agent.to_string(),
+        },
+        teams: Some([PLAYER.into(), foe.into()]),
+        decisions: [turn.clone(), turn.clone(), turn].concat(),
+        outcome: RecordedOutcome::Draw,
+        turns: 3,
+        log_digest: String::new(),
+        replay: ReplayStatus::Verified,
+    };
+    Reviewer::new(&record).expect("a reviewer").map(|reviewed| reviewed.expect("a review")).collect()
+}
+
+#[test]
+fn a_review_does_not_depend_on_what_the_player_never_saw() {
+    let reviewed = reviews(FOE);
+    assert_eq!(reviewed.len(), 3);
+    assert!(reviewed.iter().all(|decision| decision.opinion.is_some()));
+    assert_eq!(reviewed, reviews(DISGUISED_FOE));
+    assert_ne!(reviewed, reviews(&FOE.replace("Milotic", "Gyarados")), "the given teams are played");
 }
 
 #[test]

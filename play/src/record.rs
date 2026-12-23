@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::contract::OpponentInfo;
+use crate::seeds::BattleSeeds;
 use crate::seeds::MatchSeed;
 use crate::session;
 use crate::session::Finished;
@@ -171,19 +172,8 @@ impl BattleRecord {
         if self.engine.pikapro != DONOR_REV {
             return Err(format!("recorded with engine {}, this is {DONOR_REV}", self.engine.pikapro));
         }
-        let agent = self.seeds.agent.parse().map_err(|_| "the agent seed is not a number")?;
-        let setup = Setup {
-            format: self.format.clone(),
-            names: self.names.clone(),
-            seeds: crate::seeds::BattleSeeds {
-                battle: self.seeds.battle.clone(),
-                teams: self.seeds.teams.clone(),
-                agent,
-            },
-            teams: self.teams.clone(),
-        };
-        let decisions: Vec<Decision> = self.decisions.iter().map(RecordedDecision::to_decision).collect();
-        let replayed = session::replay(&setup, &decisions)?;
+        let decisions = self.decisions();
+        let replayed = session::replay(&self.setup()?, &decisions)?;
         if replayed.decisions != decisions {
             return Err("the replay resolved different decisions".into());
         }
@@ -199,6 +189,23 @@ impl BattleRecord {
             return Err("the replay's battle log differs".into());
         }
         Ok(())
+    }
+
+    pub fn setup(&self) -> Result<Setup, String> {
+        Ok(Setup {
+            format: self.format.clone(),
+            names: self.names.clone(),
+            seeds: BattleSeeds {
+                battle: self.seeds.battle.clone(),
+                teams: self.seeds.teams.clone(),
+                agent: self.seeds.agent.parse().map_err(|_| "the agent seed is not a number")?,
+            },
+            teams: self.teams.clone(),
+        })
+    }
+
+    pub fn decisions(&self) -> Vec<Decision> {
+        self.decisions.iter().map(RecordedDecision::to_decision).collect()
     }
 
     /// Writes the record under `directory` and returns its path. A reader never sees a partial file.

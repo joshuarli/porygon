@@ -45,6 +45,10 @@ pub struct Service {
 
 impl Service {
     pub fn start(name: &str, agent: AgentKind, seed: u64) -> Self {
+        Self::serve(name, agent, |config| Table::open(config, MatchSeed(seed)))
+    }
+
+    pub fn serve(name: &str, agent: AgentKind, open: impl FnOnce(TableConfig) -> Result<Table, String>) -> Self {
         let records = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&records);
         let config = TableConfig {
@@ -53,7 +57,7 @@ impl Service {
             budget: Duration::from_millis(20),
             records: records.clone(),
         };
-        let table = Arc::new(Table::open(config, MatchSeed(seed)).expect("a table"));
+        let table = Arc::new(open(config).expect("a table"));
         let server = Server::start(0, ASSETS, Arc::clone(&table)).expect("a server");
         Self { address: server.address(), records, table, server: Some(server) }
     }

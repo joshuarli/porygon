@@ -12,6 +12,7 @@ Pokémon in Generation 9 Random Doubles, and both teams are new every battle.
 | `make play AGENT=max-power` | Picks another opponent |
 | `make play BUDGET_MS=200` | Limits how long `search`, `foresight`, `tactician` or `strategist` thinks about one choice |
 | `make play ARGS="--no-open --port 8080"` | Passes any other option of the program |
+| `play/target/release/porygon-play review RECORD` | Shows a saved battle and [reviews](#reviews) it |
 | `make play-build` | Builds `play/target/release/porygon-play`, which `make play` runs |
 | `make play-check` | Type checks, lints and tests everything |
 | `make play-browser-test` | Clicks through four whole battles. Needs `agent-browser` |
@@ -165,10 +166,57 @@ as verified. `porygon-play replay RECORD` repeats the check.
 Records carry the population `human-play`. No training, evaluation or qualification command reads
 that directory or this format.
 
+## Reviews
+
+"Review battle" appears when a battle ends. Porygon goes through your decisions one by one and
+estimates your chance of winning after what you did and after up to three other joint actions. Step
+through them with the chart, or with Previous and Next. The page shows the position as you saw it.
+`porygon-play review RECORD` does the same for a saved battle, after checking that it replays.
+
+An estimate is the mean over 400 imagined battles that start from your view of the position. The
+review never reads the opponent's hidden team, even though the battle is over. It says so when
+another action comes out at least five points better, and when a Pokémon faints far more often after
+one action than after the other. The same record always gets the same review.
+
+These are estimates, and they can be wrong:
+
+- Both sides play on as Porygon would. A plan that Porygon does not see gets no credit.
+- The search picks the best of many actions, so its own favorite looks slightly too good.
+- Differences below two points are shown as about the same. They are mostly sampling luck.
+
+The chances were compared with results in 200 Random Doubles battles of `mastermind` against itself,
+from seed 5000000, with 3909 decisions. The squared error was 0.148. A constant guess of one half
+would have 0.25.
+
+| Estimate | Decisions | Mean estimate | Won |
+| --- | ---: | ---: | ---: |
+| 0 to 10% | 537 | 3.0% | 1.1% |
+| 10 to 20% | 236 | 15.3% | 10.2% |
+| 20 to 30% | 313 | 25.2% | 18.5% |
+| 30 to 40% | 356 | 35.2% | 27.8% |
+| 40 to 50% | 397 | 45.3% | 44.3% |
+| 50 to 60% | 446 | 55.1% | 49.1% |
+| 60 to 70% | 423 | 64.8% | 55.3% |
+| 70 to 80% | 314 | 74.5% | 69.4% |
+| 80 to 90% | 312 | 85.0% | 89.1% |
+| 90 to 100% | 575 | 97.0% | 97.4% |
+
+Decisions of one battle share its result, so each row is less certain than its count suggests. The
+estimates are about five points too hopeful in the middle. No battle of a person has been measured,
+and neither has Random Battle. This command repeats the table:
+
+```sh
+cargo test --release --test review calibration -- --ignored --nocapture
+```
+
+A review is not saved. Reviewed records stay in the `human-play` population, and nothing learns
+from them.
+
 ## Structure
 
 - `play/src/session.rs` owns the battle through the pinned Pikapro engine.
 - `play/src/table.rs` runs one referee thread and one opponent thread per battle.
+- `play/src/review.rs` replays a finished battle and asks the planner about each decision.
 - `play/src/http.rs` serves the page and the [session contract](battle-contract.md#porygon-play-sessions).
 - `play/src/planner.rs` holds the four searching opponents.
 - `play/web/src` is the page, in plain TypeScript without a framework.

@@ -8,7 +8,7 @@ use serde::Serialize;
 #[cfg(test)]
 use ts_rs::TS;
 
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// One ordered event of one battle. `sequence` starts at 0 and has no gaps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -44,6 +44,57 @@ pub enum ServerEvent {
     },
     /// The battle cannot continue. A new battle can still be started.
     BattleFailed { message: String },
+    /// Porygon looks back at the finished battle. One `DecisionReviewed` follows for each decision.
+    ReviewStarted { decisions: u32 },
+    DecisionReviewed {
+        /// The request the player answered.
+        request: u32,
+        turn: u16,
+        /// Absent when there was nothing to compare, as at team preview.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        opinion: Option<Opinion>,
+    },
+    /// No further decision is reviewed.
+    ReviewFailed { message: String },
+}
+
+/// What Porygon makes of one decision, from what the player could see at the time. These are
+/// estimates: the battles are imagined, and both sides play on as Porygon would.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct Opinion {
+    /// What the player did, then the most promising other choices.
+    pub options: Vec<RatedOption>,
+    /// In how many imagined battles each option was tried.
+    pub battles: u32,
+    /// Porygon would have done something else, by more than chance explains.
+    pub disagrees: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct RatedOption {
+    /// A Showdown choice without `/choose`.
+    pub choice: String,
+    /// The estimated chance to win, from 0 to 1.
+    pub chance: f32,
+    /// Half the width of the 95% interval of this option's lead over what the player did. It covers
+    /// the luck of the imagined battles, not mistakes in how they are imagined or rated.
+    pub margin: f32,
+    /// Pokémon that fainted during the turn in some of the imagined battles.
+    pub faints: Vec<Faint>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+pub struct Faint {
+    /// Whether it is the player's own.
+    pub own: bool,
+    /// The name of its species.
+    pub pokemon: String,
+    /// The share of the imagined battles in which it fainted.
+    pub chance: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +163,14 @@ pub struct NewBattleCommand {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(TS))]
+pub struct ReviewCommand {
+    /// The finished battle to look back at. Repeating the command changes nothing.
+    pub battle: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 pub struct CommandAccepted {
     pub battle: String,
@@ -167,6 +226,9 @@ mod tests {
         for declaration in [
             Envelope::decl(&config),
             ServerEvent::decl(&config),
+            Opinion::decl(&config),
+            RatedOption::decl(&config),
+            Faint::decl(&config),
             PlayerSlot::decl(&config),
             FormatInfo::decl(&config),
             OpponentInfo::decl(&config),
@@ -174,6 +236,7 @@ mod tests {
             RecordStatus::decl(&config),
             ChoiceCommand::decl(&config),
             NewBattleCommand::decl(&config),
+            ReviewCommand::decl(&config),
             CommandAccepted::decl(&config),
             ApiError::decl(&config),
             ApiErrorCode::decl(&config),
@@ -265,6 +328,42 @@ mod tests {
         round_trips(
             &ServerEvent::BattleFailed { message: "m".into() },
             &json!({"type": "battle_failed", "message": "m"}),
+        );
+        round_trips(
+            &ServerEvent::ReviewStarted { decisions: 12 },
+            &json!({"type": "review_started", "decisions": 12}),
+        );
+        round_trips(
+            &ServerEvent::DecisionReviewed { request: 1, turn: 0, opinion: None },
+            &json!({"type": "decision_reviewed", "request": 1, "turn": 0}),
+        );
+        round_trips(
+            &ServerEvent::DecisionReviewed {
+                request: 2,
+                turn: 1,
+                opinion: Some(Opinion {
+                    options: vec![RatedOption {
+                        choice: "move 1 +2, switch 4".into(),
+                        chance: 0.5,
+                        margin: 0.0,
+                        faints: vec![Faint { own: false, pokemon: "Porygon-Z".into(), chance: 0.25 }],
+                    }],
+                    battles: 400,
+                    disagrees: false,
+                }),
+            },
+            &json!({"type": "decision_reviewed", "request": 2, "turn": 1, "opinion": {
+                "options": [{
+                    "choice": "move 1 +2, switch 4", "chance": 0.5, "margin": 0.0,
+                    "faints": [{"own": false, "pokemon": "Porygon-Z", "chance": 0.25}],
+                }],
+                "battles": 400,
+                "disagrees": false,
+            }}),
+        );
+        round_trips(
+            &ServerEvent::ReviewFailed { message: "m".into() },
+            &json!({"type": "review_failed", "message": "m"}),
         );
         round_trips(
             &RecordStatus::Verified { file: "/f".into() },

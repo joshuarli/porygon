@@ -7,6 +7,13 @@ export function clearLog(): void {
   byId('log').replaceChildren();
 }
 
+/** Scrolls to where the turn begins. */
+export function showTurn(turn: number): void {
+  const log = byId('log');
+  const heading = [...log.querySelectorAll('h2')].find(({textContent}) => textContent === `Turn ${turn}`);
+  if (heading) log.scrollTop = heading.offsetTop - log.offsetTop;
+}
+
 /** Adds lines, following the end of the log unless the player has scrolled back. */
 export function appendLog(lines: readonly LogLine[]): void {
   const log = byId('log');

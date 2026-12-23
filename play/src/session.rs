@@ -2,8 +2,10 @@
 
 use std::fmt;
 
+use pikapro::Choice;
 use pikapro::SideId;
 use pikapro_protocol::Perspective;
+use pikapro_protocol::choice::parse_choice_for;
 use pikapro_server::format;
 use pikapro_server::stream;
 use pikapro_server::stream::BattleStream;
@@ -139,6 +141,12 @@ impl Session {
         self.accepted[side.index()] = Some(choice.to_owned());
         self.record_resolution();
         Ok(step)
+    }
+
+    /// What `choice` would mean as `side`'s answer to its open request. `None` if it is not a legal
+    /// answer, or names a Pokémon instead of counting it.
+    pub fn read_choice(&self, side: SideId, choice: &str) -> Option<Choice> {
+        parse_choice_for(self.stream.battle()?, side, choice, &[]).ok()
     }
 
     /// Whether `side` still has to choose.

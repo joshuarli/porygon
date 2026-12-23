@@ -33,7 +33,7 @@ const LOOK: &str = r"JSON.stringify({
     node.dataset.clickable = String(index);
     return {
       selector: '[data-clickable=\'' + index + '\']',
-      kind: ['move', 'target', 'member', 'boost-toggle', 'primary', 'secondary'].find(name => node.classList.contains(name)),
+      kind: ['move', 'target', 'member', 'boost-toggle', 'primary', 'secondary', 'decision'].find(name => node.classList.contains(name)),
       text: node.innerText,
     };
   }),
@@ -41,7 +41,7 @@ const LOOK: &str = r"JSON.stringify({
   ids: document.querySelectorAll('[id]').length - new Set([...document.querySelectorAll('[id]')].map(node => node.id)).size,
 })";
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct Page {
     phase: Option<String>,
     result: Option<String>,
@@ -198,6 +198,32 @@ impl Player {
     }
 }
 
+/// Looks back at the finished battle, from its first decision to its last.
+fn review(game: &Game, end: &Page) {
+    let offered = |page: &Page, text: &str| page.buttons.iter().find(|button| button.text == text).cloned();
+    game.click(&offered(end, "Review battle").expect("a finished battle can be reviewed"));
+    let done = game.wait_for(|page| page.notice.starts_with("These are estimates"));
+    assert_eq!(done.phase.as_deref(), Some("reviewing"));
+    assert!(done.prompt.starts_with("Turn 1: "), "{}", done.prompt);
+    assert!(offered(&done, "Previous").is_none(), "nothing comes before the first decision");
+    for width in WIDTHS {
+        game.browser(&["set", "viewport", width, "900"]);
+        assert!(!game.look().overflow, "the review scrolls sideways at {width} px");
+    }
+    let mut last = done.clone();
+    let mut decisions = 1;
+    while let Some(next) = offered(&last, "Next") {
+        game.click(&next);
+        last = game.look();
+        decisions += 1;
+    }
+    assert!(decisions > 1);
+    assert_ne!(last.arena, done.arena, "the arena shows the position under review");
+    game.browser(&["reload"]);
+    let again = game.wait_for(|page| page.notice.starts_with("These are estimates"));
+    assert_eq!((again.arena, again.prompt), (done.arena, done.prompt), "a reload keeps the review");
+}
+
 #[test]
 #[ignore = "needs the agent-browser command"]
 fn whole_battles_can_be_played_by_clicking() {
@@ -250,7 +276,12 @@ fn whole_battles_can_be_played_by_clicking() {
         assert!(end.notice.starts_with("Seed "), "{}", end.notice);
         println!("battle {battle}: {:?}, {}, {:?}", end.result, end.turn, started.elapsed());
         assert_eq!(fs::read_dir(&game.records).expect("records").count(), battle as usize);
-        player.act(&game, &end);
+        if battle == 1 {
+            review(&game, &end);
+        }
+        let end = game.look();
+        let leave = end.buttons.iter().find(|button| button.text == "New battle").expect("a way on");
+        game.click(leave);
         let next = game.wait_for(|page| page.phase.as_deref() == Some("choosing"));
         assert_ne!(next.arena, opening, "a new battle has new teams");
         opening = next.arena;

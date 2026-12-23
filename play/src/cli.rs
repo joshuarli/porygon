@@ -79,6 +79,8 @@ pub enum Invocation {
     Version,
     Play(PlayOptions),
     Replay(PathBuf),
+    /// Serves a saved battle and what Porygon makes of it.
+    Review { record: PathBuf, options: PlayOptions },
 }
 
 /// Parses the arguments after the program name.
@@ -164,26 +166,30 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
         }
         return Ok(Invocation::Play(options));
     };
-    if command != "replay" {
-        return Err(format!("unknown command {}", command.display()));
-    }
-    if let Some(flag) = seen.first() {
+    let (name, allowed): (_, &[Flag]) = match command.to_str() {
+        Some("replay") => ("replay", &[]),
+        Some("review") => ("review", &[Flag::Port, Flag::Records, Flag::NoOpen]),
+        _ => return Err(format!("unknown command {}", command.display())),
+    };
+    if let Some(flag) = seen.iter().find(|flag| !allowed.contains(flag)) {
         let spec = SPECS.iter().find(|spec| spec.flag == *flag).expect("every flag has a spec");
-        return Err(format!("replay takes no --{}", spec.name));
+        return Err(format!("{name} takes no --{}", spec.name));
     }
-    match (operands.next(), operands.next()) {
-        (Some(record), None) => Ok(Invocation::Replay(record.into())),
-        _ => Err("replay takes one argument: replay RECORD".into()),
-    }
+    let (Some(record), None) = (operands.next().map(PathBuf::from), operands.next()) else {
+        return Err(format!("{name} takes one argument: {name} RECORD"));
+    };
+    Ok(if name == "replay" { Invocation::Replay(record) } else { Invocation::Review { record, options } })
 }
 
 pub fn help() -> String {
     let mut text = String::from(
         "Play a Pokémon random battle against Porygon in your browser.\n\n\
          Usage: porygon-play [OPTIONS]\n       \
-                porygon-play replay RECORD\n\n\
+                porygon-play replay RECORD\n       \
+                porygon-play review RECORD [--port N] [--no-open]\n\n\
          Commands:\n  \
-           replay RECORD    play a saved battle again and check that it reproduces exactly\n\n\
+           replay RECORD    play a saved battle again and check that it reproduces exactly\n  \
+           review RECORD    show a saved battle and what Porygon would have done\n\n\
          Options:\n",
     );
     for spec in SPECS {
@@ -205,7 +211,8 @@ pub fn help() -> String {
            porygon-play --agent max-power\n  \
            porygon-play --budget-ms 200\n  \
            porygon-play --seed 42 --no-open\n  \
-           porygon-play replay battle.json\n\n\
+           porygon-play replay battle.json\n  \
+           porygon-play review battle.json\n\n\
          Ctrl-C stops the service and abandons an unfinished battle; the process then dies by that\n\
          signal, which a shell reports as status 130. Press it again to stop without waiting.\n\
          Completed battles are already saved.\n",
@@ -233,7 +240,7 @@ mod tests {
             .skip_while(|line| *line != "Examples:")
             .filter_map(|line| line.strip_prefix("  porygon-play "))
             .collect();
-        assert_eq!(examples.len(), 4);
+        assert_eq!(examples.len(), 5);
         for example in examples {
             assert!(!matches!(parse_line(example), Err(_) | Ok(Invocation::Help)), "{example}");
         }
@@ -255,9 +262,14 @@ mod tests {
         for line in [
             "--bogus", "--seed", "--seed -1", "--seed 1 --seed 2", "--port 70000", "--agent champion",
             "--format gen9ou", "--no-open=yes", "--budget-ms 0", "--agent random --budget-ms 5", "extra", "replay", "replay a b", "--seed 1 replay a",
+            "review", "review a b", "review a --seed 1", "review a --agent random", "replay a --port 1",
         ] {
             assert!(parse_line(line).is_err(), "{line}");
         }
         assert_eq!(parse_line("replay a --help"), Ok(Invocation::Help));
+        let Ok(Invocation::Review { record, options }) = parse_line("review a --port 80 --no-open") else {
+            panic!("a review");
+        };
+        assert_eq!((record, options.port, options.open_browser), (PathBuf::from("a"), 80, false));
     }
 }
