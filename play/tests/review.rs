@@ -29,6 +29,7 @@ use porygon_play::review::Reviewer;
 use porygon_play::seeds::MatchSeed;
 use porygon_play::session::Session;
 use porygon_play::session::Setup;
+use porygon_play::session::SubmitError;
 use porygon_play::table::Table;
 use support::Service;
 use support::play_to_the_end;
@@ -180,7 +181,10 @@ fn estimates(player: AgentKind, seed: u64) -> (Vec<f64>, f64) {
         for side in SideId::BOTH {
             let lines = std::mem::take(&mut unread[side.index()]);
             let Some(choice) = agents[side.index()].read(&lines).expect("a readable channel") else { continue };
-            let step = session.submit(side, &choice).expect("a legal choice");
+            let step = match session.submit(side, &choice) {
+                Ok(step) | Err(SubmitError::Refused { step, .. }) => step,
+                Err(broken) => panic!("{broken}"),
+            };
             for (all, new) in unread.iter_mut().zip(step.sides) {
                 all.extend(new.lines);
             }
