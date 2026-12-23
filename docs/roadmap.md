@@ -23,14 +23,16 @@ The unrelated local `repomod/fix/3167c9895db4bbdbf8c7978bb6a2f41a` at `d7f1c67` 
 ## Porygon Play
 
 An independent Tier 3 lane. It does not change the paused campaign above, its seeds or its
-evidence. `make play` runs a local Random Doubles battle against a search opponent. The
+evidence. `make play` runs a local Random Doubles battle against an opponent that searches. The
 [Play guide](play.md) describes it.
 
-Next milestone: a stronger Random Doubles opponent, offered beside the current ones.
+Next milestone: an opponent that beats `foresight` without losing ground to weaker play. The likely
+place to gain is `playout::value`, whose weights are set by hand and not fitted to results.
 
-- [ ] Beat `search` in at least 1000 mirrored games, with the lower bound of the 95% interval above
-  50%, at a p95 decision time under 500 ms. Measure with `play/tests/strength.rs` on seeds other
-  than 31.
+- [ ] Beat `foresight` in at least 1000 mirrored Random Doubles games, with the lower bound of the
+  95% interval above 50%, at a p95 decision time under 500 ms. Score at least 0.89 against
+  `heuristic`. Measure with `play/tests/strength.rs` on seeds the [guide](play.md#opponents) does not
+  list.
 - [ ] Build the page with xts once it can compile `pkmn/ps`, and drop Node from the build.
 
 ## Competitive Pokémon intelligence

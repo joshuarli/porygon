@@ -41,7 +41,7 @@ const SPECS: [Spec; 9] = [
         flag: Flag::BudgetMs,
         name: "budget-ms",
         value: Some("N"),
-        help: "longest the search opponent thinks about one choice, in milliseconds",
+        help: "longest a searching opponent thinks about one choice, in milliseconds",
     },
     Spec { flag: Flag::Format, name: "format", value: Some("ID"), help: "battle format" },
     Spec {

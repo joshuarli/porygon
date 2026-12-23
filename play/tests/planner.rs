@@ -1,4 +1,4 @@
-//! What the search opponent must get right in positions with a clear answer.
+//! What the searching opponents must get right in positions with a clear answer.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,16 +17,17 @@ use porygon_play::session::Setup;
 const DOUBLES: &str = "gen9doublescustomgame@@@!Team Preview";
 const RANDOM_DOUBLES: &str = "gen9randomdoublesbattle";
 
-fn planner(budget: Duration) -> Planner {
+fn planners(budget: Duration) -> [Planner; 2] {
     let dex = Format::by_id(RANDOM_DOUBLES).expect("a known format").dex;
     let teams = RandomBattle::for_format(RANDOM_DOUBLES).expect("a team generator");
-    Planner::new(dex, teams, Arc::new(RandomPolicy), budget)
+    let planner = || Planner::new(dex, teams, Arc::new(RandomPolicy), budget);
+    [planner(), planner().with_foresight()]
 }
 
 /// The first choice for `mine` against `foe`, by several differently seeded searches.
 /// As in random battles, which the search takes for granted, a side has no two of a species and
 /// levels are near 80.
-fn first_choices(mine: &str, foe: &str) -> Vec<String> {
+fn first_choices(policy: &Arc<dyn Policy>, mine: &str, foe: &str) -> Vec<String> {
     let setup = Setup {
         format: DOUBLES.into(),
         names: ["You".into(), "Porygon".into()],
@@ -34,17 +35,17 @@ fn first_choices(mine: &str, foe: &str) -> Vec<String> {
         teams: Some([mine.into(), foe.into()]),
     };
     let (_, first) = Session::start(&setup).expect("a battle");
-    let policy: Arc<dyn Policy> = Arc::new(planner(Duration::MAX));
     (0..5)
         .map(|seed| {
-            let mut agent = SeatedAgent::try_new(DOUBLES, "You", Arc::clone(&policy), seed).expect("a seat");
+            let mut agent = SeatedAgent::try_new(DOUBLES, "You", Arc::clone(policy), seed).expect("a seat");
             agent.read(&first.sides[0].lines).expect("a readable channel").expect("a choice")
         })
         .collect()
 }
 
 #[test]
-fn the_search_spares_its_partner_and_ignores_immune_foes() {
+fn searches_spare_their_partner_and_ignore_immune_foes() {
+    let [search, foresight] = planners(Duration::MAX).map(|planner| Arc::new(planner) as Arc<dyn Policy>);
     let garchomp = "Garchomp||lifeorb|roughskin|earthquake,dragonclaw|Jolly|,252,4,,,252||||80|";
     let heatran = "Heatran||leftovers|flashfire|flamethrower|Modest|252,,,252,4,||||80|";
     let blissey = "Blissey||leftovers|naturalcure|seismictoss|Bold|252,,252,,4,||||80|";
@@ -52,10 +53,13 @@ fn the_search_spares_its_partner_and_ignores_immune_foes() {
     let dragonite = "Dragonite||leftovers|innerfocus|dragonclaw|Adamant|252,252,,,4,||||80|";
     let salamence = "Salamence||leftovers|intimidate|dragonclaw|Adamant|252,252,,,4,||||80|";
     let weavile = "Weavile||lifeorb|pressure|lowkick,iceshard|Jolly|,252,4,,,252||||80|";
-    for choice in first_choices(&format!("{garchomp}]{heatran}"), &format!("{blissey}]{snorlax}")) {
-        assert!(choice.starts_with("move 2"), "Earthquake would knock out Heatran: {choice}");
+    for policy in [&search, &foresight] {
+        for choice in first_choices(policy, &format!("{garchomp}]{heatran}"), &format!("{blissey}]{snorlax}")) {
+            assert!(choice.starts_with("move 2"), "Earthquake would knock out Heatran: {choice}");
+        }
     }
-    for choice in first_choices(&format!("{weavile}]{garchomp}"), &format!("{dragonite}]{salamence}")) {
+    // A foe that Terastallizes changes both answers below, and foresight expects one that does.
+    for choice in first_choices(&search, &format!("{weavile}]{garchomp}"), &format!("{dragonite}]{salamence}")) {
         assert!(choice.starts_with("move 2"), "Ice Shard does four times the damage: {choice}");
         assert!(choice.contains(", move 2"), "Earthquake cannot reach either foe: {choice}");
     }
@@ -70,12 +74,16 @@ fn a_smaller_budget_makes_a_faster_choice() {
         teams: None,
     };
     let (_, first) = Session::start(&setup).expect("a battle");
-    let [hurried, unhurried] = [Duration::from_millis(1), Duration::MAX].map(|budget| {
-        let policy = Arc::new(planner(budget));
-        let mut agent = SeatedAgent::try_new(RANDOM_DOUBLES, "You", policy, 0).expect("a seat");
-        let start = Instant::now();
-        agent.read(&first.sides[0].lines).expect("a readable channel").expect("a choice");
-        start.elapsed()
+    let times = [Duration::from_millis(1), Duration::MAX].map(|budget| {
+        planners(budget).map(|planner| {
+            let mut agent = SeatedAgent::try_new(RANDOM_DOUBLES, "You", Arc::new(planner), 0).expect("a seat");
+            let start = Instant::now();
+            agent.read(&first.sides[0].lines).expect("a readable channel").expect("a choice");
+            start.elapsed()
+        })
     });
-    assert!(hurried * 4 < unhurried, "{hurried:?} against {unhurried:?}");
+    let [hurried, unhurried] = times;
+    for (hurried, unhurried) in hurried.into_iter().zip(unhurried) {
+        assert!(hurried * 4 < unhurried, "{hurried:?} against {unhurried:?}");
+    }
 }

@@ -41,11 +41,16 @@ use world::World;
 const TURNS_AHEAD: usize = 2;
 /// How many joint actions are kept, and in how many more battles each is tried.
 const ROUNDS: [(usize, u32); 4] = [(usize::MAX, 24), (48, 72), (16, 200), (6, 500)];
+/// The same for the foe's joint actions, when the foe is imagined to search too.
+const REPLY_ROUNDS: [(usize, u32); 3] = [(usize::MAX, 5), (12, 8), (4, 16)];
+/// How many different battles the foe is imagined to search in.
+const FORESEEN: usize = 40;
 
 pub struct Planner {
     prior: Prior,
     fallback: Arc<dyn Policy>,
     budget: Duration,
+    foresight: bool,
 }
 
 impl fmt::Debug for Planner {
@@ -64,7 +69,12 @@ impl Planner {
     /// `fallback` answers what is not a move or a switch. Past `budget` a decision settles for
     /// the battles imagined so far.
     pub fn new(dex: &Dex, format: RandomBattle, fallback: Arc<dyn Policy>, budget: Duration) -> Self {
-        Self { prior: Prior::new(dex, format), fallback, budget }
+        Self { prior: Prior::new(dex, format), fallback, budget, foresight: false }
+    }
+
+    /// In half of the imagined battles, the foe searches for its own best reply.
+    pub fn with_foresight(self) -> Self {
+        Self { foresight: true, ..self }
     }
 
     /// The value of `joint` in one imagined battle.
@@ -88,6 +98,24 @@ impl Planner {
         }
         playout::value(&world)
     }
+}
+
+/// What the foe does in `world` if it tries its likely joint actions against simple play.
+fn searched_reply(world: &World, dex: &Dex, rng: &mut BattleRng) -> Joint {
+    let mut replies: Vec<(Joint, f32)> =
+        playout::likely(world, dex, FOE).into_iter().map(|joint| (joint, 0.0)).collect();
+    for (keep, battles) in REPLY_ROUNDS {
+        replies.sort_by(|a, b| a.1.total_cmp(&b.1));
+        replies.truncate(keep);
+        for _ in 0..battles {
+            let mut dice = BattleRng::new(Seed::fast(rng.random(u32::MAX).into()));
+            let mine = playout::choose(world, dex, MINE, &mut dice);
+            for (reply, total) in &mut replies {
+                *total += Planner::imagine(*world, dex, mine, Some(*reply), &mut dice.clone());
+            }
+        }
+    }
+    replies.into_iter().min_by(|a, b| a.1.total_cmp(&b.1)).map_or_else(Joint::default, |best| best.0)
 }
 
 /// `action` in the planner's terms, for the Pokémon in `slot` of the choosing side.
@@ -138,6 +166,7 @@ impl Policy for Planner {
         let start = Instant::now();
         let base = u64::from(rng.random(u32::MAX)) << 32;
         let mut scenario = 0;
+        let mut foreseen: Vec<(World, Joint)> = Vec::new();
         'search: for (keep, battles) in ROUNDS {
             candidates.sort_by(|a, b| b.total.partial_cmp(&a.total).unwrap_or(Ordering::Equal));
             candidates.truncate(keep);
@@ -147,8 +176,19 @@ impl Policy for Planner {
             for _ in 0..battles {
                 let mut dice = BattleRng::new(Seed::fast(base + scenario));
                 scenario += 1;
-                let world = World::imagine(view, &self.prior, &mut dice);
-                let reply = moving.then(|| playout::choose(&world, dex, FOE, &mut dice));
+                let (world, reply) = if self.foresight && moving && scenario % 2 == 1 {
+                    let at = scenario as usize / 2 % FORESEEN;
+                    if at == foreseen.len() {
+                        let world = World::imagine(view, &self.prior, &mut dice);
+                        foreseen.push((world, searched_reply(&world, dex, &mut dice)));
+                    }
+                    let (world, reply) = foreseen[at];
+                    (world, Some(reply))
+                } else {
+                    let world = World::imagine(view, &self.prior, &mut dice);
+                    let reply = moving.then(|| playout::choose(&world, dex, FOE, &mut dice));
+                    (world, reply)
+                };
                 for candidate in &mut candidates {
                     candidate.total += Self::imagine(world, dex, candidate.joint, reply, &mut dice.clone());
                 }

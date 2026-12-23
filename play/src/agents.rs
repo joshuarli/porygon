@@ -20,18 +20,20 @@ use crate::planner::Planner;
 pub enum AgentKind {
     #[default]
     Search,
+    Foresight,
     Heuristic,
     MaxPower,
     Random,
 }
 
 impl AgentKind {
-    pub const ALL: [Self; 4] = [Self::Search, Self::Heuristic, Self::MaxPower, Self::Random];
+    pub const ALL: [Self; 5] = [Self::Search, Self::Foresight, Self::Heuristic, Self::MaxPower, Self::Random];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Heuristic => "heuristic",
             Self::Search => "search",
+            Self::Foresight => "foresight",
             Self::MaxPower => "max-power",
             Self::Random => "random",
         }
@@ -43,7 +45,7 @@ impl AgentKind {
 
     /// Whether a time budget changes how this opponent plays.
     pub fn takes_budget(self) -> bool {
-        self == Self::Search
+        matches!(self, Self::Search | Self::Foresight)
     }
 
     pub fn info(self, budget: Duration) -> OpponentInfo {
@@ -57,6 +59,11 @@ impl AgentKind {
                 "Porygon Search",
                 "Plays both active Pokémon's actions together. It guesses your hidden sets, imagines a few \
                  turns of play for each pair of actions, and picks the pair that does best.",
+            ),
+            Self::Foresight => (
+                "Porygon Foresight",
+                "Searches like Porygon Search. In half of the battles it imagines, you search for \
+                 your own best reply too.",
             ),
             Self::MaxPower => (
                 "Porygon Max Power",
@@ -81,11 +88,12 @@ impl AgentKind {
         let heuristic = || SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
         Ok(match self {
             Self::Heuristic => Arc::new(heuristic()),
-            Self::Search => {
+            Self::Search | Self::Foresight => {
                 let teams = RandomBattle::for_format(format)
-                    .ok_or_else(|| format!("the search opponent does not play {format}"))?;
+                    .ok_or_else(|| format!("the {} opponent does not play {format}", self.id()))?;
                 let dex = Format::by_id(format).ok_or_else(|| format!("unknown format {format}"))?.dex;
-                Arc::new(Planner::new(dex, teams, Arc::new(heuristic()), budget))
+                let planner = Planner::new(dex, teams, Arc::new(heuristic()), budget);
+                Arc::new(if self == Self::Foresight { planner.with_foresight() } else { planner })
             }
             Self::MaxPower => Arc::new(MaxBasePowerPolicy),
             Self::Random => Arc::new(RandomPolicy),

@@ -150,6 +150,50 @@ fn support_score(world: &World, dex: &Dex, from: Place, id: MoveId, target: Opti
     score
 }
 
+/// The joint actions of `side` that look best at first sight.
+pub fn likely(world: &World, dex: &Dex, side: usize) -> Vec<Joint> {
+    let each = [0, 1].map(|slot| {
+        let mut found: Vec<Scored> =
+            options(world, dex, Place { side, slot }, &Planned::default()).iter().copied().collect();
+        if found.is_empty() {
+            found.push(Scored::default());
+        } else if !found.iter().any(|option| matches!(option.action, Action::Switch(_))) {
+            found.extend(switches(&world.squads[side]));
+        }
+        found.sort_by(|a, b| b.score.total_cmp(&a.score));
+        found.truncate(8);
+        found
+    });
+    let mut scored: Vec<(Joint, f32)> = Vec::new();
+    for a in &each[0] {
+        for b in &each[1] {
+            if !matches!((a.action, b.action), (Action::Switch(x), Action::Switch(y)) if x == y) {
+                scored.push(([a.action, b.action], a.score + b.score));
+            }
+        }
+    }
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut joints: Vec<Joint> = scored.into_iter().take(14).map(|(joint, _)| joint).collect();
+    if !world.squads[side].tera_used {
+        for at in 0..joints.len().min(8) {
+            for slot in 0..2 {
+                let mut joint = joints[at];
+                if let Action::Move { tera, id, .. } = &mut joint[slot]
+                    && dex.move_(*id).category != MoveCategory::Status
+                {
+                    *tera = true;
+                    joints.push(joint);
+                }
+            }
+        }
+    }
+    joints
+}
+
+fn switches(squad: &Squad) -> impl Iterator<Item = Scored> {
+    squad.bench().map(|index| Scored { action: Action::Switch(index), score: 0.12 })
+}
+
 fn options(world: &World, dex: &Dex, from: Place, planned: &Planned) -> StackVec<Scored, 24> {
     let mut options = StackVec::new();
     let squad = &world.squads[from.side];
@@ -192,8 +236,8 @@ fn options(world: &World, dex: &Dex, from: Place, planned: &Planned) -> StackVec
         options.push(Scored { action, score: 0.0 });
     }
     if best < 0.25 {
-        for index in squad.bench() {
-            options.push(Scored { action: Action::Switch(index), score: 0.12 });
+        for switch in switches(squad) {
+            options.push(switch);
         }
     }
     options

@@ -10,7 +10,7 @@ Pokémon in Generation 9 Random Doubles, and both teams are new every battle.
 | `make play` | Builds what is out of date, starts the service on a free loopback port, opens the browser and starts a battle |
 | `make play SEED=42` | Fixes the first battle. Every later battle uses a fresh seed |
 | `make play AGENT=max-power` | Picks another opponent |
-| `make play BUDGET_MS=200` | Limits how long the search opponent thinks about one choice |
+| `make play BUDGET_MS=200` | Limits how long `search` or `foresight` thinks about one choice |
 | `make play ARGS="--no-open --port 8080"` | Passes any other option of the program |
 | `make play-build` | Builds `play/target/release/porygon-play`, which `make play` runs |
 | `make play-check` | Type checks, lints and tests everything |
@@ -31,6 +31,7 @@ Ctrl-C stops the service and abandons an unfinished battle.
 | ID | Play |
 | --- | --- |
 | `search` (default) | Tries every joint action of its two active Pokémon in the same imagined battles, up to three turns ahead. It draws your hidden sets from the format's own generator |
+| `foresight` | Plays like `search`, but in half of the imagined battles you search for your own best reply too |
 | `heuristic` | Scores each active Pokémon's moves and switches on its own by type and estimated damage |
 | `max-power` | Uses the strongest move against a random foe |
 | `random` | Picks a random legal action |
@@ -40,18 +41,28 @@ Gen 9 OU singles champion, which does not play doubles.
 
 Mirrored games gave these scores. Both sides played each pair of teams once.
 
-| Format | Match | Score | 95% interval | Games |
-| --- | --- | ---: | --- | ---: |
-| Random Doubles | `search` against `heuristic` | 0.914 | 0.895 to 0.930 | 1000 |
-| Random Battle | `search` against `heuristic` | 0.687 | 0.658 to 0.715 | 1000 |
+| Format | Match | Score | 95% interval | Games | Seed |
+| --- | --- | ---: | --- | ---: | ---: |
+| Random Doubles | `foresight` against `search` | 0.634 | 0.604 to 0.663 | 1000 | 7001 |
+| Random Doubles | `foresight` against `heuristic` | 0.893 | 0.872 to 0.911 | 1000 | 7002 |
+| Random Doubles | `search` against `heuristic` | 0.914 | 0.895 to 0.930 | 1000 | 31 |
+| Random Battle | `foresight` against `search` | 0.679 | 0.649 to 0.707 | 1000 | 7003 |
+| Random Battle | `search` against `heuristic` | 0.687 | 0.658 to 0.715 | 1000 | 0 |
 
 The scores compare Porygon's own agents. No game against a strong human or another doubles engine
-has been measured. The search assumes random-battle levels and one of each species per team, so its
+has been measured. Both searches assume random-battle levels and one of each species per team, so their
 results do not carry over to other formats.
 
-To repeat a row, run `PLAY_STRENGTH_EPISODES=500 PLAY_STRENGTH_PAIRS=search:heuristic
-PLAY_STRENGTH_SEED=31 cargo test --release --test strength -- --ignored --nocapture` in `play/`.
-Seed 0 and `PLAY_STRENGTH_FORMAT=gen9randombattle` give the second row.
+In the first Random Doubles row the 95th percentile of `foresight`'s decision times was 211 ms, on a
+busy 18-thread Apple silicon Mac without a time limit. For `search` it was 132 ms.
+
+To repeat a row, set its match and seed and run this in `play/`. Random Battle rows also need
+`PLAY_STRENGTH_FORMAT=gen9randombattle`.
+
+```sh
+PLAY_STRENGTH_EPISODES=500 PLAY_STRENGTH_PAIRS=foresight:search PLAY_STRENGTH_SEED=7001 \
+  cargo test --release --test strength -- --ignored --nocapture
+```
 
 ## Records
 
@@ -68,7 +79,7 @@ that directory or this format.
 - `play/src/session.rs` owns the battle through the pinned Pikapro engine.
 - `play/src/table.rs` runs one referee thread and one opponent thread per battle.
 - `play/src/http.rs` serves the page and the [session contract](battle-contract.md#porygon-play-sessions).
-- `play/src/planner.rs` is the search opponent.
+- `play/src/planner.rs` holds both searching opponents.
 - `play/web/src` is the page, in plain TypeScript without a framework.
 - `vendor/pkmn-ps` holds the [vendored client sources](../vendor/pkmn-ps/VENDORED.md) that read the
   protocol, track visible state and build choices.
