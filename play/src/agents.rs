@@ -85,7 +85,7 @@ impl AgentKind {
             ),
             Self::Strategist => (
                 "Porygon Strategist",
-                "Searches like Porygon Tactician, and expects you to answer its plans every time. A small \
+                "Searches like Porygon Tactician, but expects you to answer its plans more often. A small \
                  neural network trained on Porygon's own games rates each position from both teams.",
             ),
             Self::MaxPower => (

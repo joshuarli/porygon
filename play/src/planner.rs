@@ -60,7 +60,8 @@ pub enum Style {
     /// As `Foresight`, but that foe expects a searched action in half of the battles it tries. No
     /// further turns are played: weights fitted to the results of self-play rate the position.
     Tactician,
-    /// As `Tactician`, but the foe searches in every imagined battle, and a network rates the position.
+    /// As `Tactician`, but the foe searches in three of four imagined battles, and a network rates the
+    /// position. A foe that always searches makes for worse play against one that does not.
     Strategist,
 }
 
@@ -70,7 +71,7 @@ impl Style {
         match self {
             Self::Search => false,
             Self::Foresight | Self::Tactician => scenario % 2 == 1,
-            Self::Strategist => true,
+            Self::Strategist => scenario % 4 != 3,
         }
     }
 

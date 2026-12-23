@@ -31,7 +31,7 @@ Ctrl-C stops the service and abandons an unfinished battle.
 
 | ID | Play |
 | --- | --- |
-| `strategist` | Plays like `tactician`, but you search in every battle it imagines. A small neural network rates the position from the sets and condition of every Pokémon on both teams |
+| `strategist` | Plays like `tactician`, but you search in three of every four battles it imagines. A small neural network rates the position from the sets and condition of every Pokémon on both teams |
 | `tactician` (default) | Plays like `foresight`, but you expect its plans when you search. It imagines one turn and rates the position with weights fitted to the results of its own games |
 | `foresight` | Plays like `search`, but in half of the imagined battles you search for your own best reply too |
 | `search` | Tries every joint action of its two active Pokémon in the same imagined battles, up to three turns ahead. It draws your hidden sets from the format's own generator |
@@ -132,8 +132,8 @@ PLAY_LEARN=DIR PLAY_LEARN_NETS=first PLAY_LEARN_PAIRS=1000 \
   cargo test --release --lib learn::screen -- --ignored --nocapture
 ```
 
-`PLAY_LEARN_NET` makes a network play the games of a tape. `PLAY_LEARN_TEACHERS` names the networks whose
-expectations go into the mix, and `PLAY_LEARN_RIVAL` a network to play against instead of `tactician`.
+`PLAY_LEARN_FORMAT=gen9randombattle` switches all three to Random Battle. `PLAY_LEARN_NET` makes a network play the games of a tape. `PLAY_LEARN_TEACHERS` names the networks whose
+expectations go into the mix, and `PLAY_LEARN_RIVAL` a network or `heuristic` to play against instead of `tactician`.
 Training adds up in a different order on another number of threads, so it does not repeat to the bit.
 
 ## Records

@@ -41,7 +41,10 @@ const STRAY: u32 = 30;
 const BATCH: usize = 2048;
 const RATE: f32 = 1e-3;
 const DECAY: f32 = 1e-2;
-const FORMAT: &str = "gen9randomdoublesbattle";
+
+fn format_id() -> String {
+    env::var("PLAY_LEARN_FORMAT").unwrap_or_else(|_| "gen9randomdoublesbattle".into())
+}
 
 fn number(name: &str, default: u64) -> u64 {
     env::var(name).ok().map_or(default, |text| text.parse().expect("a number"))
@@ -57,8 +60,8 @@ fn threads() -> usize {
 
 /// A planner that plays `net`, or else the tactician.
 fn planner(net: Option<Net>, quick: bool) -> Planner {
-    let dex = Format::by_id(FORMAT).expect("a known format").dex;
-    let teams = RandomBattle::for_format(FORMAT).expect("a team generator");
+    let dex = Format::by_id(&format_id()).expect("a known format").dex;
+    let teams = RandomBattle::for_format(&format_id()).expect("a team generator");
     let fallback = SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
     let style = if net.is_some() { Style::Strategist } else { Style::Tactician };
     let effort = if quick {
@@ -149,7 +152,7 @@ impl Policy for Player<'_> {
 #[ignore = "plays the battles the network learns from"]
 fn collect() {
     let (first, games) = (number("PLAY_LEARN_FIRST", 1_000_000), number("PLAY_LEARN_GAMES", 7000));
-    let format = Format::by_id(FORMAT).expect("a known format");
+    let format = Format::by_id(&format_id()).expect("a known format");
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
     let planner = planner(env::var("PLAY_LEARN_NET").ok().map(|name| load(&name)), true);
     let start = Instant::now();
@@ -185,9 +188,9 @@ struct Row {
 
 /// The positions of the taped games, with both teams as they really were.
 fn read(tapes: &[String], limit: usize) -> Vec<Row> {
-    let format = Format::by_id(FORMAT).expect("a known format");
+    let format = Format::by_id(&format_id()).expect("a known format");
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
-    let prior = Prior::new(format.dex, RandomBattle::for_format(FORMAT).expect("a team generator"));
+    let prior = Prior::new(format.dex, RandomBattle::for_format(&format_id()).expect("a team generator"));
     let tables = Tables::new(format.dex);
     let text: String = tapes.iter().map(|name| fs::read_to_string(dir().join(name)).expect("a tape")).collect();
     let lines: Vec<&str> = text.lines().take(limit).collect();
@@ -337,14 +340,14 @@ fn save(net: &Net, name: &str) {
 }
 
 fn load(name: &str) -> Net {
-    let dex = Format::by_id(FORMAT).expect("a known format").dex;
+    let dex = Format::by_id(&format_id()).expect("a known format").dex;
     Net::parse(dex, &fs::read(dir().join(name)).expect("a saved network"))
 }
 
 /// Adam with weight decay, over shuffled batches.
 fn descend(rows: &[&Row], held_out: &[&Row], epochs: u64, seed: u64) -> Net {
     let mut rng = BattleRng::new(Seed::fast(seed));
-    let tables = Tables::new(Format::by_id(FORMAT).expect("a known format").dex);
+    let tables = Tables::new(Format::by_id(&format_id()).expect("a known format").dex);
     let mut net = Net::zero(tables);
     let mut uniform = |size: f32| (rng.random(1 << 20) as f32 / (1 << 19) as f32 - 1.0) * size;
     net.sets.iter_mut().flatten().for_each(|cell| *cell = uniform(0.05));
@@ -431,8 +434,8 @@ fn train() {
 }
 
 /// The first player's score in mirrored pairs of battles, and its standard error.
-fn duel(players: [&Planner; 2], first: u64, pairs: u64) -> (f64, f64) {
-    let format = Format::by_id(FORMAT).expect("a known format");
+fn duel(players: [&dyn Policy; 2], first: u64, pairs: u64) -> (f64, f64) {
+    let format = Format::by_id(&format_id()).expect("a known format");
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
     let scores = spread(first, pairs, |game| {
         let teams = [2 * game, 2 * game + 1].map(|seed| generator.team(seed).expect("a team"));
@@ -452,11 +455,18 @@ fn duel(players: [&Planner; 2], first: u64, pairs: u64) -> (f64, f64) {
 fn screen() {
     let nets = env::var("PLAY_LEARN_NETS").expect("networks");
     let quick = number("PLAY_LEARN_QUICK", 1) == 1;
-    let rival = planner(env::var("PLAY_LEARN_RIVAL").ok().map(|name| load(&name)), quick);
+    let player = |name: &str| -> Box<dyn Policy> {
+        match name {
+            "heuristic" => Box::new(SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type()),
+            "tactician" => Box::new(planner(None, quick)),
+            net => Box::new(planner(Some(load(net)), quick)),
+        }
+    };
+    let rival = player(&env::var("PLAY_LEARN_RIVAL").unwrap_or_else(|_| "tactician".into()));
     for name in nets.split(',') {
-        let net = planner(Some(load(name)), quick);
+        let net = player(name);
         let start = Instant::now();
-        let (score, error) = duel([&net, &rival], number("PLAY_LEARN_FIRST", 9_000_000), number("PLAY_LEARN_PAIRS", 300));
+        let (score, error) = duel([&*net, &*rival], number("PLAY_LEARN_FIRST", 9_000_000), number("PLAY_LEARN_PAIRS", 300));
         println!("{name}: {score:.3} +- {:.3} in {:?}", 1.96 * error, start.elapsed());
     }
 }
