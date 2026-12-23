@@ -98,7 +98,7 @@ fn planner(net: Option<Net>, style: Style, quick: bool) -> Planner {
         Effort {
             rounds: [(usize::MAX, 6), (24, 10), (8, 16), (3, 24)],
             foreseen: if net.is_some() { 18 } else { 6 },
-            replies: [(usize::MAX, 2), (8, 4), (3, 8)],
+            replies: [(usize::MAX, 2), (8, 4), (3, 8)], share: 3, further: 0, trust: 0.0, inner: 1,
         }
     } else {
         style.effort()
@@ -370,7 +370,32 @@ fn save(net: &Net, name: &str) {
 }
 
 fn load(name: &str) -> Net {
-    Net::parse(format().dex, &fs::read(dir().join(name)).expect("a saved network"))
+    use super::net::{DEEP, FIELD, HALF, SET, SIDE, STATE};
+    let bytes = fs::read(dir().join(name)).expect("a saved network");
+    let tables = Tables::new(format().dex);
+    let (s, w, d) = (12usize, 32usize, 32usize);
+    let half = 2 * w + SIDE;
+    let small = tables.rows * s + STATE * w + (2 * half + FIELD) * d + d + judge::FEATURES;
+    let mut net = Net::zero(tables);
+    if bytes.len() != 4 * small {
+        assert_eq!(bytes.len(), 4 * net.cells().count(), "a known shape");
+        return Net::parse(format().dex, &bytes);
+    }
+    let mut cells = bytes.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b));
+    assert!(SET >= s && WIDTH >= w && DEEP >= d);
+    for row in &mut net.sets { for c in &mut row[..s] { *c = cells.next().unwrap(); } }
+    for row in &mut net.states { for c in &mut row[..w] { *c = cells.next().unwrap(); } }
+    for at in 0..2 * half + FIELD {
+        let to = if at >= 2 * half { 2 * HALF + at - 2 * half } else {
+            let (h, i) = (at / half, at % half);
+            h * HALF + if i < w { i } else if i < 2 * w { WIDTH + i - w } else { 2 * WIDTH + i - 2 * w }
+        };
+        for c in &mut net.joined[to][..d] { *c = cells.next().unwrap(); }
+    }
+    for c in &mut net.out[..d] { *c = cells.next().unwrap(); }
+    for c in &mut net.leads { *c = cells.next().unwrap(); }
+    assert!(cells.next().is_none());
+    net
 }
 
 /// Adam with weight decay, over shuffled batches.
@@ -488,6 +513,27 @@ fn screen() {
         match name {
             "heuristic" => Box::new(SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type()),
             "tactician" => Box::new(planner(None, Style::Tactician, quick)),
+            net if net.contains("@trial") => {
+                let (net, knobs) = net.split_once("@trial").expect("a trial");
+                let mut made = planner(Some(load(net)), Style::Mastermind, quick);
+                for knob in knobs.split('+').filter(|knob| !knob.is_empty()) {
+                    let (name, value) = knob.split_once('=').expect("a knob");
+                    let value: f32 = value.parse().expect("a number");
+                    match name {
+                        "battles" => {
+                            made.effort.rounds.iter_mut().for_each(|round| round.1 = (round.1 as f32 * value) as u32);
+                            made.effort.foreseen = (made.effort.foreseen as f32 * value) as usize;
+                        }
+                        "replies" => made.effort.replies.iter_mut().for_each(|round| round.1 = (round.1 as f32 * value) as u32),
+                        "share" => made.effort.share = value as u64,
+                        "further" => made.effort.further = value as usize,
+                        "trust" => made.effort.trust = value,
+                        "inner" => made.effort.inner = value as usize,
+                        _ => panic!("no knob {name}"),
+                    }
+                }
+                Box::new(made)
+            }
             net => match net.strip_suffix("@strategist") {
                 Some(net) => Box::new(planner(Some(load(net)), Style::Strategist, quick)),
                 None => Box::new(planner(Some(load(net)), Style::Mastermind, quick)),

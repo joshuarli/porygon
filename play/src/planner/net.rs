@@ -347,11 +347,11 @@ impl Net {
     }
 
     pub fn strategist(dex: &Dex) -> Self {
-        Self::parse(dex, include_bytes!("strategist.net"))
+        Self::zero(Tables::new(dex))
     }
 
     pub fn mastermind(dex: &Dex) -> Self {
-        Self::parse(dex, include_bytes!("mastermind.net"))
+        Self::zero(Tables::new(dex))
     }
 
     pub fn sheet(&self, world: &World, dex: &Dex) -> Sheet<'_> {

@@ -99,12 +99,12 @@ impl Style {
             Self::Search | Self::Foresight | Self::Tactician => Effort {
                 rounds: [(usize::MAX, 24), (48, 72), (16, 200), (6, 500)],
                 foreseen: 40,
-                replies: REPLY_ROUNDS,
+                replies: REPLY_ROUNDS, share: 3, further: 0, trust: 0.0, inner: 1,
             },
             Self::Strategist | Self::Mastermind => Effort {
                 rounds: [(usize::MAX, 6), (48, 18), (16, 50), (6, 125)],
                 foreseen: 120,
-                replies: REPLY_ROUNDS,
+                replies: REPLY_ROUNDS, share: 3, further: 0, trust: 0.0, inner: 1,
             },
         }
     }
@@ -119,6 +119,12 @@ struct Effort {
     foreseen: usize,
     /// The same as `rounds` for the foe's joint actions, when the foe searches too.
     replies: [(usize, u32); 3],
+    /// Of four battles, how many the foe searches in.
+    share: u64,
+    /// Turns of simple play before the rating, and how much that later rating counts.
+    further: usize,
+    trust: f32,
+    inner: usize,
 }
 
 pub struct Planner {
@@ -171,7 +177,7 @@ impl Scenes<'_> {
         let strict = planner.style.strict();
         let mut dice = BattleRng::new(Seed::fast(self.base + self.drawn));
         self.drawn += 1;
-        if self.moving && planner.style.foresees(self.drawn) {
+        if self.moving && (if planner.style.strict() { self.drawn % 4 < planner.effort.share } else { planner.style.foresees(self.drawn) }) {
             let at = self.searches % self.distinct;
             self.searches += 1;
             if at == self.foreseen.len() {
@@ -221,14 +227,27 @@ impl Planner {
         joint: Joint,
         reply: Option<Joint>,
         rng: &mut BattleRng,
+        inner: bool,
     ) -> f32 {
-        self.rate(aftermath(world, dex, joint, reply, rng), dex, sheet, rng)
+        self.rate(aftermath(world, dex, joint, reply, rng), dex, sheet, rng, inner)
     }
 
     /// The planner's chance to win from `world`, as this style estimates it.
-    fn rate(&self, mut world: World, dex: &Dex, sheet: Option<&Sheet<'_>>, rng: &mut BattleRng) -> f32 {
+    fn rate(&self, mut world: World, dex: &Dex, sheet: Option<&Sheet<'_>>, rng: &mut BattleRng, inner: bool) -> f32 {
         if let Some(sheet) = sheet {
-            return playout::decided(&world).unwrap_or_else(|| sheet.chance(&world, dex));
+            let now = playout::decided(&world).unwrap_or_else(|| sheet.chance(&world, dex));
+            if self.effort.further == 0 || (inner && self.effort.inner == 0) || world.squads.iter().any(world::Squad::beaten) {
+                return now;
+            }
+            for _ in 0..self.effort.further {
+                if world.squads.iter().any(world::Squad::beaten) {
+                    break;
+                }
+                let joints = [playout::choose(&world, dex, MINE, rng), playout::choose(&world, dex, FOE, rng)];
+                turn::play(&mut world, dex, joints, rng);
+            }
+            let later = playout::decided(&world).unwrap_or_else(|| sheet.chance(&world, dex));
+            return now + self.effort.trust * (later - now);
         }
         if self.style == Style::Tactician {
             return judge::chance(&world, dex, &self.weights);
@@ -260,9 +279,9 @@ impl Planner {
                     .unwrap_or_else(|| playout::choose(world, dex, 1 - side, &mut dice));
                 for (joint, total) in &mut tried {
                     if side == MINE {
-                        *total += self.imagine(*world, dex, sheet, *joint, Some(other), &mut dice.clone());
+                        *total += self.imagine(*world, dex, sheet, *joint, Some(other), &mut dice.clone(), true);
                     } else {
-                        *total -= self.imagine(*world, dex, sheet, other, Some(*joint), &mut dice.clone());
+                        *total -= self.imagine(*world, dex, sheet, other, Some(*joint), &mut dice.clone(), true);
                     }
                 }
             }
@@ -360,7 +379,7 @@ impl Planner {
                 let Scene { world, reply, dice } = scenes.next();
                 let sheet = self.net.as_ref().map(|net| net.sheet(&world, dex));
                 for candidate in &mut candidates {
-                    candidate.total += self.imagine(world, dex, sheet.as_ref(), candidate.joint, reply, &mut dice.clone());
+                    candidate.total += self.imagine(world, dex, sheet.as_ref(), candidate.joint, reply, &mut dice.clone(), false);
                 }
                 if start.elapsed() >= self.budget {
                     break 'search;
@@ -442,7 +461,7 @@ impl Planner {
                         *count += u32::from(before.standing() && !after.standing());
                     }
                 }
-                let chance = self.rate(after, dex, sheet.as_ref(), &mut dice);
+                let chance = self.rate(after, dex, sheet.as_ref(), &mut dice, false);
                 let lead = chance - *played.get_or_insert(chance);
                 option.chance += chance;
                 option.lead += lead;
