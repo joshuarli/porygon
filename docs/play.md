@@ -57,8 +57,25 @@ The interval treats the pair as the unit, since its two games share their teams.
 | Random Battle | `foresight` against `search` | 0.679 | 0.633 to 0.726 | 500 | 7003 |
 | Random Battle | `search` against `heuristic` | 0.689 | 0.640 to 0.738 | 500 | 0 |
 
-The scores compare Porygon's own agents. No game against a strong human or another doubles engine
-has been measured. All three searches assume random-battle levels and one of each species per team, so their
+Two independently written agents played the same kind of pairs in Random Doubles from seed 8001:
+
+| Match | Score | 95% interval | Pairs |
+| --- | ---: | --- | ---: |
+| `tactician` against `poke-env` | 0.920 | 0.891 to 0.948 | 500 |
+| `foresight` against `poke-env` | 0.926 | 0.899 to 0.953 | 500 |
+| `search` against `poke-env` | 0.940 | 0.914 to 0.964 | 500 |
+| `heuristic` against `poke-env` | 0.515 | 0.466 to 0.564 | 500 |
+| `tactician` against `showdown-brain` | 0.975 | 0.958 to 0.989 | 500 |
+| `heuristic` against `showdown-brain` | 0.778 | 0.735 to 0.821 | 500 |
+
+`poke-env` is the `SimpleHeuristicsPlayer` of [poke-env](https://github.com/hsahovic/poke-env) 0.17.0.
+`heuristic` descends from it, so an even score is expected. `showdown-brain` is
+[showdown-brain](https://github.com/Blueshadow0107/showdown-brain) at `a8b4e1a`, which rates positions
+one turn ahead with a model learned from replays. Its published files lack its model of doubles
+replies, so it treats replies as equally likely. It never Terastallizes. It also picked at random
+in 9% of its choices, mostly when only one of its Pokémon was left. Both agents are too weak
+to rank the searching opponents. No game against a strong human or a strong doubles engine has been
+measured. All three searches assume random-battle levels and one of each species per team, so their
 results do not carry over to other formats.
 
 These games had no time limit, so the work per choice is fixed and the games repeat exactly. The
@@ -68,12 +85,18 @@ before the default limit of one second, so a longer limit does not make it stron
 To repeat a row, set its match and seed and run this in `play/`. Random Battle rows also need
 `PLAY_STRENGTH_FORMAT=gen9randombattle`. Write `tactician@100:foresight@100` to give both sides
 100 ms per choice. `PLAY_STRENGTH_RECEIPTS` names a directory for the result of every pair and the
-choices of every game. The pair results behind the table are in `play/evidence/strength`.
+choices of every game. The pair results behind the tables are in `play/evidence/strength`.
 
 ```sh
 PLAY_STRENGTH_PAIRS=500 PLAY_STRENGTH_MATCHES=foresight:search PLAY_STRENGTH_SEED=7001 \
   cargo test --release --test strength -- --ignored --nocapture
 ```
+
+The outside agents run in `tools/doubles_rival.py`, in a Python process that reads only its own side's
+channel. They are not part of the program or its build. Both are MIT licensed. Install `poke-env`
+0.17.0 and `lightgbm` 4.7.0 in a Python 3.13 environment, name that Python in `PLAY_RIVAL_PYTHON` and
+the showdown-brain checkout in `PLAY_RIVAL_BRAIN`, then use `tactician:poke-env` or
+`tactician:showdown-brain` as the match.
 
 The weights of `tactician` are in `play/src/planner/judge.rs`. They come from 3000 Random Doubles
 games of `foresight` against itself, then 4000 of `tactician`. In games left out of the fit, their

@@ -208,8 +208,8 @@ One `tactician` choice in Random Doubles took this long under the default limit 
 | M5 Max, arm64 Linux container | 40 ms | 48 ms | 75 ms | 96 ms |
 | Threadripper, x86_64 Linux container | 53 ms | 63 ms | 101 ms | 125 ms |
 
-The Mac also ran other work, but had idle cores. The planner checks its limit after each imagined
-battle, so a choice can run over by one of them. With a limit of 50 ms the longest overrun on macOS
+The Mac also ran other work, but had idle cores. The planner checks its limit after it has
+tried every remaining action pair against one drawn world, so a choice can run over by that work. With a limit of 50 ms the longest overrun on macOS
 was 0.8 ms for `tactician`, 3.1 ms for `foresight` and 2.4 ms for `search`. For `tactician` it was
 1.3 ms on arm64 Linux and 2.1 ms on x86_64 Linux. To repeat a row:
 

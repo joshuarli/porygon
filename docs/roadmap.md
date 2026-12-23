@@ -36,17 +36,15 @@ becomes the default when it meets all of these:
 - It does not lose ground to any older opponent. Every opponent that was once the default stays
   selectable and unchanged.
 
-Next milestone: an independent opponent and a larger learned evaluation. `tactician` uses less than
-a tenth of its default second, so how it rates positions limits it, not computing time. More battles
-per decision and more turns ahead gained nothing in short trials.
+Next milestone: a larger learned evaluation. The median `tactician` choice takes 38 ms of its default
+second on an M5 Max, so how it rates positions limits it, not computing time. More battles per
+decision and more turns ahead gained nothing in short trials.
 
-- [ ] Play an independently written doubles agent offline.
-  [showdown-brain](https://github.com/Blueshadow0107/showdown-brain) at `a8b4e1a` is MIT licensed
-  and plays Random Doubles. Its published files lack its doubles policy model, so it guesses replies
-  evenly, and it never Terastallizes. The doubles heuristics of
-  [poke-env](https://github.com/hsahovic/poke-env) can use the same bridge. Keep both out of the
-  program and the build.
-- [ ] Score all opponents at limits of 50, 100, 250, 500 and 1000 ms.
+- [ ] Find a stronger independent doubles agent. `tactician` takes more
+  than nine points in ten from both in the [Play guide](play.md#opponents), so they catch regressions
+  but cannot rank candidates.
+- [ ] Score opponents at limits of 50, 100, 250, 500 and 1000 ms once one of them can use the longer
+  limits.
 - [ ] Rate positions with more than `judge::traits`, which ignores what the benched Pokémon can do to
   the foe and how many turns of Trick Room are left. Compare fits from 7000, 25000 and 100000 games
   before collecting more. Judge each by matches, not by loss.

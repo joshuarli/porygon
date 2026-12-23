@@ -3,11 +3,12 @@
 //! `PLAY_STRENGTH_MATCHES=tactician@250:foresight@250 PLAY_STRENGTH_PAIRS=500 \
 //!  cargo test --release --test strength -- --ignored --nocapture`.
 //! `id@ms` gives an opponent a time budget; without one its work is fixed and its games repeat.
+//! `poke-env` and `showdown-brain` are independently written opponents; see `support/rival.rs`.
 
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
@@ -34,10 +35,23 @@ use pikapro_teams::TeamGenerator;
 use pikapro_view::HpReport;
 use pikapro_view::PlayerView;
 use porygon::contract::DONOR_REV;
+use porygon::contract::Outcome;
 use porygon_play::agents::AgentKind;
+use porygon_play::agents::SeatedAgent;
+use porygon_play::seeds::MatchSeed;
+use porygon_play::session::Session;
+use porygon_play::session::Setup;
+use porygon_play::session::SubmitError;
+use rival::Rival;
+use rival::RivalKind;
 
 #[path = "../../crates/porygon/examples/arena/interval.rs"]
 mod interval;
+#[path = "support/rival.rs"]
+mod rival;
+
+/// Refusals of one request before an outside opponent's choice is left to the battle.
+const REFUSALS: usize = 4;
 
 /// Half points a pair can give the first player: 0 to 4.
 type Pairs = [usize; 5];
@@ -61,10 +75,15 @@ fn thread_time() -> Duration {
     Duration::new(time.tv_sec.try_into().expect("a positive time"), time.tv_nsec.try_into().expect("a positive time"))
 }
 
+enum Player {
+    Own(Arc<dyn Policy>),
+    Outside(RivalKind),
+}
+
 struct Entrant {
     name: String,
     budget: Option<Duration>,
-    policy: Arc<dyn Policy>,
+    player: Player,
 }
 
 impl Entrant {
@@ -72,9 +91,15 @@ impl Entrant {
         let (id, budget) = name.split_once('@').map_or((name, None), |(id, budget)| {
             (id, Some(Duration::from_millis(budget.parse().expect("a budget in milliseconds"))))
         });
-        let kind = AgentKind::from_id(id).expect("a known opponent");
-        let policy = kind.policy(format, budget.unwrap_or(Duration::MAX)).expect("the opponent plays the format");
-        Self { name: name.into(), budget, policy }
+        let player = if let Some(kind) = RivalKind::from_id(id) {
+            assert!(budget.is_none(), "{id} takes no budget");
+            Player::Outside(kind)
+        } else {
+            let kind = AgentKind::from_id(id).expect("a known opponent");
+            assert!(budget.is_none() || kind.takes_budget(), "{id} takes no budget");
+            Player::Own(kind.policy(format, budget.unwrap_or(Duration::MAX)).expect("the opponent plays the format"))
+        };
+        Self { name: name.into(), budget, player }
     }
 }
 
@@ -84,27 +109,43 @@ struct Played {
     times: Vec<Duration>,
     cpu: Duration,
     choices: String,
+    refused: usize,
+    /// Requests an outside opponent never answered legally, so that the battle chose.
+    defaulted: usize,
+    random: usize,
+}
+
+impl Played {
+    fn record(&mut self, taken: Duration, cpu: Duration, choice: &str) {
+        self.times.push(taken);
+        self.cpu += cpu;
+        if !self.choices.is_empty() {
+            self.choices.push(';');
+        }
+        self.choices.push_str(choice);
+    }
 }
 
 #[derive(Debug)]
-struct Seat<'a> {
-    policy: &'a dyn Policy,
+struct Seat {
+    policy: Arc<dyn Policy>,
     played: Mutex<Played>,
 }
 
-impl Policy for Seat<'_> {
+impl Seat {
+    fn new(policy: &Arc<dyn Policy>) -> Self {
+        Self { policy: Arc::clone(policy), played: Mutex::default() }
+    }
+}
+
+impl Policy for Seat {
     fn choose(&self, view: &PlayerView<'_>, legal: &LegalActions, rng: &mut BattleRng) -> Choice {
         let (start, cpu) = (Instant::now(), thread_time());
         let choice = self.policy.choose(view, legal, rng);
         let (taken, cpu) = (start.elapsed(), thread_time() - cpu);
         assert!(legal.is_legal(&choice), "{choice:?} is not legal");
-        let mut played = self.played.lock().expect("no timed choice panicked");
-        played.times.push(taken);
-        played.cpu += cpu;
-        if !played.choices.is_empty() {
-            played.choices.push(';');
-        }
-        played.choices.push_str(&format_choice(&choice, view.own.active.len()));
+        let text = format_choice(&choice, view.own.active.len());
+        self.played.lock().expect("no timed choice panicked").record(taken, cpu, &text);
         choice
     }
 }
@@ -116,13 +157,13 @@ struct Game {
     played: [Played; 2],
 }
 
-fn play(entrants: &[Entrant; 2], format: &Format, generator: &TeamGenerator, seed: u64) -> [Game; 2] {
+fn play(policies: [&Arc<dyn Policy>; 2], format: &Format, generator: &TeamGenerator, seed: u64) -> [Game; 2] {
     let sheets = teams::pair(generator, seed).expect("two teams");
     let teams = [&sheets[0].team, &sheets[1].team];
     [[0, 1], [1, 0]].map(|seats| {
         let options = BattleOptions::new(Seed::fast(seed));
         let mut battle = Battle::new(format.clone(), teams.map(Clone::clone), options).expect("a battle");
-        let players = seats.map(|at| Seat { policy: &*entrants[at].policy, played: Mutex::default() });
+        let players = seats.map(|at| Seat::new(policies[at]));
         // The donor's own evaluator seeds its players this way, so fixed-work scores agree with it.
         let mut rngs = [1, 2].map(|seat: u64| {
             BattleRng::new(Seed::fast(
@@ -140,6 +181,123 @@ fn play(entrants: &[Entrant; 2], format: &Format, generator: &TeamGenerator, see
             points: result.winner.map_or(1, |winner| if winner == first { 2 } else { 0 }),
             turns: result.turns,
             played,
+        }
+    })
+}
+
+/// A player that reads its own channel.
+enum Listener<'a> {
+    Own { agent: Box<SeatedAgent>, seat: Arc<Seat> },
+    Outside { rival: &'a mut Rival, played: Played, refusals: usize },
+}
+
+impl Listener<'_> {
+    fn read(&mut self, lines: &[String]) -> Option<String> {
+        match self {
+            Self::Own { agent, .. } => agent.read(lines).expect("a readable channel"),
+            Self::Outside { rival, played, refusals } => {
+                let start = Instant::now();
+                let answer = rival.read(lines);
+                played.random += answer.random;
+                let cpu = answer.cpu();
+                let choice = answer.choice?;
+                played.record(start.elapsed(), cpu, &choice);
+                if *refusals < REFUSALS {
+                    return Some(choice);
+                }
+                played.defaulted += 1;
+                Some("default".into())
+            }
+        }
+    }
+
+    fn accepted(&mut self) {
+        if let Self::Outside { refusals, .. } = self {
+            *refusals = 0;
+        }
+    }
+
+    fn refused(&mut self) {
+        match self {
+            Self::Own { seat, .. } => seat.played.lock().expect("no timed choice panicked").refused += 1,
+            Self::Outside { played, refusals, .. } => {
+                played.refused += 1;
+                *refusals += 1;
+                assert!(*refusals <= REFUSALS, "the battle refused its own default");
+            }
+        }
+    }
+
+    fn into_played(self) -> Played {
+        match self {
+            Self::Own { seat, .. } => std::mem::take(&mut seat.played.lock().expect("no timed choice panicked")),
+            Self::Outside { played, .. } => played,
+        }
+    }
+}
+
+/// The same pair of games as `play`, with each player reading only its own side's channel.
+fn play_by_channel(entrants: &[Entrant; 2], rivals: &mut [Option<Rival>; 2], format: &str, seed: u64) -> [Game; 2] {
+    let setup = Setup {
+        format: format.into(),
+        names: ["One".into(), "Two".into()],
+        seeds: MatchSeed(seed).battle_seeds(),
+        teams: None,
+    };
+    [[0, 1], [1, 0]].map(|seats| {
+        let mut at = 0;
+        let mut listeners = rivals.each_mut().map(|rival| {
+            let (entrant, name) = (&entrants[at], &setup.names[seats[at]]);
+            let agent_seed = setup.seeds.agent ^ at as u64;
+            at += 1;
+            match (&entrant.player, rival) {
+                (Player::Own(policy), _) => {
+                    let seat = Arc::new(Seat::new(policy));
+                    let policy = Arc::clone(&seat) as Arc<dyn Policy>;
+                    let agent = SeatedAgent::try_new(format, name, policy, agent_seed).expect("a seat");
+                    Listener::Own { agent: Box::new(agent), seat }
+                }
+                (Player::Outside(kind), rival) => {
+                    let rival = rival.get_or_insert_with(|| Rival::start(*kind));
+                    rival.sit(format, name, agent_seed);
+                    Listener::Outside { rival, played: Played::default(), refusals: 0 }
+                }
+            }
+        });
+        let (mut session, first) = Session::start(&setup).expect("a battle");
+        let mut unread = first.sides.map(|side| side.lines);
+        let finished = loop {
+            if let Some(finished) = session.finished() {
+                break finished;
+            }
+            let side = SideId::BOTH
+                .into_iter()
+                .find(|side| !unread[side.index()].is_empty())
+                .unwrap_or_else(|| panic!("seed {seed}: the battle waits for a player that has not chosen"));
+            let listener = &mut listeners[seats[side.index()]];
+            let Some(choice) = listener.read(&std::mem::take(&mut unread[side.index()])) else {
+                continue;
+            };
+            let step = match session.submit(side, &choice) {
+                Ok(step) => {
+                    listener.accepted();
+                    step
+                }
+                Err(SubmitError::Refused { step, .. }) => {
+                    listener.refused();
+                    step
+                }
+                Err(error) => panic!("seed {seed}: {choice}: {error}"),
+            };
+            for (unread, side) in unread.iter_mut().zip(step.sides) {
+                unread.extend(side.lines);
+            }
+        };
+        let first = if seats[0] == 0 { Outcome::P1 } else { Outcome::P2 };
+        Game {
+            points: if finished.outcome == Outcome::Draw { 1 } else { 2 * usize::from(finished.outcome == first) },
+            turns: finished.turns,
+            played: listeners.map(Listener::into_played),
         }
     })
 }
@@ -197,7 +355,8 @@ fn opponents_by_strength() {
     let count = number("PLAY_STRENGTH_PAIRS", 100);
     let base = number("PLAY_STRENGTH_SEED", 0);
     let threads = number("PLAY_STRENGTH_THREADS", thread::available_parallelism().map_or(1, usize::from) as u64);
-    let folder = env::var("PLAY_STRENGTH_RECEIPTS").ok();
+    let folder = env::var_os("PLAY_STRENGTH_RECEIPTS").map(PathBuf::from);
+    assert!(count > 0 && threads > 0, "a match needs pairs and threads");
     let format = Format::by_id(&name).expect("a known format");
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
     for pair in matches.split_whitespace() {
@@ -206,13 +365,18 @@ fn opponents_by_strength() {
         let next = AtomicU64::new(0);
         let work = || {
             let mut rows = Vec::new();
+            let mut rivals = [None, None];
             loop {
                 let at = next.fetch_add(1, Ordering::Relaxed);
                 if at >= count {
                     return rows;
                 }
                 let seed = episode_seed(base, at);
-                rows.push((at, (seed, play(&entrants, &format, &generator, seed))));
+                let games = match entrants.each_ref().map(|entrant| &entrant.player) {
+                    [Player::Own(first), Player::Own(second)] => play([first, second], &format, &generator, seed),
+                    _ => play_by_channel(&entrants, &mut rivals, &name, seed),
+                };
+                rows.push((at, (seed, games)));
             }
         };
         let mut rows: Vec<(u64, (u64, [Game; 2]))> = thread::scope(|scope| {
@@ -238,20 +402,36 @@ fn opponents_by_strength() {
                 "  {}: {} decisions, {cpu:.2} ms CPU each, median {:.2} ms, p95 {:.2} ms, p99 {:.2} ms, longest {:.2} ms",
                 entrant.name, times.len(), at(0.5), at(0.95), at(0.99), at(1.0),
             );
+            if let Player::Outside(_) = entrant.player {
+                let sum = |count: fn(&Played) -> usize| played().map(count).sum::<usize>();
+                println!(
+                    "    {} refused, {} left to the battle, {} drawn at random",
+                    sum(|played| played.refused), sum(|played| played.defaulted), sum(|played| played.random),
+                );
+            }
             if let Some(budget) = entrant.budget {
                 let over = times.iter().filter(|time| **time > budget).count();
-                println!("    {over} over the budget, by {:.2} ms at most", at(1.0) - milliseconds(budget));
+                let most = milliseconds(times[times.len() - 1].saturating_sub(budget));
+                println!("    {over} over the budget, by {most:.2} ms at most");
             }
         }
         if let Some(folder) = &folder {
-            let header = format!(
+            let mut header = format!(
                 "# play {} pikapro {DONOR_REV} format {name} match {pair} seed {base} pairs {count} threads {threads}",
                 env!("PORYGON_PLAY_REVISION"),
             );
+            for entrant in &entrants {
+                if let Player::Outside(kind) = entrant.player {
+                    write!(header, " {}", Rival::start(kind).identity).expect("writing to a string cannot fail");
+                }
+            }
             fs::create_dir_all(folder).expect("a folder for receipts");
             let file = format!("{name}-{first}-{second}-{base}");
             for (kind, text) in ["pairs", "games"].into_iter().zip(receipts(&header, &entrants, &rows)) {
-                fs::write(Path::new(folder).join(format!("{file}.{kind}.tsv")), text).expect("a written receipt");
+                let path = folder.join(format!("{file}.{kind}.tsv"));
+                let partial = path.with_extension("partial");
+                fs::write(&partial, text).expect("a written receipt");
+                fs::rename(partial, path).expect("a finished receipt");
             }
         }
     }
