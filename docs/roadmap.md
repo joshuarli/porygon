@@ -184,19 +184,23 @@ This supersedes the ordering and target of item 4 above for the current campaign
 | B1 | `mm` R10 | | | 13.5% CPU (18.52 ms), 0.648 [0.561, 0.735] |
 | B1 | `mm0` R10 (no look at the next turn) | | | 9.2% CPU (12.94 ms), 0.645 [0.552, 0.735] |
 | B1 | `mm` R5 | | | 6.4% CPU (8.97 ms), 0.648 [0.551, 0.742] |
-| B2 | Singles screens, 128 pairs each, seed 9401: `st` R10, `mm` R10, `mm` R5 | 0.7 | | running |
+| B2 | Singles screens, 128 pairs each, seed 9401 | 0.7 | 0.51 | three rows below |
+| B2 | `st` R10 | | | 8.0% CPU (5.62 ms), 0.504 [0.420, 0.588] |
+| B2 | `mm` R10 | | | 10.7% CPU (6.84 ms), 0.645 [0.560, 0.729] |
+| B2 | `mm` R5 | | | 4.2% CPU (2.78 ms), 0.594 [0.504, 0.683] |
 
 Qualification cost estimate from measured CPU: ~2.0-2.8 CPU-h per 1000-pair doubles seed vs `strategist`, ~1.25 CPU-h per 1000-pair singles seed vs `strategist` (~7.5 CPU-h for Must 2 on both formats × 2 seeds). Must 3 candidate runs on existing `strategist` seeds (9113, 9114, 8001) add ~1.5-2 CPU-h (more if re-running `strategist`). Keeping the 12 CPU-h reserve.
 
 In doubles the new network and position reading carry the gain, and most of the search can go: 6% of the CPU scored the
 same as 13%. These screens cannot rank the three `mm` settings.
 
-Next command, from `play/` (step B2):
+In singles the same network and position reading win too, so step D has no gap to close and waits. `mm` R5 is the
+candidate: it is the cheapest setting that led `strategist` in both screens. Step C comes next because the p95 limit
+of 10 ms is the furthest from passing: `mm` R5 in doubles had a p95 of 24.5 ms on a busy host. An exact speed-up helps
+`strategist` as well, so it lowers the time and not the share of CPU.
 
-    PLAY_STRENGTH_THREADS=4 PLAY_STRENGTH_FORMAT=gen9randombattle PLAY_STRENGTH_PAIRS=128 PLAY_STRENGTH_SEED=9401 \
-    PLAY_STRENGTH_MATCHES="trial_st_18_allx6.24x10.8x16.3x24_allx2.8x4.3x8:strategist trial_mm_18_allx6.24x10.8x16.3x24_allx2.8x4.3x8:strategist trial_mm_9_allx4.16x6.6x10.3x16_allx2.6x2.3x4:strategist" \
-    PLAY_STRENGTH_RECEIPTS=../play/evidence/unified \
-    cargo test --offline --release --test strength opponents_by_strength -- --ignored --nocapture
+Next: profile `mm` R5 in both formats, then compare every choice of a faster build with the same seeds on `5e4c5af`.
+`PLAY_STRENGTH_RECEIPTS` writes each choice to a `.games.tsv` file.
 
 ## Porygon Play
 
