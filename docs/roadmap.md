@@ -268,7 +268,21 @@ not the quiet measurement that Must 4 asks for. The four matches took 4.63 CPU-h
 | Random Battle, 9811 | 0.609 [0.573, 0.644] | 2.43 ms, 50.96 ms | 4.8% | 3.8 ms |
 | Random Battle, 9812 | 0.593 [0.556, 0.629] | 2.69 ms, 56.84 ms | 4.7% | 4.2 ms |
 
-Must 3 is under way from seed 9821. Must 4 is half measured. Peak memory over 8 pairs against `heuristic`, one game
+Must 3 passed in both formats. Each row plays the same 500 pairs from seed 9821 with both agents, and the difference
+is `ace` minus `strategist`. Its lower bound has to be above -0.05. The 16 matches took 5.41 CPU-hours of 6.0.
+
+| Format, opponent | `ace` | `strategist` | Difference | CPU a choice, `ace` and `strategist` |
+| --- | ---: | ---: | --- | ---: |
+| Random Doubles, `heuristic` | 0.926 | 0.919 | +0.007 [-0.014, +0.028] | 5.61 ms, 125.39 ms |
+| Random Doubles, `tactician` | 0.758 | 0.648 | +0.110 [+0.072, +0.148] | 5.57 ms, 118.95 ms |
+| Random Doubles, `foresight` | 0.785 | 0.751 | +0.034 [-0.001, +0.069] | 5.75 ms, 117.92 ms |
+| Random Doubles, `poke-env` | 0.927 | 0.930 | -0.003 [-0.024, +0.018] | 5.74 ms, 128.50 ms |
+| Random Doubles, `showdown-brain` | 0.978 | 0.977 | +0.001 [-0.012, +0.014] | 6.30 ms, 149.73 ms |
+| Random Battle, `heuristic` | 0.807 | 0.770 | +0.037 [+0.005, +0.069] | 2.66 ms, 54.82 ms |
+| Random Battle, `tactician` | 0.619 | 0.591 | +0.028 [-0.011, +0.067] | 2.67 ms, 54.10 ms |
+| Random Battle, `foresight` | 0.802 | 0.787 | +0.015 [-0.018, +0.048] | 2.60 ms, 56.58 ms |
+
+Must 4 is half measured. Peak memory over 8 pairs against `heuristic`, one game
 at a time, was 11.6 to 12.0 MiB for `ace` and 13.4 to 14.0 MiB for `strategist`, in both formats. Its p95 waits for a
 quiet host.
 
