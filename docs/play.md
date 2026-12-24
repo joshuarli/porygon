@@ -172,7 +172,7 @@ the 200000 above, 25000 of `strategist` from game 1600000, and 100000 of an earl
 1700000. All were Random Doubles. The same network plays Random Battle.
 
 Three commands repeat the process in the directory `PLAY_LEARN` names. The first plays the games of one
-tape, the second trains a network and the third plays it against `tactician`:
+tape, the second trains a network and the third plays it, with the search of `ace`, against `tactician`:
 
 ```sh
 PLAY_LEARN=DIR PLAY_LEARN_FIRST=1100000 PLAY_LEARN_GAMES=100000 \
@@ -184,8 +184,12 @@ PLAY_LEARN=DIR PLAY_LEARN_NETS=first PLAY_LEARN_PAIRS=1000 \
 ```
 
 `PLAY_LEARN_FORMAT=gen9randombattle` switches all three to Random Battle. `PLAY_LEARN_NET` names
-the network that plays the games of a new tape. `PLAY_LEARN_TEACHERS` names the networks whose
-expectations go into the mix, and `PLAY_LEARN_RIVAL` a network or `heuristic` to play against instead of `tactician`.
+the player of a new tape and `PLAY_LEARN_RIVAL` the one to play against, both `tactician` by default. A player is
+`heuristic`, `tactician` or a network, and the network `ace` is the shipped one. A network plays with the search and
+rules of `ace`. `NET@strategist` and `NET@mastermind` play it in those styles instead, with less search unless
+`PLAY_LEARN_QUICK=0` is set for a match. `PLAY_LEARN_TEACHERS` names the networks whose expectations go into the mix.
+Training reads positions by the rules of `ace`. `strategist.net` learned from an older reading, so these commands no
+longer repeat it.
 Training adds up in a different order on another number of threads, so it does not repeat to the bit.
 
 ## Records

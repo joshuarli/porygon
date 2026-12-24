@@ -91,13 +91,22 @@ pub(super) fn threads() -> usize {
     number("PLAY_LEARN_THREADS", 4) as usize
 }
 
-/// A planner that plays `net`, or else the tactician.
-fn planner(net: Option<Net>, quick: bool) -> Planner {
+/// The player that `name` stands for: `heuristic`, `tactician`, or a network that plays as `ace` does.
+/// `NET@strategist` and `NET@mastermind` play the network in those styles. `quick` cuts every search
+/// except that of `ace`.
+fn player(name: &str, quick: bool) -> Box<dyn Policy> {
     let format = format();
     let teams = generator(&format);
     let fallback = SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type();
-    let style = if net.is_some() { Style::Strategist } else { Style::Tactician };
-    let effort = if quick {
+    let (net, style) = match name.split_once('@') {
+        None if name == "heuristic" => return Box::new(fallback),
+        None if name == "tactician" => (None, Style::Tactician),
+        None => (Some(load(name)), Style::Ace),
+        Some((net, "strategist")) => (Some(load(net)), Style::Strategist),
+        Some((net, "mastermind")) => (Some(load(net)), Style::Mastermind),
+        Some((_, style)) => panic!("no network plays as {style}"),
+    };
+    let effort = if quick && style != Style::Ace {
         Effort {
             rounds: [(usize::MAX, 6), (24, 10), (8, 16), (3, 24)],
             foreseen: if net.is_some() { 18 } else { 6 },
@@ -106,7 +115,7 @@ fn planner(net: Option<Net>, quick: bool) -> Planner {
     } else {
         style.effort()
     };
-    Planner { effort, net, ..Planner::new(format.dex, teams, Arc::new(fallback), Duration::MAX, style) }
+    Box::new(Planner { effort, net, ..Planner::new(format.dex, teams, Arc::new(fallback), Duration::MAX, style) })
 }
 
 /// Runs `work` for every number in `first..first + count`, in order of the numbers.
@@ -141,10 +150,10 @@ fn play(format: &Format, game: u64, teams: &[Team; 2], seats: [&dyn Policy; 2]) 
         .winner
 }
 
-/// Plays as `planner` with a few random choices and notes each choice's place in the legal list.
+/// Plays as `player` with a few random choices and notes each choice's place in the legal list.
 #[derive(Debug)]
 struct Recorder<'a> {
-    planner: &'a Planner,
+    player: &'a dyn Policy,
     tape: Mutex<Vec<u16>>,
 }
 
@@ -154,7 +163,7 @@ impl Policy for Recorder<'_> {
         let at = if rng.random(STRAY) == 0 {
             rng.random(options.len() as u32) as usize
         } else {
-            let choice = self.planner.choose(view, legal, rng);
+            let choice = self.player.choose(view, legal, rng);
             options.iter().position(|option| *option == choice).expect("a legal choice")
         };
         self.tape.lock().expect("no panics").push(at as u16);
@@ -162,7 +171,7 @@ impl Policy for Recorder<'_> {
     }
 }
 
-/// Makes the choices of a tape again and keeps the positions they were made in.
+/// Makes the choices of a tape again and keeps the positions they were made in, read as `ace` reads them.
 #[derive(Debug)]
 struct Player<'a> {
     prior: &'a Prior,
@@ -173,7 +182,7 @@ struct Player<'a> {
 impl Policy for Player<'_> {
     fn choose(&self, view: &PlayerView<'_>, legal: &LegalActions, _: &mut BattleRng) -> Choice {
         if matches!(legal.request(), Request::Move) {
-            let world = World::imagine(view, self.prior, false, &mut BattleRng::new(Seed::fast(1)));
+            let world = World::imagine(view, self.prior, Style::Ace.strict(), &mut BattleRng::new(Seed::fast(1)));
             self.seen.lock().expect("no panics").insert(view.public.turn, world);
         }
         let at = self.tape.lock().expect("no panics").next().expect("a choice for every request");
@@ -187,11 +196,11 @@ fn collect() {
     let (first, games) = (number("PLAY_LEARN_FIRST", 1_000_000), number("PLAY_LEARN_GAMES", 7000));
     let format = format();
     let generator = TeamGenerator::new(&format, Mode::Sets).expect("a team generator");
-    let planner = planner(env::var("PLAY_LEARN_NET").ok().map(|name| load(&name)), true);
+    let player = player(&env::var("PLAY_LEARN_NET").unwrap_or_else(|_| "tactician".into()), true);
     let start = Instant::now();
     let lines = spread(first, games, |game| {
         let teams = [2 * game, 2 * game + 1].map(|seed| generator.team(seed).expect("a team"));
-        let seats = [0, 1].map(|_| Recorder { planner: &planner, tape: Mutex::default() });
+        let seats = [0, 1].map(|_| Recorder { player: &*player, tape: Mutex::default() });
         let [one, two] = &seats;
         let winner = play(&format, game, &teams, [one, two]).map_or(2, SideId::index);
         let mut line = format!("{game} {winner}");
@@ -369,7 +378,11 @@ fn save(net: &Net, name: &str) {
     write(name, &bytes);
 }
 
+/// The network of `ace`, or one saved in the directory.
 fn load(name: &str) -> Net {
+    if name == "ace" {
+        return Net::mastermind(format().dex);
+    }
     Net::parse(format().dex, &fs::read(dir().join(name)).expect("a saved network"))
 }
 
@@ -443,6 +456,7 @@ fn descend(rows: &[&Row], held_out: &[&Row], epochs: u64, seed: u64) -> Net {
 fn train() {
     let tapes: Vec<String> = env::var("PLAY_LEARN_TAPES").expect("tapes").split(',').map(String::from).collect();
     let name = env::var("PLAY_LEARN_OUT").expect("a name");
+    assert_ne!(name, "ace", "this name always means the shipped network");
     let start = Instant::now();
     let mut rows = read(&tapes, number("PLAY_LEARN_GAMES", u64::MAX) as usize);
     if let Ok(teachers) = env::var("PLAY_LEARN_TEACHERS") {
@@ -484,16 +498,9 @@ fn duel(players: [&dyn Policy; 2], first: u64, pairs: u64) -> (f64, f64) {
 fn screen() {
     let nets = env::var("PLAY_LEARN_NETS").expect("networks");
     let quick = number("PLAY_LEARN_QUICK", 1) == 1;
-    let player = |name: &str| -> Box<dyn Policy> {
-        match name {
-            "heuristic" => Box::new(SimpleHeuristicsPolicy::new().with_setup_moves().with_request_tera_type()),
-            "tactician" => Box::new(planner(None, quick)),
-            net => Box::new(planner(Some(load(net)), quick)),
-        }
-    };
-    let rival = player(&env::var("PLAY_LEARN_RIVAL").unwrap_or_else(|_| "tactician".into()));
+    let rival = player(&env::var("PLAY_LEARN_RIVAL").unwrap_or_else(|_| "tactician".into()), quick);
     for name in nets.split(',') {
-        let net = player(name);
+        let net = player(name, quick);
         let start = Instant::now();
         let (score, error) = duel([&*net, &*rival], number("PLAY_LEARN_FIRST", 9_000_000), number("PLAY_LEARN_PAIRS", 300));
         println!("{name}: {score:.3} +- {:.3} in {:?}", 1.96 * error, start.elapsed());
