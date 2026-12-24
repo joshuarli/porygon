@@ -7,8 +7,8 @@ This is the single plan for this repository: all current and future work, and th
 **idle 2026-12-23**. The [Unified AI plan](#unified-ai-plan) is complete: `ace` is the default opponent of Porygon Play in both games. It passed every Must on its first qualification attempt for about 20.7 of 40 CPU-hours. Of its stretch goals, 5% of the CPU passed, parity with unrestricted `mastermind` passed in singles only, and Foul Play at its default search beat it. No paid compute. At most four workers across all lanes on the owner's Mac.
 
 - **First command** on resume is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default' 'refs/heads/feat/unified-ai:refs/remotes/origin/feat/unified-ai'`.
-- **Next slice of Porygon Play** is [Compute efficiency](#compute-efficiency) item 7: self-play with `ace`. In singles the gap to close is [Foul Play](#stretch-8-foul-play-in-random-battle), which looks further ahead. The measured line of score against CPU is under [qualification](#qualification-attempt-1).
-- `mastermind` waits on `feat/play-default` at `ea73a42`, with its steps in [Porygon Play](#porygon-play). `ace` does not depend on it. Fix the cause of its failing review test rather than weakening the test.
+- **Next slice of Porygon Play** is step 1 of [Successor of ace](#successor-of-ace). The collector and the trainer are ready, and no games of the experiment are played yet.
+- `mastermind` will not become the default. `feat/play-default` at `ea73a42` is kept for its reviews of finished battles. See [Porygon Play](#porygon-play).
 - `park/20261223-play-learn` at `df9e49b` holds the self-play tapes and networks. Never merge it. Its `play/learn-data/README.md` says who played each tape and which games no commit can repeat. Note: tape `1500000.tape` holds 50,000 `gen9randombattle` games played by `tactician`, and the remaining 14 tapes hold 327,000 `gen9randomdoublesbattle` games.
 - `park/20261223-play-lab` at `7462d8c` holds the earlier search knobs. Never merge it. Delete it after item 4 of [Compute efficiency](#compute-efficiency).
 - **Next campaign slice** is [Sequence](#sequence) item 1. Use the `56b2839` probe with the [full-prior panels](random-battle.md#full-prior-coverage-result) on main. Reproduce 1482 versus 907 unseen targets, then measure retained replies and visits on the same requests before fresh matched games.
@@ -86,9 +86,8 @@ Work in this order:
 6. [ ] Optimize what the profile names, if the student still needs it: first `Threats::new`, then the network by
    rating all actions of one battle in a batch, updating the first layer only for Pokémon that changed, or
    quantizing. Keeping the `Sheet` of a repeated imagined battle could save about 1% and is not worth doing.
-7. [ ] Use the cheap agent for self-play, whether that is `ace` or a student, and compare strength gained per CPU-hour
-   with the reduced search that played the tapes so far. A generator need not beat `strategist`. Spend unrestricted
-   search on labels, hard positions and final matches.
+7. [ ] Use `ace` for self-play, by [Successor of ace](#successor-of-ace). Spend unrestricted search on labels, hard
+   positions and final matches.
 
 The student is done when all of these hold in Random Doubles:
 
@@ -328,6 +327,45 @@ At about equal CPU Foul Play is clearly stronger than `mastermind`. The likely r
 turns ahead where `mastermind` imagines more battles. Foul Play knew the set statistics of the generator, as `ace` does. Its search
 is timed, so these games do not repeat exactly.
 
+### Successor of ace
+
+The aim is a network that beats `ace` with the search of `ace`, so at the same CPU. The ceiling is 40 CPU-hours for
+all steps, and it is not a target. The [experiment rules](#the-line-without-learning) apply.
+
+Until this section was written, the tools on `main` could not do this. `collect` and `screen` played every network as
+`strategist`, reduced by default. `train` read positions without the stricter rules, so a network would have learned other meanings for its
+inputs than `ace` gives them. Both now follow `ace`, and the [Play guide](play.md#opponents) has the commands.
+
+CPU to play one self-play game with the network of `ace`, over 200 games on a busy host. Each row had its own teams:
+
+| Player, `PLAY_LEARN_NET` | Random Doubles | Random Battle |
+| --- | ---: | ---: |
+| `ace` | 0.20 s | 0.17 s |
+| `ace@mastermind`, how `feat/play-default` played the last tapes | 0.66 s | 0.37 s |
+| `ace@strategist`, what `main` played before | 0.30 s | 0.24 s |
+
+1. [ ] Find which player's games teach more for the same CPU, in Random Doubles. Budget: 4 CPU-hours.
+   - Give `ace` and `ace@mastermind` one CPU-hour each: about 17500 and 5500 games. Do not use `ace@strategist`: its
+     rules do not match the network, so losing would show nothing.
+   - Train six networks on each whole tape and six on its first half, from starts 1 to 6, with `ace` as the only teacher
+     and no older tapes. Older tapes would hide the difference.
+   - Every network plays `ace` over the same 500 pairs. Compare the six scores of each side, with the network as the
+     unit. The halves give the learning curve.
+   - If the 95% interval of the difference includes zero, use `ace`.
+2. [ ] Train the successor on the 325000 games behind `ace` plus at most 3 CPU-hours of new ones. Choose among six starts on
+   one seed. It replaces `ace` if it beats it over 1000 pairs on each of two fresh seeds, in both formats, with the lower
+   bound above 0.50 and no more CPU per decision. If more games did not help in step 1, stop and look at the inputs
+   of the network instead.
+3. [ ] Train on both formats together. `train` reads one format per run, so a tape first has to carry its own. Compare with
+   a network that saw the same number of doubles games only, in both formats.
+4. [ ] Find out whether looking further ahead is what [Foul Play](#stretch-8-foul-play-in-random-battle) does better.
+   - First give `Rival::ask` in `play/tests/support/rival.rs` a time limit and test the adapter. A Foul Play that hangs
+     now stops the whole run without a message.
+   - When the best two actions of `ace` are close, spend a fixed amount of extra CPU in two ways: on more turns ahead, and
+     on more imagined battles. Depth is the reason only if the first beats the second.
+   - Then draw score against CPU for the better one, reusing the native search of the singles campaign where it fits.
+     Easy choices keep the cost of `ace`.
+
 ## Porygon Play
 
 An independent Tier 3 lane. It does not change [Competitive Pokémon intelligence](#competitive-pokémon-intelligence),
@@ -344,24 +382,9 @@ becomes the default when it meets all of these:
 - It does not lose ground to any older opponent. Every opponent that was once the default stays
   selectable and unchanged.
 
-`mastermind`, the third generation of learning, is parked complete but unaccepted on `feat/play-default`, with its
-reviews of finished battles. Its network and rules already play as `ace`, for one twenty-sixth of its CPU. The full
-search is stronger only in Random Doubles, by 0.531 to 0.469, and it was measured against `strategist` as the default.
-Accepting it is optional now, for its reviews or for that margin. In matches without a time limit it
-met the rules against `strategist` with 0.652 (0.607 to 0.698) and 0.676 (0.628 to 0.725) over 500
-pairs each. It scored higher than `strategist` had against every older opponent and level with it against both
-outside agents. In Random Battle it beat `strategist` with 0.604 (0.554 to 0.654). The pair results and the
-[commands](play.md#opponents) are on the branch. To accept it, in this order:
-
-1. Make `make play-check` pass. The review test hits the 60 s read timeout of `play/tests/support/mod.rs`
-   in a debug build, probably because a review now looks one turn further. Do not weaken the test.
-2. Play the missing matches: Random Battle against `tactician` and `heuristic` from seed 9133, then
-   `mastermind@50:strategist@50`, `@100` and `@250` over 300 pairs from seed 9134 on a quiet host.
-3. Repeat the review calibration with `PLAY_REVIEW_PLAYER=heuristic`, whose published column is older.
-4. Move `#[default]` to `Mastermind` in `play/src/agents.rs` and its test in `play/src/cli.rs`. Update the
-   guide, the platform record and the qualification matrix.
-5. Run the conformance and browser checks, both Linux targets with decision times, and the standards gate
-   from `1c404ee`. Then merge.
+`mastermind`, the third generation of learning, will not become the default. Its network and rules already play as
+`ace`, for one twenty-sixth of its CPU. The full search is stronger only in Random Doubles, by 0.531 to 0.469. It stays a
+benchmark in the strength matches and a possible teacher. Its pair results are on `feat/play-default`.
 
 What the third generation showed, for the fourth:
 
@@ -388,7 +411,9 @@ What the third generation showed, for the fourth:
 - [ ] Compare the planner's own turn model with the engine on imagined positions, then let the engine
   settle close choices. Never copy the live battle for this.
 - [ ] Offer analysis of a saved battle: estimated chances, other joint actions and where they
-  disagree with the choice made. Label estimates as uncertain. Records stay out of training.
+  disagree with the choice made. Label estimates as uncertain. Records stay out of training. Take the reviews of
+  `feat/play-default` and run them with `ace`. Their test hits the 60 s read timeout of `play/tests/support/mod.rs` in a
+  debug build. Fix the cause, do not weaken the test. Repeat the calibration, because it was measured with `mastermind`.
 - [ ] Build the page with xts once it can compile `pkmn/ps`, and drop Node from the build.
 
 ## Competitive Pokémon intelligence
