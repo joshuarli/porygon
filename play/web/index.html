@@ -18,6 +18,7 @@
       <p class="opponent" id="opponent"><strong id="opponent-name"></strong> <span class="thinking" id="thinking" data-on="false">is thinking</span></p>
       <p class="turn" id="turn"></p>
       <button class="secondary compact" type="button" id="new-battle">New battle</button>
+      <button class="secondary compact" type="button" id="import-team" hidden>Your team</button>
     </div>
     <div class="notes" data-side="foe">
       <div class="conditions" id="foe-conditions"></div>
@@ -44,9 +45,19 @@
   </section>
   <section class="log" id="log" aria-label="Battle log" tabindex="0"></section>
 </main>
+<dialog class="leave" id="team-import">
+  <p class="prompt">Play with your team</p>
+  <p>Paste a Pokémon Champions team export (Showdown text or packed team, with Stat Points). It is checked for this regulation before the battle starts; the current battle ends and is not saved.</p>
+  <textarea id="team-text" rows="14" spellcheck="false" placeholder="Pikachu&#10;Ability: Static&#10;Level: 50&#10;SPs: 32 Spe / 32 SpA / 2 HP&#10;- Thunderbolt"></textarea>
+  <p class="notice" id="team-error"></p>
+  <div class="actions">
+    <button class="secondary" type="button" id="team-cancel">Cancel</button>
+    <button class="primary" type="button" id="team-start">Start with this team</button>
+  </div>
+</dialog>
 <dialog class="leave" id="leave">
   <p class="prompt">Leave this battle?</p>
-  <p>It will not be saved. A new one starts with two fresh teams.</p>
+  <p id="leave-text">It will not be saved. A new one starts with two fresh teams.</p>
   <div class="actions">
     <button class="secondary" type="button" id="leave-cancel">Keep playing</button>
     <button class="primary" type="button" id="leave-confirm">Start a new battle</button>

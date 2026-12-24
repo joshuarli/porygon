@@ -162,8 +162,20 @@ impl Table {
         Ok(command.battle)
     }
 
-    /// Leaves battle `leaving` and starts another with fresh teams.
-    pub fn new_battle(&self, leaving: &str) -> Result<String, ApiError> {
+    /// Leaves battle `leaving` and starts another with fresh teams. `team`
+    /// is the player's team text for this one battle, checked as a
+    /// `--team` file is.
+    pub fn new_battle(&self, leaving: &str, team: Option<&str>) -> Result<String, ApiError> {
+        let player_team = match team {
+            Some(text) => {
+                let bad = |message: String| ApiError::new(ApiErrorCode::BadRequest, message);
+                let format = Format::by_id(&self.config.format)
+                    .filter(|format| teams::champions(format).is_some())
+                    .ok_or_else(|| bad("importing a team needs a Champions format".into()))?;
+                Some(teams::import_validated(&format, text).map_err(bad)?)
+            }
+            None => None,
+        };
         let mut battles = self.battles.lock().map_err(|_| unavailable())?;
         if battles.current.as_ref().ok_or_else(unavailable)?.id != leaving {
             return Err(stale_battle());
@@ -171,7 +183,11 @@ impl Table {
         let failed = |message: String| ApiError::new(ApiErrorCode::Unavailable, message);
         let seed = MatchSeed::fresh().map_err(|error| failed(error.to_string()))?;
         let battle = fresh_battle_id().map_err(|error| failed(error.to_string()))?;
-        let next = start_battle(&self.config, &self.policy, self.generator.as_ref(), &self.format, &self.feed, battle.clone(), seed)
+        let mut config = self.config.clone();
+        if player_team.is_some() {
+            config.team = player_team;
+        }
+        let next = start_battle(&config, &self.policy, self.generator.as_ref(), &self.format, &self.feed, battle.clone(), seed)
             .map_err(failed)?;
         battles.retired.retain(|battle| !battle.has_stopped());
         let oldest = (battles.retired.len() == MAX_RETIRED).then(|| battles.retired.remove(0));

@@ -27,6 +27,7 @@ const LOOK: &str = r"JSON.stringify({
   result: document.body.dataset.result,
   trouble: document.querySelector('#trouble').textContent,
   notice: document.querySelector('#notice').textContent,
+  team_error: document.querySelector('#team-error')?.textContent ?? '',
   prompt: document.querySelector('#prompt').textContent,
   turn: document.querySelector('#turn').textContent,
   arena: [...document.querySelectorAll('.plate, #foe-team')].map(node => node.innerText).join('\n'),
@@ -54,6 +55,7 @@ struct Page {
     result: Option<String>,
     trouble: String,
     notice: String,
+    team_error: String,
     prompt: String,
     turn: String,
     arena: String,
@@ -89,11 +91,11 @@ struct Game {
 }
 
 impl Game {
-    fn start() -> Self {
-        let name = format!("porygon-play-{}", std::process::id());
+    fn start(format: &str) -> Self {
+        let name = format!("porygon-play-{format}-{}", std::process::id());
         let records = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&name);
         let mut service = Command::new(env!("CARGO_BIN_EXE_porygon-play"))
-            .args(["--no-open", "--seed", "20", "--records"])
+            .args(["--no-open", "--seed", "20", "--format", format, "--records"])
             .arg(&records)
             .stdout(Stdio::piped())
             .spawn()
@@ -212,7 +214,7 @@ impl Player {
 #[test]
 #[ignore = "needs the agent-browser command"]
 fn whole_battles_can_be_played_by_clicking() {
-    let game = Game::start();
+    let game = Game::start("gen9randomdoublesbattle");
     let mut player = Player { rng: BattleRng::new(Seed::fast(41)), clicks: BTreeMap::new() };
     game.browser(&["open", &game.url]);
 
@@ -289,5 +291,74 @@ fn whole_battles_can_be_played_by_clicking() {
         let path = record.expect("a record").path();
         let replay = Command::new(env!("CARGO_BIN_EXE_porygon-play")).arg("replay").arg(&path).status();
         assert!(replay.expect("the replay runs").success(), "{}", path.display());
+    }
+}
+
+const ILLEGAL_TEAM: &str = "Pikachu\nAbility: Static\nLevel: 50\n- Thunderbolt\n";
+const LEGAL_TEAM: &str = "\
+Cobalion\nAbility: Justified\nLevel: 50\n- Close Combat\n- Protect\n- Quick Guard\n- Sacred Sword\n\n\
+Pikachu\nAbility: Static\nLevel: 50\n- Thunderbolt\n- Protect\n- Fake Out\n- Volt Switch\n\n\
+Garchomp\nAbility: Rough Skin\nLevel: 50\n- Earthquake\n- Dragon Claw\n- Protect\n- Swords Dance\n\n\
+Snorlax\nAbility: Thick Fat\nLevel: 50\n- Body Slam\n- Crunch\n- Rest\n- Curse\n\n\
+Corviknight\nAbility: Pressure\nLevel: 50\n- Brave Bird\n- Iron Head\n- Roost\n- Tailwind\n\n\
+Venusaur\nAbility: Overgrow\nLevel: 50\n- Giga Drain\n- Sludge Bomb\n- Protect\n- Sleep Powder\n";
+
+fn set_team(game: &Game, team: &str) {
+    let script = format!("document.querySelector('#team-text').value = {team:?}");
+    game.browser(&["eval", &script]);
+    game.browser(&["click", "#team-start"]);
+}
+
+#[test]
+#[ignore = "needs the agent-browser command"]
+fn a_champions_battle_can_be_played_by_clicking() {
+    let game = Game::start("gen9championsvgc2026regmd");
+    let mut player = Player { rng: BattleRng::new(Seed::fast(43)), clicks: BTreeMap::new() };
+    game.browser(&["open", &game.url]);
+
+    let first = game.wait_for(|page| page.phase.as_deref() == Some("choosing"));
+    assert!(first.prompt.contains("Choose Pokémon"), "team preview comes first: {}", first.prompt);
+
+    game.browser(&["click", "#import-team"]);
+    set_team(&game, ILLEGAL_TEAM);
+    let refused = game.wait_for(|page| page.team_error.contains("legal"));
+    assert!(refused.team_error.contains("not legal"), "{}", refused.team_error);
+    set_team(&game, LEGAL_TEAM);
+    let imported = game.wait_for(|page| {
+        page.phase.as_deref() == Some("choosing")
+            && page.buttons.iter().any(|button| button.kind == "member" && button.text.contains("Cobalion"))
+    });
+    assert!(imported.prompt.contains("Choose Pokémon"), "{}", imported.prompt);
+
+    let started = Instant::now();
+    let end = loop {
+        assert!(started.elapsed() < BATTLE_LIMIT, "the battle does not end");
+        let page = game.look();
+        match page.phase.as_deref() {
+            Some("ended") => break page,
+            Some("choosing") => player.act(&game, &page),
+            Some("failed") => panic!("the battle failed: {}", page.prompt),
+            _ => {
+                if let Some(skip) = page.buttons.iter().find(|button| button.text == "Skip ahead") {
+                    let _ = Command::new("agent-browser")
+                        .args(["--session", &game.session, "eval"])
+                        .arg(format!("document.querySelector(\"{}\")?.click()", skip.selector))
+                        .output();
+                } else {
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            }
+        }
+    };
+    assert!(end.prompt.contains("The replay was saved and verified."), "{}", end.prompt);
+    println!("champions battle: {:?}, {}, {:?}", end.result, end.turn, started.elapsed());
+    println!("clicks: {:?}", player.clicks);
+    assert_eq!(fs::read_dir(&game.records).expect("records").count(), 1);
+    for record in fs::read_dir(&game.records).expect("records") {
+        let path = record.expect("a record").path();
+        let replay = Command::new(env!("CARGO_BIN_EXE_porygon-play")).arg("replay").arg(&path).status();
+        assert!(replay.expect("the replay runs").success(), "{}", path.display());
+        let text = fs::read_to_string(&path).expect("the record");
+        assert!(text.contains("Cobalion"), "the imported team is in the record");
     }
 }

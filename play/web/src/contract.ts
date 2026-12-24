@@ -34,7 +34,12 @@ export type NewBattleCommand = {
 /**
  * The battle being left. A repeated command is refused as stale.
  */
-battle: string, };
+battle: string, 
+/**
+ * A Showdown text export or packed team to play the next battle with.
+ * Absent: a fresh team.
+ */
+team?: string, };
 
 export type CommandAccepted = { battle: string, };
 

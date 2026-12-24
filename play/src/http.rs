@@ -167,7 +167,7 @@ impl Site {
             ("GET", "/api/events") => return self.stream_events(stream, &request),
             ("POST", "/api/choice") => command(&request, |choice| self.table.choose(choice)),
             ("POST", "/api/new") => {
-                command(&request, |new: NewBattleCommand| self.table.new_battle(&new.battle))
+                command(&request, |new: NewBattleCommand| self.table.new_battle(&new.battle, new.team.as_deref()))
             }
             ("GET", path) => self.asset(path),
             _ => Err(ApiError::new(ApiErrorCode::NotFound, "no such resource")),

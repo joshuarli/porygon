@@ -22,6 +22,7 @@ type Phase =
 
 interface Game {
   id: string;
+  format: string;
   opponent: OpponentInfo;
   observer: Observer;
   arena: Arena;
@@ -60,6 +61,7 @@ function begin(id: string, started: Started): void {
   if (game) game.queue = [];
   game = {
     id,
+    format: started.format.id,
     opponent: started.opponent,
     observer,
     arena: new Arena(observer, started.format.active_per_side),
@@ -74,6 +76,11 @@ function begin(id: string, started: Started): void {
   byId('turn').textContent = '';
   document.body.dataset['result'] = 'none';
   byId('opponent-name').textContent = started.opponent.name;
+  const champions = started.format.id.includes('champions');
+  byId('leave-text').textContent = champions
+    ? 'It will not be saved. A new battle starts with two fresh rental teams.'
+    : 'It will not be saved. A new one starts with two fresh teams.';
+  byId('import-team').hidden = !champions;
   setThinking(false);
   showPhase(game);
 }
@@ -203,7 +210,10 @@ function showPhase(current: Game): void {
 
 function newBattle(current: Game): HTMLElement {
   return explained(button({class: 'primary'}, ['New battle'], () => leave(current)),
-    () => text('New battle', 'Starts another battle with two fresh random teams.'));
+    () => text('New battle',
+      current.format.includes('champions')
+        ? 'Starts another battle with two fresh rental teams.'
+        : 'Starts another battle with two fresh random teams.'));
 }
 
 function recordText(record: RecordStatus): string {
@@ -231,16 +241,30 @@ function submit(current: Game, number: number, request: Protocol.Request, choice
   });
 }
 
-function leave(current: Game): void {
+function leave(current: Game, team?: string): void {
   byDialog().close();
-  void startNewBattle({battle: current.id}).then(refused => {
-    if (refused && game === current) showNotice(refused.message);
+  byTeamDialog().close();
+  const command = team === undefined ? {battle: current.id} : {battle: current.id, team};
+  void startNewBattle(command).then(refused => {
+    if (!refused || game !== current) return;
+    if (team === undefined) {
+      showNotice(refused.message);
+    } else {
+      byId('team-error').textContent = refused.message;
+      byTeamDialog().showModal();
+    }
   });
 }
 
 function byDialog(): HTMLDialogElement {
   const dialog = byId('leave');
   if (!(dialog instanceof HTMLDialogElement)) throw new Error('#leave is not a dialog');
+  return dialog;
+}
+
+function byTeamDialog(): HTMLDialogElement {
+  const dialog = byId('team-import');
+  if (!(dialog instanceof HTMLDialogElement)) throw new Error('#team-import is not a dialog');
   return dialog;
 }
 
@@ -262,6 +286,23 @@ byId('leave-confirm').addEventListener('click', () => {
   if (game) leave(game);
 });
 byId('leave-cancel').addEventListener('click', () => byDialog().close());
+byId('import-team').addEventListener('click', () => {
+  if (!game) return;
+  hideTooltip();
+  byId('team-error').textContent = '';
+  byTeamDialog().showModal();
+});
+byId('team-cancel').addEventListener('click', () => byTeamDialog().close());
+byId('team-start').addEventListener('click', () => {
+  if (!game) return;
+  const field = byId('team-text');
+  const team = field instanceof HTMLTextAreaElement ? field.value.trim() : '';
+  if (!team) {
+    byId('team-error').textContent = 'Paste a team first.';
+    return;
+  }
+  leave(game, team);
+});
 
 explainAlone(byId('opponent'), () => {
   if (!game) return text('Your opponent');
@@ -273,7 +314,11 @@ explainAlone(byId('opponent'), () => {
 explainAlone(byId('turn'), () => text('Turn',
   'Both sides choose in secret, then the turn plays out: switches first, then moves by priority and Speed.',
   'The last side with a Pokémon standing wins.'));
-explain(byId('new-battle'), () => text('New battle', 'Leaves this battle for another with two fresh random teams. It asks first if this one is still running.'));
+explain(byId('new-battle'), () => text('New battle', game?.format.includes('champions')
+  ? 'Leaves this battle for another with two fresh rental teams. It asks first if this one is still running.'
+  : 'Leaves this battle for another with two fresh random teams. It asks first if this one is still running.'));
+explain(byId('import-team'), () => text('Your team',
+  'Starts a new battle with a Champions team you paste: a Showdown text export or packed team. It is checked for this regulation first, and the current battle ends unsaved.'));
 explain(byId('notice'), () => game?.phase.kind === 'ended'
   ? text('Seed', 'It decides the teams and every random event. The saved replay of this battle carries it too.')
   : text('Note', byId('notice').textContent));

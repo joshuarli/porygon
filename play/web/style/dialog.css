@@ -1,3 +1,7 @@
+#team-import {
+  width: min(560px, calc(100% - var(--space-6)));
+}
+
 .leave {
   width: min(420px, calc(100% - var(--space-6)));
   padding: var(--space-6);
@@ -14,5 +18,18 @@
 
   &::backdrop {
     background: rgb(var(--shade-rgb) / 0.6);
+  }
+
+  textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: var(--text-small);
+    padding: var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    resize: vertical;
   }
 }

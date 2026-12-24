@@ -99,7 +99,7 @@ impl Service {
     }
 
     pub fn new_battle(&self, leaving: &str) -> Result<CommandAccepted, ApiError> {
-        self.post("/api/new", &NewBattleCommand { battle: leaving.into() })
+        self.post("/api/new", &NewBattleCommand { battle: leaving.into(), team: None })
     }
 
     pub fn events(&self, last_event: Option<&str>) -> Events {

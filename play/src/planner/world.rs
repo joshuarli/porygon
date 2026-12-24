@@ -213,9 +213,7 @@ impl Fighter {
             pikapro::Investment::StatPoints(sp) => {
                 (pikapro::data::Stats(sp.0.map(pikapro::stats::stat_points_to_evs)), pikapro::data::Stats([31; 6]))
             }
-            pikapro::Investment::Evs { evs, ivs } => {
-                (pikapro::data::Stats(evs.0.map(|ev| u8::try_from(ev).unwrap_or(u8::MAX))), ivs)
-            }
+            pikapro::Investment::Evs { evs, ivs } => (evs, ivs),
         };
         let stat = |kind: Stat| f32::from(calc_stat(kind, base[kind], ivs[kind], evs[kind], set.level, set.nature));
         let max_hp = dex.species(set.species).max_hp.map_or_else(|| stat(Stat::Hp), f32::from);

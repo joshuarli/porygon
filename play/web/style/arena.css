@@ -67,12 +67,17 @@
   position: relative;
   z-index: var(--layer-content);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 
   @media (max-width: 480px) {
     gap: var(--space-1);
     font-size: var(--text-small);
+
+    .turn {
+      padding-inline: var(--space-2);
+    }
   }
 }
 
