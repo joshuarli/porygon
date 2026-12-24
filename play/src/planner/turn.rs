@@ -34,7 +34,7 @@ use super::world::World;
 pub enum Action {
     #[default]
     Pass,
-    Move { id: MoveId, target: Option<Place>, tera: bool },
+    Move { id: MoveId, target: Option<Place>, tera: bool, mega: bool },
     /// Brings in the fighter at this index, or revives it when it has fainted.
     Switch(u8),
 }
@@ -960,9 +960,15 @@ pub fn play(world: &mut World, dex: &Dex, joints: [Joint; 2], rng: &mut BattleRn
     for at in places(world) {
         match joints[at.side][at.slot] {
             Action::Switch(index) => switch_in(world, dex, at, index),
-            Action::Move { id, target, tera } => {
+            Action::Move { id, target, tera, mega } => {
                 turn.orders[at.side][at.slot] = Some(Order { id, target });
                 let squad = &mut world.squads[at.side];
+                if mega && !squad.mega_used {
+                    squad.mega_used = true;
+                    if let Some(user) = squad.at_mut(at.slot) {
+                        user.mega_evolve(dex);
+                    }
+                }
                 if tera && !squad.tera_used {
                     squad.tera_used = true;
                     if let Some(user) = squad.at_mut(at.slot) {

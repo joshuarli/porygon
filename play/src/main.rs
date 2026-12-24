@@ -66,7 +66,18 @@ fn play(options: PlayOptions) -> Result<(), String> {
         None => MatchSeed::fresh().map_err(|error| error.to_string())?,
     };
     let records = options.records.map_or_else(default_records, Ok)?;
-    let config = TableConfig { format: options.format, agent: options.agent, budget: options.budget, records };
+    let team = match &options.team {
+        Some(path) => {
+            let format = pikapro::Format::by_id(&options.format)
+                .ok_or_else(|| format!("the engine does not play {}", options.format))?;
+            let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            let packed = porygon_play::teams::import_validated(&format, &text)?;
+            println!("Using your team from {}.", path.display());
+            Some(packed)
+        }
+        None => None,
+    };
+    let config = TableConfig { format: options.format, agent: options.agent, budget: options.budget, records, team };
     let table = Arc::new(Table::open(config, seed)?);
     let server = Server::start(options.port, ASSETS, Arc::clone(&table))
         .map_err(|error| format!("cannot listen on port {}: {error}", options.port))?;

@@ -5,21 +5,65 @@ use std::fmt::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use pikapro::Regulation;
+use pikapro::RegulationFormatKind;
+
 use crate::agents::AgentKind;
 use crate::seeds::MatchSeed;
 
-pub const DEFAULT_FORMAT: &str = "gen9randomdoublesbattle";
+pub const DEFAULT_FORMAT: &str = "gen9championsvgc2026regmd";
 const DEFAULT_BUDGET_MS: u32 = 1000;
-/// The formats whose teams the engine generates.
-pub const FORMATS: [&str; 2] = [DEFAULT_FORMAT, "gen9randombattle"];
+/// The canonical format ids `--format` resolves to, Champions doubles first.
+pub const FORMATS: [&str; 4] = [
+    "gen9championsvgc2026regmd",
+    "gen9championsbssregmd",
+    "gen9randomdoublesbattle",
+    "gen9randombattle",
+];
+const RANDOM_FORMATS: [&str; 2] = ["gen9randomdoublesbattle", "gen9randombattle"];
 pub const VERSION: &str =
     concat!("porygon-play ", env!("CARGO_PKG_VERSION"), " (git ", env!("PORYGON_PLAY_REVISION"), ")");
+
+/// Resolves a `--format` value to a canonical format id: `champions` is
+/// Champions doubles in `regulation` (the current one by default), a
+/// regulation's Showdown id reads as that regulation, and the random
+/// battles keep their ids.
+pub fn resolve_format(value: &str, regulation: Regulation) -> Option<String> {
+    let lowered = value.to_ascii_lowercase();
+    let champions = |kind: RegulationFormatKind| Some(regulation.showdown_id(kind).to_owned());
+    match lowered.as_str() {
+        "champions" | "championsvgc" => champions(RegulationFormatKind::Vgc),
+        "championsbss" => champions(RegulationFormatKind::Bss),
+        "random-doubles" => Some("gen9randomdoublesbattle".into()),
+        "random-battle" => Some("gen9randombattle".into()),
+        _ => match Regulation::from_showdown_id(&lowered) {
+            Some((_, RegulationFormatKind::VgcBestOf3)) => None,
+            Some((found, kind)) => Some(found.showdown_id(kind).to_owned()),
+            None => RANDOM_FORMATS.contains(&lowered.as_str()).then(|| lowered.clone()),
+        },
+    }
+}
+
+/// The regulation a `--regulation` value names (`md`, `m-d`, `mc`, `m-c`).
+pub fn regulation_named(value: &str) -> Option<Regulation> {
+    match value.to_ascii_lowercase().replace('-', "").as_str() {
+        "md" => Some(Regulation::MD),
+        "mc" => Some(Regulation::MC),
+        _ => None,
+    }
+}
+
+fn is_champions(format: &str) -> bool {
+    Regulation::from_showdown_id(format).is_some()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Flag {
     Agent,
     BudgetMs,
     Format,
+    Regulation,
+    Team,
     Seed,
     Port,
     Records,
@@ -35,7 +79,7 @@ struct Spec {
     help: &'static str,
 }
 
-const SPECS: [Spec; 9] = [
+const SPECS: [Spec; 11] = [
     Spec { flag: Flag::Agent, name: "agent", value: Some("ID"), help: "opponent to play against" },
     Spec {
         flag: Flag::BudgetMs,
@@ -44,6 +88,18 @@ const SPECS: [Spec; 9] = [
         help: "longest a searching opponent thinks about one choice, in milliseconds",
     },
     Spec { flag: Flag::Format, name: "format", value: Some("ID"), help: "battle format" },
+    Spec {
+        flag: Flag::Regulation,
+        name: "regulation",
+        value: Some("ID"),
+        help: "Champions regulation for a Champions format",
+    },
+    Spec {
+        flag: Flag::Team,
+        name: "team",
+        value: Some("FILE"),
+        help: "your Champions team file (Showdown text export or packed team); Champions formats only",
+    },
     Spec {
         flag: Flag::Seed,
         name: "seed",
@@ -67,6 +123,8 @@ pub struct PlayOptions {
     pub agent: AgentKind,
     pub budget: Duration,
     pub format: String,
+    pub regulation: Option<Regulation>,
+    pub team: Option<PathBuf>,
     pub seed: Option<MatchSeed>,
     pub port: u16,
     pub records: Option<PathBuf>,
@@ -92,11 +150,14 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
         agent: AgentKind::default(),
         budget: Duration::from_millis(DEFAULT_BUDGET_MS.into()),
         format: DEFAULT_FORMAT.into(),
+        regulation: None,
+        team: None,
         seed: None,
         port: 0,
         records: None,
         open_browser: true,
     };
+    let mut format_given: Option<String> = None;
     let mut seen: Vec<Flag> = Vec::new();
     let mut operands: Vec<OsString> = Vec::new();
     while let Some(argument) = arguments.next() {
@@ -142,9 +203,15 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
                 options.budget = Duration::from_millis(budget.into());
             }
             Flag::Format => {
-                let format = FORMATS.into_iter().find(|format| value == *format);
-                options.format = format.ok_or_else(|| invalid(&FORMATS.join(", ")))?.into();
+                let raw = value.to_str().unwrap_or_default().to_owned();
+                format_given = Some(raw);
             }
+            Flag::Regulation => {
+                let regulation = value.to_str().and_then(regulation_named);
+                options.regulation =
+                    Some(regulation.ok_or_else(|| invalid("a Champions regulation: mc, md"))?);
+            }
+            Flag::Team => options.team = Some(value.into()),
             Flag::Seed => {
                 let seed = value.to_str().and_then(|value| value.parse().ok());
                 options.seed = Some(MatchSeed(seed.ok_or_else(|| invalid("a number from 0 to 2^64-1"))?));
@@ -156,6 +223,19 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
             Flag::Records => options.records = Some(value.into()),
             Flag::NoOpen => options.open_browser = false,
         }
+    }
+    if let Some(raw) = &format_given {
+        let regulation = options.regulation.unwrap_or(Regulation::CURRENT);
+        options.format = resolve_format(raw, regulation)
+            .ok_or_else(|| format!("--format {raw}: expected {}", format_choices()))?;
+    } else if let Some(regulation) = options.regulation {
+        options.format = regulation.showdown_id(RegulationFormatKind::Vgc).into();
+    }
+    if options.regulation.is_some() && !is_champions(&options.format) {
+        return Err("--regulation needs a Champions format".into());
+    }
+    if options.team.is_some() && !is_champions(&options.format) {
+        return Err("--team needs a Champions format".into());
     }
     let mut operands = operands.into_iter();
     let Some(command) = operands.next() else {
@@ -177,9 +257,15 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
     }
 }
 
+fn format_choices() -> &'static str {
+    "champions, championsbss, gen9championsvgc2026regmd, gen9championsvgc2026regmc, \
+     gen9randomdoublesbattle, gen9randombattle"
+}
+
 pub fn help() -> String {
     let mut text = String::from(
-        "Play a Pokémon random battle against Porygon in your browser.\n\n\
+        "Play a Pokémon battle against Porygon in your browser. The default is Pokémon Champions \
+         doubles in the current regulation.\n\n\
          Usage: porygon-play [OPTIONS]\n       \
                 porygon-play replay RECORD\n\n\
          Commands:\n  \
@@ -194,7 +280,8 @@ pub fn help() -> String {
         };
         let choices = match spec.flag {
             Flag::Agent => format!(": {} [default: {}]", agents().join(", "), AgentKind::default().id()),
-            Flag::Format => format!(": {} [default: {DEFAULT_FORMAT}]", FORMATS.join(", ")),
+            Flag::Format => format!(": {} [default: {DEFAULT_FORMAT}]", format_choices()),
+            Flag::Regulation => format!(": mc, md [default: {}]", Regulation::CURRENT.name()),
             Flag::BudgetMs => format!(" [default: {DEFAULT_BUDGET_MS}]"),
             _ => String::new(),
         };
@@ -247,14 +334,32 @@ mod tests {
         assert_eq!(parse_line("--seed=18446744073709551615 --port=8080"), Ok(Invocation::Play(spaced.clone())));
         assert_eq!(spaced.seed, Some(MatchSeed(u64::MAX)));
         assert_eq!((spaced.agent, spaced.budget), (AgentKind::Ace, Duration::from_secs(1)));
-        assert_eq!((spaced.format.as_str(), spaced.open_browser), ("gen9randomdoublesbattle", true));
+        assert_eq!((spaced.format.as_str(), spaced.open_browser), ("gen9championsvgc2026regmd", true));
+    }
+
+    #[test]
+    fn champions_is_the_default_and_regulations_resolve() {
+        let format_of = |line: &str| match parse_line(line) {
+            Ok(Invocation::Play(options)) => options.format,
+            other => panic!("{line}: {other:?}"),
+        };
+        assert_eq!(format_of(""), "gen9championsvgc2026regmd");
+        assert_eq!(format_of("--format champions"), "gen9championsvgc2026regmd");
+        assert_eq!(format_of("--format champions --regulation md"), "gen9championsvgc2026regmd");
+        assert_eq!(format_of("--format champions --regulation mc"), "gen9championsvgc2026regmc");
+        assert_eq!(format_of("--regulation M-C"), "gen9championsvgc2026regmc");
+        assert_eq!(format_of("--format gen9championsvgc2026regmc"), "gen9championsvgc2026regmc");
+        assert_eq!(format_of("--format gen9randomdoublesbattle"), "gen9randomdoublesbattle");
+        assert_eq!(format_of("--format random-battle"), "gen9randombattle");
     }
 
     #[test]
     fn bad_arguments_are_refused() {
         for line in [
             "--bogus", "--seed", "--seed -1", "--seed 1 --seed 2", "--port 70000", "--agent champion",
-            "--format gen9ou", "--no-open=yes", "--budget-ms 0", "--agent random --budget-ms 5", "extra", "replay", "replay a b", "--seed 1 replay a",
+            "--format gen9ou", "--format gen9championsvgc2026regmdbo3", "--no-open=yes", "--budget-ms 0",
+            "--agent random --budget-ms 5", "--regulation xx", "--regulation md --format gen9randombattle",
+            "--team team.txt --format gen9randombattle", "extra", "replay", "replay a b", "--seed 1 replay a",
         ] {
             assert!(parse_line(line).is_err(), "{line}");
         }

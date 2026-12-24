@@ -74,6 +74,8 @@ pub struct Fighter {
     pub drowsy: bool,
     /// It will be drowsy next turn.
     pub yawned: bool,
+    /// Champions: it has Mega Evolved and stays in its Mega forme.
+    pub mega_forme: bool,
 }
 
 impl Default for Fighter {
@@ -105,6 +107,7 @@ impl Default for Fighter {
             confused: false,
             drowsy: false,
             yawned: false,
+            mega_forme: false,
         }
     }
 }
@@ -140,9 +143,43 @@ impl Fighter {
         self.confused = false;
         self.drowsy = false;
         self.yawned = false;
-        if !self.terastallized {
+        if !self.terastallized && !self.mega_forme {
             self.types = species_types(dex, self.species);
         }
+    }
+
+    /// Whether this fighter's held item Mega Evolves its species.
+    pub fn can_mega(&self, dex: &Dex) -> bool {
+        mega_species(dex, self).is_some()
+    }
+
+    /// Mega Evolves with its held item, keeping its investment: each stat is
+    /// re-derived from the Mega forme's base stats with the investment the
+    /// current stat implies, since a fighter stores no set of its own.
+    pub fn mega_evolve(&mut self, dex: &Dex) {
+        let Some(mega) = mega_species(dex, self) else { return };
+        let (before, after) = (dex.species(self.species).base_stats, dex.species(mega).base_stats);
+        let shifted = |stat: Stat, value: f32| {
+            let ev = (0u8..=252).step_by(4).min_by(|&a, &b| {
+                let error = |ev: u8| {
+                    (f32::from(calc_stat(stat, before[stat], 31, ev, self.level, Nature::default())) - value).abs()
+                };
+                error(a).total_cmp(&error(b))
+            });
+            let ev = ev.unwrap_or(0);
+            f32::from(calc_stat(stat, after[stat], 31, ev, self.level, Nature::default()))
+                + (value - f32::from(calc_stat(stat, before[stat], 31, ev, self.level, Nature::default())))
+        };
+        let ratio = self.max_hp / shifted(Stat::Hp, self.max_hp).max(1.0);
+        self.hp *= ratio;
+        self.max_hp *= ratio;
+        for (slot, stat) in [Stat::Atk, Stat::Def, Stat::SpA, Stat::SpD, Stat::Spe].into_iter().enumerate() {
+            self.stats[slot] = shifted(stat, self.stats[slot]);
+        }
+        self.species = mega;
+        self.types = species_types(dex, mega);
+        self.ability = dex.species(mega).abilities.primary;
+        self.mega_forme = true;
     }
 
     fn generated(dex: &Dex, set: &RandomSet) -> Self {
@@ -166,6 +203,33 @@ impl Fighter {
             item: set.item,
             ability: set.ability,
             moves,
+            ..Self::default()
+        }
+    }
+
+    fn from_set(dex: &Dex, set: &pikapro::PokemonSet) -> Self {
+        let base = dex.species(set.species).base_stats;
+        let (evs, ivs) = match set.investment {
+            pikapro::Investment::StatPoints(sp) => {
+                (pikapro::data::Stats(sp.0.map(pikapro::stats::stat_points_to_evs)), pikapro::data::Stats([31; 6]))
+            }
+            pikapro::Investment::Evs { evs, ivs } => {
+                (pikapro::data::Stats(evs.0.map(|ev| u8::try_from(ev).unwrap_or(u8::MAX))), ivs)
+            }
+        };
+        let stat = |kind: Stat| f32::from(calc_stat(kind, base[kind], ivs[kind], evs[kind], set.level, set.nature));
+        let max_hp = dex.species(set.species).max_hp.map_or_else(|| stat(Stat::Hp), f32::from);
+        Self {
+            species: set.species,
+            level: set.level,
+            types: species_types(dex, set.species),
+            tera_type: set.tera_type.unwrap_or(Type::Normal),
+            hp: max_hp,
+            max_hp,
+            stats: [Stat::Atk, Stat::Def, Stat::SpA, Stat::SpD, Stat::Spe].map(stat),
+            item: set.item,
+            ability: set.ability,
+            moves: set.moves,
             ..Self::default()
         }
     }
@@ -222,6 +286,11 @@ impl Fighter {
     }
 }
 
+fn mega_species(dex: &Dex, fighter: &Fighter) -> Option<SpeciesId> {
+    let item = fighter.item?;
+    dex.item(item).mega.iter().find(|&&(base, _)| base == fighter.species).map(|&(_, mega)| mega)
+}
+
 fn species_types(dex: &Dex, species: SpeciesId) -> [Option<Type>; 3] {
     let types = dex.species(species).types;
     [Some(types.primary), types.secondary, None]
@@ -233,6 +302,7 @@ pub struct Squad {
     /// The fighter in each active slot; a fainted one stays until it is replaced.
     pub active: [Option<u8>; 2],
     pub tera_used: bool,
+    pub mega_used: bool,
     pub tailwind: u8,
     pub reflect: u8,
     pub light_screen: u8,
@@ -297,6 +367,8 @@ pub struct World {
     /// opponents that were measured. The largest are that only a Choice item binds its holder to one
     /// move, and that Fake Out works on a Pokémon's first turn.
     pub strict: bool,
+    /// Champions mechanics: Mega Evolution instead of Terastallization.
+    pub champions: bool,
 }
 
 /// The sets a format's own team generator gives each species.
@@ -318,6 +390,33 @@ impl Prior {
             for set in &team {
                 let index = sets.len() as u32;
                 sets.push(Fighter::generated(dex, set));
+                by_species.entry(set.species).or_default().push(index);
+                let base = dex.species(set.species).base_species;
+                if base != set.species {
+                    by_species.entry(base).or_default().push(index);
+                }
+            }
+        }
+        assert!(!sets.is_empty(), "the team generator builds teams");
+        Self { sets, by_species }
+    }
+
+    /// A prior from legal Champions sets: teams the pinned generator draws
+    /// in `format`'s regulation, in competitive (Sets) mode.
+    ///
+    /// # Panics
+    ///
+    /// If the generator cannot build a single team.
+    pub fn new_champions(dex: &Dex, format: &pikapro::Format) -> Self {
+        let generator = pikapro_teams::TeamGenerator::new(format, pikapro_teams::Mode::Sets)
+            .expect("the Champions team generator builds");
+        let mut sets = Vec::new();
+        let mut by_species: HashMap<SpeciesId, Vec<u32>> = HashMap::new();
+        for seed in 0..PRIOR_TEAMS / 8 {
+            let Ok(team) = generator.team(seed) else { continue };
+            for set in &team.sets {
+                let index = sets.len() as u32;
+                sets.push(Fighter::from_set(dex, set));
                 by_species.entry(set.species).or_default().push(index);
                 let base = dex.species(set.species).base_species;
                 if base != set.species {
@@ -418,6 +517,7 @@ impl World {
             trick_room: field.trick_room.map_or(0, |turns| CONDITION_TURNS.saturating_sub(turns).max(1)),
             gravity: field.gravity.is_some(),
             strict,
+            champions: view.public.config.mechanics == pikapro::Mechanics::Champions,
             ..Self::default()
         };
 

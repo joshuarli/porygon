@@ -52,6 +52,7 @@ impl Service {
             agent,
             budget: Duration::from_millis(20),
             records: records.clone(),
+            team: None,
         };
         let table = Arc::new(Table::open(config, MatchSeed(seed)).expect("a table"));
         let server = Server::start(0, ASSETS, Arc::clone(&table)).expect("a server");

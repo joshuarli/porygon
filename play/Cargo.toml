@@ -14,6 +14,7 @@ pikapro-protocol = { git = "https://github.com/spedr/pikapro-engine.git", rev = 
 pikapro-rl = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
 pikapro-server = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
 pikapro-teams = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
+pikapro-validate = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
 pikapro-view = { git = "https://github.com/spedr/pikapro-engine.git", rev = "bd86e0728a719207e564e6a3e05baf08c35d5f27" }
 porygon = { path = "../crates/porygon" }
 serde = { version = "1.0.228", features = ["derive"] }

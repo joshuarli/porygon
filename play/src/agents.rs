@@ -64,7 +64,7 @@ impl AgentKind {
         matches!(self, Self::Search | Self::Foresight | Self::Tactician | Self::Strategist | Self::Ace)
     }
 
-    pub fn info(self, budget: Duration) -> OpponentInfo {
+    pub fn info(self, format: &str, budget: Duration) -> OpponentInfo {
         let (name, description) = match self {
             Self::Heuristic => (
                 "Porygon Heuristic",
@@ -102,6 +102,15 @@ impl AgentKind {
             ),
             Self::Random => ("Porygon Random", "Picks a random legal action."),
         };
+        let description = if self.takes_budget()
+            && Format::by_id(format).is_some_and(|format| crate::teams::champions(&format).is_some())
+        {
+            "Searches joint actions over imagined battles, with legal Champions sets for the foe's hidden \
+             Pokémon and Mega Evolution in the imagined play. No learned evaluator trained on random \
+             battles rates these positions yet."
+        } else {
+            description
+        };
         OpponentInfo {
             id: self.id().into(),
             name: name.into(),
@@ -127,10 +136,19 @@ impl AgentKind {
                     Self::Ace => Style::Ace,
                     _ => Style::Search,
                 };
+                let format_obj = Format::by_id(format).ok_or_else(|| format!("unknown format {format}"))?;
+                if crate::teams::champions(&format_obj).is_some() {
+                    return Ok(Arc::new(Planner::new_champions(
+                        format_obj.dex,
+                        &format_obj,
+                        Arc::new(heuristic()),
+                        budget,
+                        style,
+                    )));
+                }
                 let teams = RandomBattle::for_format(format)
                     .ok_or_else(|| format!("the {} opponent does not play {format}", self.id()))?;
-                let dex = Format::by_id(format).ok_or_else(|| format!("unknown format {format}"))?.dex;
-                Arc::new(Planner::new(dex, teams, Arc::new(heuristic()), budget, style))
+                Arc::new(Planner::new(format_obj.dex, teams, Arc::new(heuristic()), budget, style))
             }
             Self::MaxPower => Arc::new(MaxBasePowerPolicy),
             Self::Random => Arc::new(RandomPolicy),

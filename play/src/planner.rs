@@ -163,6 +163,7 @@ pub struct Planner {
     /// The first of `effort`'s rounds that looks a turn ahead.
     later_from: usize,
     net: Option<Net>,
+    champions: bool,
 }
 
 impl fmt::Debug for Planner {
@@ -216,6 +217,32 @@ impl Planner {
             later_trust,
             later_from: usize::from(style == Style::Ace),
             net,
+            champions: false,
+        }
+    }
+
+    /// A planner for a Champions format. The learned networks and fitted
+    /// weights were trained on Gen 9 random battles, so none of them rates a
+    /// Champions position: imagined battles are played on and scored by
+    /// `playout`, the `Search` baseline, at `style`'s effort.
+    pub fn new_champions(
+        dex: &Dex,
+        format: &pikapro::Format,
+        fallback: Arc<dyn Policy>,
+        budget: Duration,
+        style: Style,
+    ) -> Self {
+        Self {
+            prior: Prior::new_champions(dex, format),
+            fallback,
+            budget,
+            style,
+            weights: judge::WEIGHTS,
+            effort: style.effort(),
+            later_trust: 0.0,
+            later_from: usize::from(style == Style::Ace),
+            net: None,
+            champions: true,
         }
     }
 
@@ -251,7 +278,7 @@ impl Planner {
         if let Some(sheet) = sheet {
             return playout::decided(&world).unwrap_or_else(|| sheet.chance(&world, dex));
         }
-        if self.style == Style::Tactician {
+        if self.style == Style::Tactician && !self.champions {
             return judge::chance(&world, dex, &self.weights);
         }
         for _ in 0..TURNS_AHEAD {
@@ -326,7 +353,12 @@ fn translate(view: &PlayerView<'_>, slot: usize, action: SlotAction) -> Action {
                 Target::Foe(slot) => Place { side: FOE, slot: usize::from(slot) },
                 Target::Ally(slot) => Place { side: MINE, slot: usize::from(slot) },
             });
-            Action::Move { id, target, tera: gimmick.is_some() }
+            Action::Move {
+                id,
+                target,
+                tera: gimmick == Some(pikapro::Gimmick::Terastallize),
+                mega: gimmick == Some(pikapro::Gimmick::MegaEvolve),
+            }
         }
     }
 }

@@ -18,8 +18,10 @@ use std::time::Duration;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
+use pikapro::Format;
 use pikapro::SideId;
 use pikapro_rl::policy::Policy;
+use pikapro_teams::TeamGenerator;
 use porygon::contract::Outcome;
 
 use crate::agents::AgentKind;
@@ -44,6 +46,7 @@ use crate::session::Session;
 use crate::session::Setup;
 use crate::session::Step;
 use crate::session::SubmitError;
+use crate::teams;
 
 const HUMAN: SideId = SideId::P1;
 const FOE: SideId = SideId::P2;
@@ -65,11 +68,14 @@ pub struct TableConfig {
     /// The longest the opponent thinks about one choice, if it searches.
     pub budget: Duration,
     pub records: PathBuf,
+    /// The player's packed team, for formats with supplied teams.
+    pub team: Option<String>,
 }
 
 pub struct Table {
     config: TableConfig,
     policy: Arc<dyn Policy>,
+    generator: Option<Arc<TeamGenerator>>,
     format: FormatInfo,
     feed: Arc<Feed>,
     battles: Mutex<Battles>,
@@ -125,9 +131,13 @@ impl Table {
         let battle = fresh_battle_id().map_err(|error| error.to_string())?;
         let feed = Arc::new(Feed::new(battle.clone()));
         let policy = config.agent.policy(&config.format, config.budget)?;
-        let current = start_battle(&config, &policy, &format, &feed, battle, first_seed)?;
+        let generator = match Format::by_id(&config.format).filter(|format| teams::champions(format).is_some()) {
+            Some(format) => Some(Arc::new(teams::rental_generator(&format)?)),
+            None => None,
+        };
+        let current = start_battle(&config, &policy, generator.as_ref(), &format, &feed, battle, first_seed)?;
         let battles = Battles { current: Some(current), retired: Vec::new() };
-        Ok(Self { config, policy, format, feed, battles: Mutex::new(battles) })
+        Ok(Self { config, policy, generator, format, feed, battles: Mutex::new(battles) })
     }
 
     pub fn feed(&self) -> &Feed {
@@ -161,7 +171,7 @@ impl Table {
         let failed = |message: String| ApiError::new(ApiErrorCode::Unavailable, message);
         let seed = MatchSeed::fresh().map_err(|error| failed(error.to_string()))?;
         let battle = fresh_battle_id().map_err(|error| failed(error.to_string()))?;
-        let next = start_battle(&self.config, &self.policy, &self.format, &self.feed, battle.clone(), seed)
+        let next = start_battle(&self.config, &self.policy, self.generator.as_ref(), &self.format, &self.feed, battle.clone(), seed)
             .map_err(failed)?;
         battles.retired.retain(|battle| !battle.has_stopped());
         let oldest = (battles.retired.len() == MAX_RETIRED).then(|| battles.retired.remove(0));
@@ -188,17 +198,30 @@ impl Table {
 fn start_battle(
     config: &TableConfig,
     policy: &Arc<dyn Policy>,
+    generator: Option<&Arc<TeamGenerator>>,
     format: &FormatInfo,
     feed: &Arc<Feed>,
     battle: String,
     seed: MatchSeed,
 ) -> Result<Battle, String> {
-    let opponent = config.agent.info(config.budget);
+    let opponent = config.agent.info(&config.format, config.budget);
+    let seeds = seed.battle_seeds();
+    let teams = match (generator, Format::by_id(&format.id)) {
+        (Some(generator), Some(champions)) if teams::champions(&champions).is_some() => {
+            let player = match &config.team {
+                Some(team) => team.clone(),
+                None => teams::rental_team(generator, &seeds.teams[0])?,
+            };
+            let foe = teams::rental_team(generator, &seeds.teams[1])?;
+            Some([player, foe])
+        }
+        _ => None,
+    };
     let setup = Setup {
         format: format.id.clone(),
         names: [HUMAN_NAME.into(), opponent.name.clone()],
-        seeds: seed.battle_seeds(),
-        teams: None,
+        seeds,
+        teams,
     };
     let (session, first) = Session::start(&setup)?;
     let agent = SeatedAgent::try_new(&setup.format, &setup.names[1], Arc::clone(policy), setup.seeds.agent)?;
@@ -498,6 +521,7 @@ mod tests {
             agent: AgentKind::Random,
             budget: Duration::from_millis(1),
             records: PathBuf::from("unused"),
+            team: None,
         };
         let table = Table::open(config, MatchSeed(7)).expect("the table opens");
         {

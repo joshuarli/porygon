@@ -192,6 +192,23 @@ pub fn likely(world: &World, dex: &Dex, side: usize) -> Vec<Joint> {
             }
         }
     }
+    if world.champions && !world.squads[side].mega_used {
+        for at in 0..joints.len().min(8) {
+            for slot in 0..2 {
+                let Some(user) = world.squads[side].at(slot) else { continue };
+                if !user.can_mega(dex) {
+                    continue;
+                }
+                let mut joint = joints[at];
+                if let Action::Move { mega, id, .. } = &mut joint[slot]
+                    && dex.move_(*id).category != MoveCategory::Status
+                {
+                    *mega = true;
+                    joints.push(joint);
+                }
+            }
+        }
+    }
     joints
 }
 
@@ -233,11 +250,11 @@ fn options(world: &World, dex: &Dex, from: Place, planned: &Planned) -> StackVec
                 if data.self_switch.is_some() { aim + 0.05 } else { aim }
             };
             best = best.max(score);
-            options.push(Scored { action: Action::Move { id, target, tera: false }, score });
+            options.push(Scored { action: Action::Move { id, target, tera: false, mega: false }, score });
         }
     }
     if options.is_empty() {
-        let action = Action::Move { id: mv::STRUGGLE, target: None, tera: false };
+        let action = Action::Move { id: mv::STRUGGLE, target: None, tera: false, mega: false };
         options.push(Scored { action, score: 0.0 });
     }
     if best < 0.25 {
@@ -279,14 +296,18 @@ pub fn choose(world: &World, dex: &Dex, side: usize, rng: &mut BattleRng) -> Joi
         {
             action = Action::Pass;
         }
-        if let Action::Move { id, target, tera } = &mut action
+        if let Action::Move { id, target, tera, mega } = &mut action
             && dex.move_(*id).category != MoveCategory::Status
         {
             let places = turn::reached(world, dex, from, *id, *target);
             for &at in places.iter() {
                 planned[at.side][at.slot] += damage::hit(world, dex, from, at, *id, places.len() > 1).damage;
             }
-            *tera = !world.squads[side].tera_used && rng.random(TERA_ODDS) == 0;
+            *tera = !world.champions && !world.squads[side].tera_used && rng.random(TERA_ODDS) == 0;
+            *mega = world.champions
+                && !world.squads[side].mega_used
+                && world.squads[side].at(slot).is_some_and(|user| user.can_mega(dex))
+                && rng.random(TERA_ODDS) == 0;
         }
         joint[slot] = action;
     }
@@ -307,7 +328,7 @@ fn strength(world: &World, squad: &Squad) -> f32 {
         0.06 * turn::boost_worth(fighter).clamp(-4.0, 4.0) + if fighter.substitute > 0.0 { 0.1 } else { 0.0 }
     }).sum();
     team + active
-        + if squad.tera_used { 0.0 } else { 0.2 }
+        + if squad.tera_used || (world.champions && squad.mega_used) { 0.0 } else { 0.2 }
         + 0.05 * f32::from(squad.tailwind)
         + 0.03 * f32::from(squad.reflect + squad.light_screen)
         - if squad.stealth_rock { 0.1 } else { 0.0 }

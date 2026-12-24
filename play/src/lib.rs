@@ -10,3 +10,4 @@ pub mod record;
 pub mod seeds;
 pub mod session;
 pub mod table;
+pub mod teams;
