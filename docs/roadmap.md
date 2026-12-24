@@ -7,7 +7,7 @@ This is the single plan for this repository: all current and future work, and th
 **idle 2026-12-23**. The [Unified AI plan](#unified-ai-plan) is complete: `ace` is the default opponent of Porygon Play in both games. It passed every Must on its first qualification attempt for about 20.7 of 40 CPU-hours. Of its stretch goals, 5% of the CPU passed, parity with unrestricted `mastermind` passed in singles only, and Foul Play at its default search beat it. No paid compute. At most four workers across all lanes on the owner's Mac.
 
 - **First command** on resume is `git fetch origin 'refs/heads/park/*:refs/remotes/origin/park/*' 'refs/heads/feat/play-default:refs/remotes/origin/feat/play-default' 'refs/heads/feat/unified-ai:refs/remotes/origin/feat/unified-ai'`.
-- **Next slice of Porygon Play** is step 1 of [Successor of ace](#successor-of-ace). The collector and the trainer are ready, and no games of the experiment are played yet.
+- **Next slice of Porygon Play** is step 1 of [Successor of ace](#successor-of-ace). The collector and the trainer are ready, and no games of the experiment are played yet. On 2026-12-23 the owner chose not to start it, so ask before spending its 4 CPU-hours. Its commands are under the steps.
 - `mastermind` will not become the default. `feat/play-default` at `ea73a42` is kept for its reviews of finished battles. See [Porygon Play](#porygon-play).
 - `park/20261223-play-learn` at `df9e49b` holds the self-play tapes and networks. Never merge it. Its `play/learn-data/README.md` says who played each tape and which games no commit can repeat. Note: tape `1500000.tape` holds 50,000 `gen9randombattle` games played by `tactician`, and the remaining 14 tapes hold 327,000 `gen9randomdoublesbattle` games.
 - `park/20261223-play-lab` at `7462d8c` holds the earlier search knobs. Never merge it. Delete it after item 4 of [Compute efficiency](#compute-efficiency).
@@ -365,6 +365,28 @@ CPU to play one self-play game with the network of `ace`, over 200 games on a bu
      on more imagined battles. Depth is the reason only if the first beats the second.
    - Then draw score against CPU for the better one, reusing the native search of the singles campaign where it fits.
      Easy choices keep the cost of `ace`.
+
+Commands for step 1, from `play`, with `DIR` an empty directory outside `.work`. They were tried on 200 games and one epoch, not at this
+size. The game numbers are unused so far:
+
+```sh
+export PLAY_LEARN=DIR PLAY_LEARN_THREADS=4
+PLAY_LEARN_NET=ace PLAY_LEARN_FIRST=2000000 PLAY_LEARN_GAMES=17500 \
+  /usr/bin/time -p cargo test --release --lib learn::collect -- --ignored --nocapture
+PLAY_LEARN_NET=ace@mastermind PLAY_LEARN_FIRST=2100000 PLAY_LEARN_GAMES=5500 \
+  /usr/bin/time -p cargo test --release --lib learn::collect -- --ignored --nocapture
+PLAY_LEARN_TAPES=2000000.tape PLAY_LEARN_TEACHERS=ace PLAY_LEARN_SEED=1 PLAY_LEARN_OUT=ace_1 \
+  cargo test --release --lib learn::train -- --ignored --nocapture
+PLAY_LEARN_NETS=ace_1 PLAY_LEARN_RIVAL=ace PLAY_LEARN_FIRST=9200000 PLAY_LEARN_PAIRS=500 \
+  cargo test --release --lib learn::screen -- --ignored --nocapture
+```
+
+- Build before timing. The game counts come from a busy host, so compare `user` plus `sys` of the two tapes. If they
+  differ by more than 10%, extend the cheaper one from its next game number.
+- Repeat `train` for starts 1 to 6 on each tape. `PLAY_LEARN_GAMES` set to 8750 or 2750 reads the first half.
+- `PLAY_LEARN_NETS` takes all networks at once, separated by commas. `screen` prints one score for each, which is all the
+  comparison needs.
+- Record the CPU spent and the scores here. Keep both tapes on a park branch, as `park/20261223-play-learn` does.
 
 ## Porygon Play
 
