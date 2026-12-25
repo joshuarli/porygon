@@ -425,10 +425,17 @@ over 25 battles with the page compared. Hidden-set isolation, rental/import lega
 regulation, whole-battle completion for every opponent kind, and offline local play are covered
 by `play/tests/champions.rs`, `isolation.rs` and the browser test. Best-of-3 formats are refused.
 
+First strength baseline (2026-12-24, 25 mirrored pairs each from seed 900000, competitive rental
+teams, `PLAY_STRENGTH_MATCHES` in `play/tests/strength.rs`): `search@250` scored 0.740
+[0.569, 0.884] against `heuristic` at 41 ms CPU per decision, and `ace@250` scored 0.660
+[0.456, 0.833] at 6 ms. The intervals are wide at this size; they show the Champions search beats
+the heuristic baseline but do not yet rank `ace` against `search` at matched compute.
+
 Next increments, in order:
 
-- [ ] Measure the Champions search baseline against `heuristic`/`max-power` on held-out
-  competitive rental panels (not uniform-random teams), and whether `ace`'s effort buys anything.
+- [ ] Grow the Champions strength panel (hundreds of pairs, matched compute, held-out competitive
+  rental teams) until `ace` against `search` and against `heuristic` separate, and repeat on a
+  second seed before treating any of it as a default.
 - [ ] Preview and lead selection conditioned on the revealed roster, replacing the heuristic
   fallback for team requests.
 - [ ] A usage-weighted hidden-set prior from legally reusable competitive team data; the current
