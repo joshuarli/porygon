@@ -54,7 +54,9 @@ three programs after every request: the engine, the page's own observer and choi
 Showdown 7aa073fb. It compares the protocol text, both sides' visible state, and the list of
 choices the page can build with the engine's legal choices.
 
-Each format was measured over 1000 battles on 2026-12-22, on macOS arm64.
+Each format was measured over 1000 battles on 2026-12-22, on macOS arm64. The two Champions rows
+were re-measured on 2026-12-24: `championsvgc` over 1000 battles and `championsbss` over 25
+battles, both with the page compared.
 
 | Format | Engine against Showdown | Requests | Joint choices compared | Page state | Opponent | Offered |
 | --- | --- | ---: | ---: | --- | --- | --- |
@@ -64,8 +66,8 @@ Each format was measured over 1000 battles on 2026-12-22, on macOS arm64.
 | `gen9singles` | Agrees | 105334 | 560554 | 8 fields differ | Untested | No |
 | `gen9vgc` | Agrees | 37148 | 2189949 | 7 fields differ | Untested | No |
 | `gen9ou` | Agrees | 87743 | 456595 | 4 fields differ | Not in Play | No |
-| `championsvgc` | Agrees | 38247 | Not compared | No data in the page | Untested | No |
-| `championsbss` | Agrees | 54457 | Not compared | No data in the page | Untested | No |
+| `championsvgc` | Agrees | 38403 | 2027877, 16 differ (below) | Agrees | Search, Foresight, Tactician, Strategist, Ace (no learned evaluator), Heuristic, Max Power, Random | Yes, default |
+| `championsbss` | Agrees | 1222 | 10019 | Agrees | Same opponents | Yes |
 
 Every choice list that was compared matched. The known limits are these:
 
@@ -75,7 +77,20 @@ Every choice list that was compared matched. The known limits are these:
   with Morpeko.
 - Visible state is not compared for a side whose Illusion stands beside the Pokémon it copies,
   because the log alone does not tell the two apart. Random Doubles had 8 such sides.
-- The vendored data has no Champions formats, so the page was not run for them.
+- Champions joint choices differ 16 times in 2027877 comparisons, all one class, first at
+  `championsvgc` seed 6000108 turn 3: beside an unrevealed Mega Gengar (Shadow Tag), Showdown's
+  request marks the partner `maybeTrapped` and the page offers its switches, while the engine
+  seat's legal set excludes them because the seat's reconstructed foe ability makes the trap
+  look visible. The page matches Showdown; submitting such a switch in Play is answered by the
+  battle itself (the switch is refused and a trapped request follows), so play is correct and
+  only the seat's legal set — and therefore the foe agent's options against a hidden trapping
+  ability — is narrower than the request. This is an upstream `pikapro` seat-reconstruction
+  issue, recorded here with its seed; it is not yet reported upstream.
+- The vendored Gen 9 data marks Champions' returning species `Past` and its new Mega formes
+  `Future`, both illegal in Gen 9. The page's generation wrapper therefore accepts those two
+  nonstandard marks as existing, so Champions species, moves and items resolve in the page.
+  Species absent from the vendored data entirely would still not resolve; none was counted in
+  the runs above.
 
 Random teams were compared with Showdown's generator separately. All 20000 `sodium` seeds and all
 20000 `gen5` seeds gave the same teams for `gen9randomdoublesbattle`. To repeat this, run the
@@ -90,9 +105,14 @@ cargo conformance --format gen9randomdoublesbattle --legal sets --battles 1000 -
 `make play-conformance` runs 25 battles per format and every battle that once failed. Set
 `PLAY_CONFORMANCE_BATTLES=1000` to repeat the table. That run ends in failure because it reports the
 known differences above. `PLAY_CONFORMANCE_FIRST=5000410` goes straight to a reported seed.
+`PLAY_CONFORMANCE_FORMAT=championsvgc` runs one format row only; with
+`PLAY_CONFORMANCE_BATTLES=1000` it repeats the Champions row above in minutes.
 
 Hidden information has its own test, `play/tests/isolation.rs`. It changes the opponent's unused
-moves, Tera types and reserves, and requires the player's channel to stay identical.
+moves, Tera types and reserves, and requires the player's channel to stay identical. Its Champions
+case changes the foe's unused moves, items, abilities, natures, Stat Points and reserve sets behind
+identical species (a reserve's species is public at preview) and requires the player's channel to
+stay identical, with no open team sheet in either channel.
 
 ## Gen 9 OU target matrix
 

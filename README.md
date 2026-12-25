@@ -20,9 +20,10 @@ eight of twelve [Random Battle comparisons](docs/random-battle.md#full-battle-re
 make play
 ```
 
-This opens a Gen 9 Random Doubles battle against Porygon in your browser. The service runs on your
-machine and gives both sides new teams every battle. Building needs Rust, Node 22.12 or later, and
-pnpm 12. See [the Play guide](docs/play.md) for options, opponents and saved battles.
+This opens a Pokémon Champions doubles battle (Regulation M-D) against Porygon in your browser,
+with team preview. Both sides bring legal rental teams unless you import your own. The service
+runs on your machine and works offline. Building needs Rust, Node 22.12 or later, and pnpm 12. See
+[the Play guide](docs/play.md) for options, opponents and saved battles.
 
 ## Research
 

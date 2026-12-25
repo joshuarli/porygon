@@ -1,7 +1,10 @@
 # Porygon Play
 
-Porygon Play is a local battle against Porygon in your browser. You control both of your active
-Pokémon in Generation 9 Random Doubles, and both teams are new every battle.
+Porygon Play is a local battle against Porygon in your browser. By default it is Pokémon
+Champions doubles in the current regulation (Regulation M-D), with team preview: bring six
+Pokémon, choose four, and lead with two. Both sides bring legal rental teams unless you play your
+own. Gen 9 random battles remain available with `FORMAT=gen9randomdoublesbattle` or
+`FORMAT=gen9randombattle`.
 
 ## Commands
 
@@ -11,6 +14,9 @@ Pokémon in Generation 9 Random Doubles, and both teams are new every battle.
 | `make play SEED=42` | Fixes the first battle. Every later battle uses a fresh seed |
 | `make play AGENT=max-power` | Picks another opponent |
 | `make play BUDGET_MS=200` | Limits how long `search`, `foresight`, `tactician`, `strategist` or `ace` thinks about one choice |
+| `make play FORMAT=champions REGULATION=mc` | Pokémon Champions doubles in Reg M-C instead of the default Reg M-D (`FORMAT=championsbss` is Champions singles) |
+| `make play FORMAT=gen9randomdoublesbattle` | Gen 9 Random Doubles instead of Champions |
+| `make play TEAM=team.txt` | Play your Champions team from a Showdown text export or packed team file, in every battle |
 | `make play ARGS="--no-open --port 8080"` | Passes any other option of the program |
 | `make play-build` | Builds `play/target/release/porygon-play`, which `make play` runs |
 | `make play-check` | Type checks, lints and tests everything |
@@ -42,6 +48,39 @@ Ctrl-C stops the service and abandons an unfinished battle.
 
 Each opponent reads only its own side's Showdown channel, as a player would. None of them is the
 Gen 9 OU singles champion, which does not play doubles.
+
+In a Champions battle the searching opponents (`search` to `ace`) keep their names and computing
+time but change how they rate positions: they imagine battles with legal Champions sets for the
+foe's hidden Pokémon, Mega Evolution included, play those battles on, and score them by playing
+on. The networks and fitted weights above were trained on random battles, so they do not rate
+Champions positions yet.
+
+## Pokémon Champions
+
+`make play` starts Champions doubles in the current regulation, M-D at the pinned engine revision.
+`REGULATION=mc` selects Reg M-C by its explicit format id, and `FORMAT=championsbss` selects
+Champions singles. Regulation selection is explicit in the battle record, so an old record always
+replays in the regulation it was played in.
+
+Team preview asks you to choose four of your six and lead with the first two you pick. Choosing
+them well is part of the game: the opponent sees your six species, and you see its. Neither side
+sees sets. Ranked battles have no open team sheets in Play: the page never accepts them, and no
+team sheet ever reaches either channel. The opponent models your hidden moves, items, abilities
+and Stat Points from legal Champions sets for the revealed species.
+
+Without a team of your own, both sides bring a legal rental team drawn from competitive Champions
+sets for the regulation. To reproduce your mobile-game team, give it with `TEAM=team.txt` or paste
+it with the page's **Your team** button. Accepted forms are a Showdown text export (with an `SPs:`
+line for Stat Points; an `EVs:` line is read as Stat Points) or a packed team. The team is checked
+against the regulation before the battle starts: an illegal team is refused with the validator's
+reason, never silently repaired. Sets are played at level 50, as Champions battles adjust every
+Pokémon to level 50. A `--team` file applies to every battle of the run; a team pasted in the page
+applies to that battle and is stored packed in its record, so the replay reproduces it exactly.
+
+Mega Evolution works as it does in the game: a Pokémon holding its Mega Stone can Mega Evolve
+instead of moving, with the **Mega** toggle on its move choices, once per battle. In a Mega
+Evolution, a Pokémon keeps its Mega forme while it is switched out, and the forme does not revert
+when it faints.
 
 Mirrored games gave these scores. A pair is one seed and its two teams, played once each way round.
 The interval treats the pair as the unit, since its two games share their teams.
@@ -196,7 +235,8 @@ Training adds up in a different order on another number of threads, so it does n
 
 A completed battle is saved to `${XDG_DATA_HOME:-~/.local/share}/porygon/human-play`, or to the
 directory `--records` names. The record holds the format, engine revision, opponent, all seeds,
-every submitted choice and the result. The service replays the battle before it reports the record
+every submitted choice and the result, plus both packed teams when the format plays with supplied
+teams (Champions). The service replays the battle before it reports the record
 as verified. `porygon-play replay RECORD` repeats the check.
 
 Records carry the population `human-play`. No training, evaluation or qualification command reads
@@ -231,8 +271,12 @@ type instead. Sounds are not played.
 
 ## Known limits
 
-- Only `gen9randomdoublesbattle` and `gen9randombattle` are offered. The
+- Champions doubles and singles are offered in both pinned regulations (M-C and M-D), beside
+  `gen9randomdoublesbattle` and `gen9randombattle`. Best-of-3 tournament formats are refused: Play
+  is a single ranked-style battle, never a series. The
   [compatibility matrix](qualification.md#porygon-play-compatibility) shows what other formats lack.
+- There is no team builder in the page yet: teams enter as a Showdown text export or packed team,
+  by `--team` or by pasting. Species, move and item pickers are not offered.
 - An unfinished battle is lost when the service stops.
 - The type matchups in the page's tooltips use the type chart, Terastallization and the abilities it
   knows. They are not damage estimates.

@@ -51,8 +51,8 @@ const FORMATS: [(&str, bool); 8] = [
     ("gen9singles", true),
     ("gen9vgc", true),
     ("gen9ou", true),
-    ("championsvgc", false),
-    ("championsbss", false),
+    ("championsvgc", true),
+    ("championsbss", true),
 ];
 /// The distance between two formats' first seeds.
 const FORMAT_SEEDS: u32 = 1_000_000;
@@ -137,9 +137,13 @@ fn the_engine_the_page_and_showdown_agree() {
     let number = |name, default| env::var(name).map_or(default, |value| value.parse().expect("a number"));
     let battles = number("PLAY_CONFORMANCE_BATTLES", 25);
     let skipped = number("PLAY_CONFORMANCE_FIRST", 0) % FORMAT_SEEDS;
+    let only = env::var("PLAY_CONFORMANCE_FORMAT").ok();
     let mut failed = false;
     let mut page = Page::open();
     for (row, (id, page_covers_it)) in FORMATS.iter().enumerate() {
+        if only.as_deref().is_some_and(|want| want != *id) {
+            continue;
+        }
         let mut report = Report::default();
         let row = u32::try_from(row).expect("few formats");
         let first = row * FORMAT_SEEDS + skipped;

@@ -50,6 +50,73 @@ fn channels(foe: &str) -> [Vec<String>; 2] {
     channels
 }
 
+const CHAMPIONS_PLAYER: &str = "\
+Pikachu\nAbility: Static\nLevel: 50\n- Thunderbolt\n- Protect\n- Fake Out\n- Volt Switch\n\n\
+Garchomp\nAbility: Rough Skin\nLevel: 50\n- Earthquake\n- Dragon Claw\n- Protect\n- Swords Dance\n\n\
+Snorlax\nAbility: Thick Fat\nLevel: 50\n- Body Slam\n- Crunch\n- Rest\n- Curse\n\n\
+Corviknight\nAbility: Pressure\nLevel: 50\n- Brave Bird\n- Iron Head\n- Roost\n- Tailwind\n\n\
+Venusaur\nAbility: Overgrow\nLevel: 50\n- Giga Drain\n- Sludge Bomb\n- Protect\n- Sleep Powder\n\n\
+Cobalion\nAbility: Justified\nLevel: 50\n- Close Combat\n- Protect\n- Quick Guard\n- Sacred Sword\n";
+const CHAMPIONS_FOE: &str = "\
+Pikachu @ Focus Sash\nAbility: Static\nLevel: 50\nSPs: 32 Spe / 32 SpA / 2 HP\n- Thunderbolt\n- Protect\n- Fake Out\n- Volt Switch\n\n\
+Garchomp @ Life Orb\nAbility: Rough Skin\nLevel: 50\nSPs: 32 Atk / 32 Spe / 2 HP\n- Earthquake\n- Dragon Claw\n- Protect\n- Swords Dance\n\n\
+Snorlax\nAbility: Thick Fat\nLevel: 50\n- Body Slam\n- Crunch\n- Rest\n- Curse\n\n\
+Corviknight\nAbility: Pressure\nLevel: 50\n- Brave Bird\n- Iron Head\n- Roost\n- Tailwind\n\n\
+Venusaur\nAbility: Overgrow\nLevel: 50\n- Giga Drain\n- Sludge Bomb\n- Protect\n- Sleep Powder\n\n\
+Cobalion\nAbility: Justified\nLevel: 50\n- Close Combat\n- Protect\n- Quick Guard\n- Sacred Sword\n";
+/// The same species in the same order, with other unused moves, items and Stat Points.
+const CHAMPIONS_FOE_OTHER_SETS: &str = "\
+Pikachu @ Light Ball\nAbility: Lightning Rod\nLevel: 50\nSPs: 32 Spe / 32 Def / 2 HP\nSerious Nature\n- Electroweb\n- Protect\n- Thunder\n- Agility\n\n\
+Garchomp @ Rocky Helmet\nAbility: Sand Veil\nLevel: 50\nSPs: 32 Spe / 32 Def / 2 HP\nImpish Nature\n- Dragon Rush\n- Stone Edge\n- Protect\n- Stealth Rock\n\n\
+Snorlax @ Leftovers\nAbility: Immunity\nLevel: 50\n- Hammer Arm\n- High Horsepower\n- Rest\n- Sleep Talk\n\n\
+Corviknight @ Occa Berry\nAbility: Mirror Armor\nLevel: 50\n- Drill Peck\n- Body Press\n- Roost\n- Defog\n\n\
+Venusaur @ Choice Scarf\nAbility: Chlorophyll\nLevel: 50\n- Weather Ball\n- Earth Power\n- Protect\n- Growth\n\n\
+Cobalion @ Focus Sash\nAbility: Justified\nLevel: 50\n- Iron Head\n- Stone Edge\n- Quick Guard\n- Stealth Rock\n";
+
+fn champions_channels(foe_text: &str) -> [Vec<String>; 2] {
+    let format = pikapro::Format::champions_vgc();
+    let packed = |text: &str| porygon_play::teams::import_validated(&format, text).expect("a legal team");
+    let setup = Setup {
+        format: "gen9championsvgc2026regmd".into(),
+        names: ["You".into(), "Porygon".into()],
+        seeds: MatchSeed(4).battle_seeds(),
+        teams: Some([packed(CHAMPIONS_PLAYER), packed(foe_text)]),
+    };
+    let (mut session, first) = Session::start(&setup).expect("a Champions battle");
+    let mut channels = [Vec::new(), Vec::new()];
+    let mut read = |step: Step| {
+        for (channel, side) in channels.iter_mut().zip(step.sides) {
+            channel.extend(side.lines.into_iter().filter(|line| !line.starts_with("|t:|")));
+        }
+    };
+    read(first);
+    for side in SideId::BOTH {
+        read(session.submit(side, "team 1234").expect("a legal preview"));
+    }
+    for _ in 0..3 {
+        let answered = session.submit(SideId::P2, "move 2, move 3").expect("a legal choice");
+        assert!(answered.sides[0].lines.is_empty(), "the player learns nothing before choosing");
+        read(answered);
+        read(session.submit(SideId::P1, "move 2, move 3").expect("a legal choice"));
+    }
+    channels
+}
+
+#[test]
+fn champions_hidden_sets_never_reach_the_player() {
+    let [player, foe] = champions_channels(CHAMPIONS_FOE);
+    let [other_player, other_foe] = champions_channels(CHAMPIONS_FOE_OTHER_SETS);
+    assert_ne!(foe, other_foe);
+    if player != other_player {
+        let at = player.iter().zip(&other_player).position(|(a, b)| a != b).unwrap_or(player.len().min(other_player.len()));
+        panic!("channels differ at line {at}: {:?} vs {:?}", player.get(at), other_player.get(at));
+    }
+    assert!(player.iter().any(|line| line.starts_with("|turn|4")));
+    for line in player.iter().chain(&other_player) {
+        assert!(!line.starts_with("|showteam|"), "no open team sheets in ranked play: {line}");
+    }
+}
+
 #[test]
 fn unrevealed_differences_never_reach_the_player() {
     let [player, foe] = channels(FOE);

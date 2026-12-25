@@ -6,7 +6,9 @@ import {LogFormatter} from '@pkmn/view';
 
 import type {PlayerSlot} from './contract';
 
-const generations = new Generations(Dex);
+const generations = new Generations(Dex, data =>
+  Generations.DEFAULT_EXISTS(data)
+  || ('isNonstandard' in data && (data.isNonstandard === 'Past' || data.isNonstandard === 'Future')));
 
 export interface LogLine {
   kind: 'turn' | 'major' | 'minor';

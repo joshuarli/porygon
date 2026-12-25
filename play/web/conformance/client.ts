@@ -125,8 +125,9 @@ function sideView(side: Side): unknown {
 }
 
 function bodyView(pokemon: Pokemon): Record<string, unknown> {
+  const species = pokemon.volatiles['transform'] ? pokemon.baseSpecies : pokemon.species;
   return {
-    species: (pokemon.volatiles['transform'] ? pokemon.baseSpecies : pokemon.species).name,
+    species: species?.name ?? pokemon.speciesForme,
     level: pokemon.level,
     hp: [pokemon.hp, pokemon.maxhp],
     status: pokemon.status ?? null,

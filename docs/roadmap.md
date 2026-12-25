@@ -391,8 +391,54 @@ PLAY_LEARN_NETS=ace_1 PLAY_LEARN_RIVAL=ace PLAY_LEARN_FIRST=9200000 PLAY_LEARN_P
 ## Porygon Play
 
 An independent Tier 3 lane. It does not change [Competitive Pokémon intelligence](#competitive-pokémon-intelligence),
-its seeds or its evidence. `make play` runs a local Random Doubles battle against `ace`. The
-[Play guide](play.md) describes it.
+its seeds or its evidence. `make play` runs a Pokémon Champions battle (the default since
+2026-12-24; Random Doubles stays available by format). The [Play guide](play.md) describes it.
+
+### Pokémon Champions
+
+`make play` starts Champions doubles in Regulation M-D (`FORMAT=champions`, `REGULATION=mc|md`,
+`FORMAT=championsbss` for singles). The pinned donor `bd86e07` already carries versioned
+regulations (M-C, M-D) with Champions Stat Points, Mega Evolution and balanced mechanics; Play
+resolves a regulation to its explicit Showdown format id, so battle records pin both the
+regulation and the engine revision. Teams are legal rental teams from the donor's competitive Sets
+generator (both sides, derived from the recorded team seeds), or your own team by `--team FILE`
+or the page's **Your team** import, checked by the pinned validator for that regulation and stored
+packed in the record. Team preview (pick four, lead two), Mega Evolution and ranked visibility
+(species at preview, never open team sheets) are playable end to end; the browser test plays a
+whole imported-team Champions battle by clicking.
+
+Searching opponents play Champions with a Champions planner: the hidden-set prior samples legal
+Champions sets (competitive mode, the battle's regulation) and the imagined turns model Mega
+Evolution (forme, types, ability, stats from the implied investment; the Mega forme persists on
+switch-out). No learned evaluator rates Champions positions yet: `strategist` and `ace` keep
+their names and effort but score imagined battles by playing them on, because their networks and
+fitted weights were trained on Gen 9 random battles and that transfer is unmeasured. Team preview
+choices currently come from the heuristic fallback, not a matchup model.
+
+Evidence (2026-12-24, macOS arm64): `championsvgc` agrees with Showdown `1028cf7e` and the page
+state agrees over 1000 battles (2,027,877 joint choices compared), with one known difference
+class: 16 maybeTrapped switch choices beside an unrevealed Mega Gengar, where the page matches
+Showdown and the engine seat's legal set is narrower (upstream seat reconstruction; seed and
+analysis in [qualification](qualification.md#porygon-play-compatibility); not yet reported
+upstream — filing in `spedr/pikapro-engine` needs the owner's consent). `championsbss` agrees
+over 25 battles with the page compared. Hidden-set isolation, rental/import legality per
+regulation, whole-battle completion for every opponent kind, and offline local play are covered
+by `play/tests/champions.rs`, `isolation.rs` and the browser test. Best-of-3 formats are refused.
+
+Next increments, in order:
+
+- [ ] Measure the Champions search baseline against `heuristic`/`max-power` on held-out
+  competitive rental panels (not uniform-random teams), and whether `ace`'s effort buys anything.
+- [ ] Preview and lead selection conditioned on the revealed roster, replacing the heuristic
+  fallback for team requests.
+- [ ] A usage-weighted hidden-set prior from legally reusable competitive team data; the current
+  prior samples generator teams uniformly.
+- [ ] Measure learned-evaluator transfer (rating Champions positions with the shipped networks on
+  recorded Champions battles) before any Champions training; collect Champions self-play only
+  after the measurements above show a baseline worth improving.
+- [ ] Report the maybeTrapped seat issue upstream once consent is given; re-pin when the donor
+  moves (the default regulation follows `Regulation::CURRENT` at the pin).
+- [ ] A page team builder (species/move/item pickers) beyond text/packed import.
 
 The aim is a doubles opponent that keeps getting stronger at the same decision time. A candidate
 becomes the default when it meets all of these:
