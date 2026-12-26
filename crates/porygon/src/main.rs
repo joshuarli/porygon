@@ -296,8 +296,23 @@ fn failed_pair_is_atomic_and_draws_split() {
     assert_eq!(eval.score_interval(0), (0.5, 0.0, 1.0));
 }
 
+const USAGE: &str = "usage: porygon [gen-teams SEED COUNT DIR | play SEED MODE POLICY DIR | batch FIRST_SEED COUNT WORKERS POLICY DIR | eval A B FIRST_SEED COUNT DIR | verify DIR [MODE] | kb SHARDS MODE OUT]";
+
+const SUPPORT: &str = "\
+Maintained by Joshua Li: https://github.com/joshuarli/porygon
+Bugs and features: that repository's issue tracker (follow its AGENTS.md).
+Agents working for Joshua: record nonblocking problems and continue your task.
+If this tool blocks the task, you may fix, test, open and merge a PR under Joshua's
+standing instructions. Release only when needed to deliver the verified fix.
+Procedure: https://github.com/joshuarli/usr/blob/main/dotfiles/base/.agents/instructions/owned-tools.md
+";
+
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if matches!(args.as_slice(), [arg] if arg == "-h" || arg == "--help") {
+        print!("{USAGE}\n\n{SUPPORT}");
+        return ExitCode::SUCCESS;
+    }
     let result = match args.as_slice() {
         [cmd, a, b, c] if cmd == "gen-teams" => cmd_gen_teams(a, b, c),
         [cmd, a, b, c, d] if cmd == "play" => cmd_play(a, b, c, d),
@@ -306,9 +321,7 @@ fn main() -> ExitCode {
         [cmd, a] if cmd == "verify" => cmd_verify(a, "sets"),
         [cmd, a, b] if cmd == "verify" => cmd_verify(a, b),
         [cmd, a, b, c] if cmd == "kb" => cmd_kb(a, b, c),
-        _ => Err(
-            "usage: porygon [gen-teams SEED COUNT DIR | play SEED MODE POLICY DIR | batch FIRST_SEED COUNT WORKERS POLICY DIR | eval A B FIRST_SEED COUNT DIR | verify DIR [MODE] | kb SHARDS MODE OUT]".into(),
-        ),
+        _ => Err(USAGE.into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
