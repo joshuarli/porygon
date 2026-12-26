@@ -8,3 +8,4 @@ __pycache__/
 /play/web/node_modules/
 /play/web/dist.new/
 /play/web/.built
+node_modules/

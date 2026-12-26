@@ -11,4 +11,7 @@ rust-version = "1.88"
 license = "MIT"
 
 [profile.release]
+opt-level = 3
 lto = "thin"
+panic = "abort"
+strip = false
